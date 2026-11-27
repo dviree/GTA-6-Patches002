@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <TitleID>
+    <ID>PPSA38500</ID>
+  </TitleID>
+  <Metadata Title="Grand Theft Auto VI" Name="Weather fix" Note="Fixes the weather getting stuck on sunny days (a bug in version 01.002.001). Rain, storms, fog and the seasons come back." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x018e7421" Value="6bc043660f1f440000" />
+      <Line Type="bytes" Address="0x018e742c" Value="41b9b5000000" />
+      <Line Type="bytes" Address="0x018e7435" Value="0f1f4000" />
+      <Line Type="bytes" Address="0x018e7439" Value="0f1f440000" />
+      <Line Type="bytes" Address="0x018e7445" Value="89d06690" />
+      <Line Type="bytes" Address="0x018e744d" Value="8d4272" />
+      <Line Type="bytes" Address="0x018e749f" Value="89d16690" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936a000" Value="89f981c90010000081e1fffffbffe9991851ff" />
+      <Line Type="bytes" Address="0x0887b8a4" Value="e957e7ae00909090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Autosave Every 5 Minutes" Note="Triggers the built-in autosave slot every 5 minutes when saving is allowed." Author="exploitizm" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936a020" Value="554889e55341564c8b35f28e0d034d85f60f84bf0000008b1dd3f58205418b461c85c00f84a300000089d929c181f9206cfbff0f8c9300000081f960ea00000f8f8700000085c90f88890000008d83307500004189461c803df38f0d03007576803deb8c3d0300756d8b05e9360f030b05abf63e03755f41837e08017458488b056b5480054885c0744c488b78084885ff7443488b07ff50504885c0743880b8d403000001752f41c7461000000000e86cb860fd4189461441c74618010000004c89f7e808ae60fd84c0740a8d83e09304004189461c415e5b5d554889e55350e971ae60fd" />
+      <Line Type="bytes" Address="0x06974f70" Value="e9ab509f0290" />
+    </PatchList>
+  </Metadata>
+</Patch>
