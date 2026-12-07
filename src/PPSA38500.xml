@@ -3,7 +3,7 @@
   <TitleID>
     <ID>PPSA38500</ID>
   </TitleID>
-  <Metadata Title="Grand Theft Auto VI" Name="Weather fix" Note="Fixes the weather getting stuck on sunny days (a bug in version 01.002.001). Rain, storms, fog and the seasons come back." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Weather fix Classic" Note="The first Weather fix (VI-Patch 1.4): rain, storms, fog and all seasons come back, without following the story chapters. Do not combine with VI-Patch's newer Weather fix." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x018e7421" Value="6bc043660f1f440000" />
       <Line Type="bytes" Address="0x018e742c" Value="41b9b5000000" />
@@ -14,16 +14,16 @@
       <Line Type="bytes" Address="0x018e749f" Value="89d16690" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.1" AppVer="01.002.001" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="bytes" Address="0x0936a000" Value="89f981c90010000081e1fffffbffe9991851ff" />
-      <Line Type="bytes" Address="0x0887b8a4" Value="e957e7ae00909090" />
+      <Line Type="bytes" Address="0x0936ba80" Value="89f981c90010000081e1fffffbffe919fe50ff" />
+      <Line Type="bytes" Address="0x0887b8a4" Value="e9d701af00909090" />
     </PatchList>
   </Metadata>
   <Metadata Title="Grand Theft Auto VI" Name="Autosave Every 5 Minutes" Note="Triggers the built-in autosave slot every 5 minutes when saving is allowed." Author="exploitizm" PatchVer="1.1" AppVer="01.002.001" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="bytes" Address="0x0936a020" Value="554889e553415657565251415041514c8b35ea8e0d034d85f60f84370100008b1dcbf58205418b461c85c00f841b01000089d929c181f9206cfbff0f8c0b01000081f960ea00000f8fff00000085c90f88010100008d83307500004189461c803deb8f0d03000f85ea000000803ddf8c3d03000f85dd0000008b05d9360f030b059bf63e030f85cb00000041837e08010f84c00000004881ec800000000f2904240f294c24100f295424200f295c24300f296424400f296c24500f297424600f297c2470488b05255480054885c0744c488b78084885ff7443488b07ff50504885c0743880b8d403000001752f41c7461000000000e826b860fd4189461441c74618010000004c89f7e8c2ad60fd84c0740a8d83e09304004189461c0f2804240f284c24100f285424200f285c24300f286424400f286c24500f287424600f287c24704881c480000000eb0a8d83e09304004189461c41594158595a5e5f415e5b5d554889e55350e9e9ad60fd" />
-      <Line Type="bytes" Address="0x06974f70" Value="e9ab509f0290" />
+      <Line Type="bytes" Address="0x0936b900" Value="554889e553415657565251415041514c8b350a760d034d85f60f84370100008b1debdc8205418b461c85c00f841b01000089d929c181f9206cfbff0f8c0b01000081f960ea00000f8fff00000085c90f88010100008d83307500004189461c803d0b770d03000f85ea000000803dff733d03000f85dd0000008b05f91d0f030b05bbdd3e030f85cb00000041837e08010f84c00000004881ec800000000f2904240f294c24100f295424200f295c24300f296424400f296c24500f297424600f297c2470488b05453b80054885c0744c488b78084885ff7443488b07ff50504885c0743880b8d403000001752f41c7461000000000e8469f60fd4189461441c74618010000004c89f7e8e29460fd84c0740a8d83e09304004189461c0f2804240f284c24100f285424200f285c24300f286424400f286c24500f287424600f287c24704881c480000000eb0a8d83e09304004189461c41594158595a5e5f415e5b5d554889e55350e9099560fd" />
+      <Line Type="bytes" Address="0x06974f70" Value="e98b699f0290" />
     </PatchList>
   </Metadata>
 </Patch>
