@@ -30,7 +30,7 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 - **Mandy replaces Lucia** *(by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: Lucia becomes Mandy, with her own face, body and outfits. Works in a new game and on loaded saves: on a save, Lucia's saved look turns into Mandy a few seconds after loading. Don't combine with VI-Patch's *Vicky replaces Lucia* (same addresses).
 
 > [!NOTE]
-> The code caves live at `0x0936b900`–`0x0936ba93`, which no patch in [VI-Patch](https://github.com/ZiZc3/VI-Patch), [Eizovoid's](https://github.com/Eizovoid/gta-vi-ps5-patches) or [ViralDoom's](https://github.com/ViralDoom/gta-vi-ps5-patches) collections uses for 01.002.001. Earlier versions used `0x0936a000`, which collided with VI-Patch's *No clothing* patch.
+> The censorship and autosave code caves live at `0x0936b900`–`0x0936ba93`, which no patch in [VI-Patch](https://github.com/ZiZc3/VI-Patch), [Eizovoid's](https://github.com/Eizovoid/gta-vi-ps5-patches) or [ViralDoom's](https://github.com/ViralDoom/gta-vi-ps5-patches) collections uses for 01.002.001. Earlier versions used `0x0936a000`, which collided with VI-Patch's *No clothing* patch.
 
 ---
 
