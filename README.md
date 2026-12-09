@@ -18,7 +18,9 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 ## Patches
 
-- **Weather fix Classic** *(by ZiZc3)*: the first Weather fix from VI-Patch 1.4. Rain, storms, fog and all seasons come back, without following the story chapters. VI-Patch now ships a newer Weather fix (v3.3) that follows the story chapters; use one or the other, not both.
+- **Weather fix** *(v3.3, by ZiZc3, TaPiOn- and idarius, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: fixes the weather getting stuck in winter (a game bug). The season now follows the story chapter, as Rockstar designed it, so rain, storms and fog come back.
+
+- **Weather fix Classic** *(by ZiZc3)*: the first Weather fix from VI-Patch 1.4. Rain, storms, fog and all seasons come back, without following the story chapters. Use this **or** Weather fix, not both.
 
 - **Remove Regional Censorship**: clears the regional `NoDrugs` (`C001`) flag on the ANZ build, so the game no longer treats drug items as censored. Don't combine with VI-Patch's *Uncensored* patch (same address).
 
@@ -46,4 +48,5 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 ## Credits
 
 - **[PS Patch System](https://github.com/illusionyy/ps-patch-system)** by illusionyy: the patch loader
-- **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: reference patch format and layout
+- **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches, reference patch format and layout
+- **[idarius](https://github.com/idarius)** & **[TaPiOn-](https://github.com/TaPiOn-)**: findings behind the Weather fix
