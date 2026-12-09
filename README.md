@@ -27,6 +27,8 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 - **Autosave Every 5 Minutes**: automatically triggers the game's built-in autosave (`SARC0015`) every 5 minutes when saving is permitted, retrying every 30 seconds if blocked (such as during missions).
   The code cave preserves the hooked function's argument registers (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`, `xmm0`–`xmm7`); source in [`asm/autosave.s`](asm/autosave.s). Don't combine with other copies of this patch (e.g. the relocated one in ViralDoom's collection).
 
+- **Mandy replaces Lucia** *(by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: Lucia becomes Mandy, with her own face, body and outfits. Works in a new game and on loaded saves: on a save, Lucia's saved look turns into Mandy a few seconds after loading. Don't combine with VI-Patch's *Vicky replaces Lucia* (same addresses).
+
 > [!NOTE]
 > The code caves live at `0x0936b900`–`0x0936ba93`, which no patch in [VI-Patch](https://github.com/ZiZc3/VI-Patch), [Eizovoid's](https://github.com/Eizovoid/gta-vi-ps5-patches) or [ViralDoom's](https://github.com/ViralDoom/gta-vi-ps5-patches) collections uses for 01.002.001. Earlier versions used `0x0936a000`, which collided with VI-Patch's *No clothing* patch.
 
@@ -48,5 +50,6 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 ## Credits
 
 - **[PS Patch System](https://github.com/illusionyy/ps-patch-system)** by illusionyy: the patch loader
-- **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches, reference patch format and layout
+- **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches and Mandy replaces Lucia, reference patch format and layout
+- **[SoftCastleCode](https://github.com/SoftCastleCode)**: Mandy on loaded saves
 - **[idarius](https://github.com/idarius)** & **[TaPiOn-](https://github.com/TaPiOn-)**: findings behind the Weather fix
