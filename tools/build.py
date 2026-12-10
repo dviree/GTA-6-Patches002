@@ -45,7 +45,7 @@ PATCHES = [
     dict(name='Max Criminal Profile', blob='max-criminal-profile.json', cave=0x0936A940,
          hook=0x04895F90, hook_len=6),
     dict(name='No clothing (Nearby NPCs)', blob='no-clothing-npcs.json', cave=0x0936AE80,
-         hook=0x0707C244, hook_len=5),
+         hook=0x0707C244, hook_len=5, abs2rip=True),
 ]
 
 # Patches that may share bytes because they cannot be used together.
@@ -86,11 +86,35 @@ def external_refs(code, base):
     return refs
 
 
+def abs_to_rip(code, base):
+    """Turn every 'mov r64, imm32' that holds an image address into the same-length
+    'lea r64, [rip+disp32]', so the code does not depend on where the game is loaded."""
+    import capstone
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
+    code = bytearray(code)
+    n = 0
+    for i in md.disasm(bytes(code), base):
+        b = i.bytes
+        if i.mnemonic == 'mov' and len(b) == 7 and b[0] in (0x48, 0x49) and b[1] == 0xC7 and 0xC0 <= b[2] <= 0xC7:
+            imm = struct.unpack('<I', b[3:])[0]
+            if not 0x401000 <= imm < 0x10000000:
+                sys.exit(f'{i.address:#x}: unexpected immediate {imm:#x}')
+            off = i.address - base
+            code[off:off + 3] = bytes([0x48 | (4 if b[0] == 0x49 else 0), 0x8D, 0x05 | ((b[2] & 7) << 3)])
+            struct.pack_into('<i', code, off + 3, imm - (i.address + 7))
+            n += 1
+    print(f'  converted {n} absolute addresses to rip-relative')
+    return bytes(code)
+
+
 def relocate(p):
     """Move finished machine code from its original cave to p['cave']."""
     import capstone
     blob = json.load(open(os.path.join(ROOT, 'blobs', p['blob'])))
     old, code = int(blob['original_cave'], 16), bytearray.fromhex(blob['code'])
+    if p.get('abs2rip'):
+        code = bytearray(abs_to_rip(code, old))
+    orig = bytes(code)
     new, delta = p['cave'], p['cave'] - int(blob['original_cave'], 16)
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     md.detail = True
@@ -106,7 +130,7 @@ def relocate(p):
         disp = struct.unpack_from('<i', code, pos)[0] - delta
         struct.pack_into('<i', code, pos, disp)
     code = bytes(code)
-    if external_refs(code, new) != external_refs(bytes.fromhex(blob['code']), old):
+    if external_refs(code, new) != external_refs(orig, old):
         sys.exit(f'{p["name"]}: relocation changed a target')
     if int(blob['original_hook'], 16) != p['hook']:
         sys.exit(f'{p["name"]}: hook address differs from the blob')
