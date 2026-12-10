@@ -41,4 +41,16 @@
       <Line Type="bytes" Address="0x0707c29b" Value="e8e0d82e02" />
     </PatchList>
   </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Max Strength" Note="Sets Strength to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936baa0" Value="50515256574150415141524153534154415548b8303d540b00000000488b004885c07472488b184885db746a448b600841bd0200000048837b08007451488b7b304885ff7410837f2c64740abe64000000e88aefadf8488bbb200100004885ff7410837f2c64740abe64000000e86eefadf8488bbb180100004885ff7410837f2c64740abe64000000e852efadf84c01e341ffcd75a0415d415c5b415b415a415941585f5e5a59584883ec104889f2e93af508f9" />
+      <Line Type="bytes" Address="0x023fb087" Value="e9140af7069090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Max Focus" Note="Sets Focus to 75 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936bb60" Value="50515256574150415141524153534154415548b8303d540b00000000488b004885c07456488b184885db744e448b600841bd0200000048837b08007435488b7b404885ff7410837f2c4b740abe4b000000e8caeeadf8488bbb300100004885ff7410837f2c4b740abe4b000000e8aeeeadf84c01e341ffcd75bc415d415c5b415b415a415941585f5e5a59584889f1c5d057ede9adf408f9" />
+      <Line Type="bytes" Address="0x023fb09e" Value="e9bd0af7069090" />
+    </PatchList>
+  </Metadata>
 </Patch>
