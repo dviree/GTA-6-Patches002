@@ -48,5 +48,5 @@ jobs:
           [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "bad tag: $TAG"; exit 1; }
           gh release create "$TAG" src/PPSA38500.xml \
             --target "$GITHUB_SHA" \
-            --title "$TAG (01.002.001)" \
+            --title "$TAG" \
             --notes-file .github/release-notes.md

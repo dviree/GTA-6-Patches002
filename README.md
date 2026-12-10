@@ -6,7 +6,7 @@
 
 <p align="center">
   <code>PPSA38500</code> &nbsp;&middot;&nbsp;
-  <code>v01.002.001</code> &nbsp;&middot;&nbsp;
+  <code>AppVer mask</code> &nbsp;&middot;&nbsp;
   <code>PS Patch System</code>
 </p>
 
@@ -84,7 +84,7 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 3. Start Grand Theft Auto VI.
 
 > [!IMPORTANT]
-> The patches are made for game version **01.002.001** only.
+> Every patch uses `AppVer="mask"`, so it is applied to any game version.
 
 ---
 
