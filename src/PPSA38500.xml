@@ -58,6 +58,12 @@
       <Line Type="bytes" Address="0x0707c244" Value="e937ec2e02" />
     </PatchList>
   </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="First person" Note="Press R3 + D-pad Right to switch between first and third person." Author="ZiZc3" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x093692e0" Value="8b839800000080bbd4000000010f845b5ac5fb48837d80000f845a4dc5fb80bbd0000000000f854d4dc5fb6683bbd6000000000f853f4dc5fb8b0d41a30f0581e10024000081f9002400000f85274dc5fb8b0d2da30f0581e10024000081f9002400000f840f4dc5fb810d11a30f050024000085c00f84935bc5fb83f8020f85f44cc5fb48b9000000000200000048898b9800000031c0e9dc4cc5fb" />
+      <Line Type="bytes" Address="0x04fbe045" Value="e996b23a049090909090909090909090909090" />
+    </PatchList>
+  </Metadata>
   <Metadata Title="Grand Theft Auto VI" Name="Max Strength" Note="Sets Strength to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.3" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936b480" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c06a0859f348ab6a075831d2480fae2424488b0567881d024885c07440488b184885db7438448b60086a02415d48837b08007421488b7b30e856000000488bbb20010000e84a000000488bbb18010000e83e0000004c01e341ffcd75d06a075831d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004883ec104889f2e94afb08f94885ff7410837f2c64740abe64000000e927f5adf8c3" />
