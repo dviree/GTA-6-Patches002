@@ -44,6 +44,8 @@ PATCHES = [
          hook=0x04895F8B, hook_len=5),
     dict(name='Max Criminal Profile', blob='max-criminal-profile.json', cave=0x0936A940,
          hook=0x04895F90, hook_len=6),
+    dict(name='No clothing (Nearby NPCs)', blob='no-clothing-npcs.json', cave=0x0936AE80,
+         hook=0x0707C244, hook_len=5),
 ]
 
 # Patches that may share bytes because they cannot be used together.

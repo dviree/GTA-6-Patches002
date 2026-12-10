@@ -12,6 +12,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), game version **01.002.00
 | Autosave Every 5 Minutes | 1.3 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |
 | Mandy replaces Lucia | 1.1 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | No clothing (D-pad Down + R3) | 2.2 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
+| No clothing (Nearby NPCs) (D-pad Left + R3) | 2.1 | deFIATer / ZiZc3 ([Miami pack](https://github.com/deFIATer/ps-patch-miami-complete-edition)) |
 | Max Strength | 1.3 | GeeOhGee, TeeKay87 ([HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection)), ported and hardened |
 | Max Cardio | 1.1 | GeeOhGee, TeeKay87, ported and hardened |
 | Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |
