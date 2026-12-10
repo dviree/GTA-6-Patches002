@@ -32,10 +32,12 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 - **Max Strength** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Strength to 100 for Jason and Lucia.
 
 - **Max Focus** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Focus to 75 for Jason and Lucia (the value the original cheat uses).
-  Ported from the cheat JSON by adding `0x400000` to its offsets; code caves moved to `0x0936baa0`–`0x0936bbf8`. Don't use the same cheats from a cheat menu at the same time.
+  Same logic as the original cheats (offsets + `0x400000`), rewritten so the hook leaves the game's registers, flags and SSE/AVX state untouched; source in [`asm/statcheat.s`](asm/statcheat.s). Caves at `0x0936b480`–`0x0936b64c`. Don't use the same cheats from a cheat menu at the same time.
 
 > [!NOTE]
-> The censorship, autosave, Max Strength and Max Focus code caves live at `0x0936b900`–`0x0936bbf8`, which no patch in [VI-Patch](https://github.com/ZiZc3/VI-Patch), [Eizovoid's](https://github.com/Eizovoid/gta-vi-ps5-patches) or [ViralDoom's](https://github.com/ViralDoom/gta-vi-ps5-patches) collections uses for 01.002.001. Earlier versions used `0x0936a000`, which collided with VI-Patch's *No clothing* patch.
+> The censorship, autosave, Max Strength and Max Focus code caves live at `0x0936b480`–`0x0936b64c` and `0x0936b900`–`0x0936ba93`, which no patch in [VI-Patch](https://github.com/ZiZc3/VI-Patch), [Eizovoid's](https://github.com/Eizovoid/gta-vi-ps5-patches) or [ViralDoom's](https://github.com/ViralDoom/gta-vi-ps5-patches) collections uses for 01.002.001. Earlier versions used `0x0936a000`, which collided with VI-Patch's *No clothing* patch.
+
+The code caves can be checked in an x86-64 emulator with `python3 tests/emulate.py src/PPSA38500.xml` (needs `pip install unicorn`).
 
 ---
 

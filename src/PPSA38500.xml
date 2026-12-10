@@ -41,16 +41,16 @@
       <Line Type="bytes" Address="0x0707c29b" Value="e8e0d82e02" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Max Strength" Note="Sets Strength to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Max Strength" Note="Sets Strength to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.1" AppVer="01.002.001" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="bytes" Address="0x0936baa0" Value="50515256574150415141524153534154415548b8303d540b00000000488b004885c07472488b184885db746a448b600841bd0200000048837b08007451488b7b304885ff7410837f2c64740abe64000000e88aefadf8488bbb200100004885ff7410837f2c64740abe64000000e86eefadf8488bbb180100004885ff7410837f2c64740abe64000000e852efadf84c01e341ffcd75a0415d415c5b415b415a415941585f5e5a59584883ec104889f2e93af508f9" />
-      <Line Type="bytes" Address="0x023fb087" Value="e9140af7069090" />
+      <Line Type="bytes" Address="0x0936b480" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c0b908000000f348abb80700000031d2480fae242448b8303d540b00000000488b004885c07442488b184885db743a448b600841bd0200000048837b08007421488b7b30e858000000488bbb20010000e84c000000488bbb18010000e8400000004c01e341ffcd75d0b80700000031d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004883ec104889f2e93cfb08f94885ff7410837f2c64740abe64000000e919f5adf8c3" />
+      <Line Type="bytes" Address="0x023fb087" Value="e9f403f7069090" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Max Focus" Note="Sets Focus to 75 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Max Focus" Note="Sets Focus to 75 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.1" AppVer="01.002.001" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="bytes" Address="0x0936bb60" Value="50515256574150415141524153534154415548b8303d540b00000000488b004885c07456488b184885db744e448b600841bd0200000048837b08007435488b7b404885ff7410837f2c4b740abe4b000000e8caeeadf8488bbb300100004885ff7410837f2c4b740abe4b000000e8aeeeadf84c01e341ffcd75bc415d415c5b415b415a415941585f5e5a59584889f1c5d057ede9adf408f9" />
-      <Line Type="bytes" Address="0x023fb09e" Value="e9bd0af7069090" />
+      <Line Type="bytes" Address="0x0936b570" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c0b908000000f348abb80700000031d2480fae242448b8303d540b00000000488b004885c07436488b184885db742e448b600841bd0200000048837b08007415488b7b40e84c000000488bbb30010000e8400000004c01e341ffcd75dcb80700000031d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004889f1c5d057ede96ffa08f94885ff7410837f2c4b740abe4b000000e935f4adf8c3" />
+      <Line Type="bytes" Address="0x023fb09e" Value="e9cd04f7069090" />
     </PatchList>
   </Metadata>
 </Patch>
