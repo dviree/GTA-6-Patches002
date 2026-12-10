@@ -1,4 +1,4 @@
-Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), game version **01.002.001**, for [PS Patch System](https://github.com/illusionyy/ps-patch-system).
+Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](https://github.com/illusionyy/ps-patch-system).
 
 ## Download
 **`PPSA38500.xml`** below. Copy it to `/data/user/patches/xml_prospero/` (or merge its `<Metadata>` entries into an existing `PPSA38500.xml`), turn on the patches you want in PS Patch System and start the game.
@@ -38,5 +38,5 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), game version **01.002.00
 - The code caves don't overlap VI-Patch (XML or payload, per its `caves.map`), Eizovoid's or ViralDoom's collections or the HEN Cheats Collection, but **do** collide with deFIATer's Miami Complete Edition pack. Don't merge with that one.
 
 ## Notes
-- Made for **01.002.001** only.
+- Every patch uses `AppVer="mask"`, so PS Patch System applies it to any game version.
 - The XML is built from `asm/` by `tools/build.py`, and the code caves pass an x86-64 emulator test (`tests/emulate.py`), but have **not been tested on a PS5**. Try one patch at a time on a spare save first.
