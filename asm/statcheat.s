@@ -13,6 +13,9 @@
         .set VAL, 100                   # Strength, Cardio
 .endif
 _start:
+.ifdef TRAP_ENTRY
+        ud2                             # diagnostics only: crash if this hook is ever reached
+.endif
         lea  rsp, [rsp - 128]           # stay clear of the red zone
         pushfq
         push rbp
@@ -116,6 +119,9 @@ _start:
         jmp  RET
 
 .Lset:                                  # rdi = stat object; tail-calls the game's setter
+.ifdef TRAP_SET
+        ud2                             # diagnostics only: crash if a character was found
+.endif
         test rdi, rdi
         jz   .Lret
         cmp  dword ptr [rdi + 0x2c], VAL
