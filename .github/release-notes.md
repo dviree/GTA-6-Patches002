@@ -19,9 +19,6 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |
 | Max Relationship | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | Max Criminal Profile | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
-| 60 FPS | 1.0 | Criminal |
-| 1080p | 1.0 | ZiZc3, HSgod |
-| PS5 preset on PS5 Pro with PSSR | 1.0 | Criminal, Raul |
 | No Dark Edges | 1.0 | OverkillLabs3 |
 | No Vignette | 1.0 | ZiZc3 |
 | No Motion Blur / No depth of field / No lens flare | 1.0 | ZiZc3 |
