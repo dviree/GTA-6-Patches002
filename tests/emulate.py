@@ -155,5 +155,121 @@ for edi in (0x0, 0x40000, 0xffffffff, 0x12345678):
     uc.emu_start(0x0887b8a4,0x0887b8ac,count=1000)
     ecx=uc.reg_read(UC_X86_REG_RCX)
     check(ecx==((edi|0x1000)&0xfffbffff), 'censorship: edi=%#010x -> ecx=%#010x, back at 0x0887b8ac'%(edi,ecx))
+
+# ---------------- Max Relationship / Max Criminal Profile ----------------
+def map_pages(uc, addrs):
+    have=[(s,e) for s,e,_ in uc.mem_regions()]
+    for a in addrs:
+        pg=a & ~0xffff
+        if not any(s<=pg<=e for s,e in have):
+            uc.mem_map(pg,0x10000); have.append((pg,pg+0xffff))
+TR_PAGES=[0x0b194ba0,0x0e0dbcb0,0x0c71f340,0x0eab6f10,0x0e0ece80,0x0e0ecde8,0x04895f8b,0x01c3a540,0x070afbc0,0x070add50,0x00401000,0x03e66910,0x01a42400,0x01a42630]
+def trainer(name, start, end, eax_from_call=None, eax_in=None, full=True):
+    uc=new_uc(); map_pages(uc,TR_PAGES)
+    for nm in ('Max Relationship','Max Criminal Profile'):
+        for a,b in entry(nm): uc.mem_write(a,b)
+    R=0x20001000;P2=0x20002000;S=0x20003000
+    if full:
+        d(uc,0x0b194ba0,0x30003); q(uc,0x0e0dbcb0,R); uc.mem_write(R+0x30,b'\3'); q(uc,R+0x20,P2); d(uc,P2+0x21c,0xae2449ef)
+        q(uc,S,0); q(uc,0x0c71f340,S); d(uc,S+0x194,2); d(uc,S+0x17c,50); d(uc,S+0x188,100)
+    got={}
+    def setrel(u,r):
+        got['rel']=struct.unpack('<Q',u.mem_read(struct.unpack('<Q',u.mem_read(r['rdi'],8))[0],8))[0]
+    lock=[]
+    st=Stubs(uc,{0x01c3a540:lambda u,r:eax_from_call, 0x070afbc0:setrel,
+                 0x00401050:lambda u,r:lock.append('lock'), 0x00401000:lambda u,r:lock.append('unlock')})
+    init,xm=seed(uc,0x7f080000)
+    if eax_in is not None: uc.reg_write(UC_X86_REG_RAX,eax_in)
+    uc.emu_start(start,end,count=100000)
+    return dict(rax=uc.reg_read(UC_X86_REG_RAX),rsp=uc.reg_read(UC_X86_REG_RSP),got=got,lock=lock,mis=st.misaligned,
+                keep=all(uc.reg_read(GPR[k])==init[k] for k in ('rbx','rbp','r12','r13','r14','r15')))
+print('== Max Relationship')
+r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=1)
+check(r['got'].get('rel')==100 and r['rax']&0xffffffff==1 and r['rsp']==0x7f080000 and r['keep'] and not r['mis'],
+      'relationship: score 50 -> setter called with 100, eax=1 kept, stack/callee-saved ok, calls aligned')
+r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=0)
+check(not r['got'] and r['rax']&0xffffffff==0 and r['rsp']==0x7f080000, 'relationship: other game state (eax=0) -> untouched')
+print('== Max Criminal Profile')
+for eax,al in ((0,1),(2,0)):
+    r=trainer('Max Criminal Profile',0x04895f90,0x04895f96,eax_in=eax,full=False)
+    check(r['rax']&0xff==al and r['rsp']==0x7f080000 and not r['lock'], 'criminal profile: eax=%d -> replayed cmp/setne gives al=%d, no side effects'%(eax,al))
+r=trainer('Max Criminal Profile',0x04895f90,0x04895f96,eax_in=1)
+check(r['lock']==['lock','unlock'] and r['rax']&0xff==1 and r['rsp']==0x7f080000 and r['keep'] and not r['mis'],
+      'criminal profile: takes and releases the game lock, restores eax, stack/callee-saved ok, calls aligned')
+
+# ---------------- Max Cardio, and Strength -> Cardio chained ----------------
+def cardio(names, start, stop):
+    uc=new_uc()
+    for nm in names:
+        for a,b in entry(nm): uc.mem_write(a,b)
+    PT=0x20000000; CH=0x20001000
+    q(uc,0xb543d30,PT); q(uc,PT,CH); d(uc,PT+8,0x400)
+    objs=[]
+    for c in range(2):
+        base=CH+c*0x400; q(uc,base+8,1)
+        for i,f in enumerate((0x30,0x120,0x118,0x38,0x128)):
+            o=0x20010000+c*0x1000+i*0x100; q(uc,base+f,o); d(uc,o+0x2c,10); objs.append((f,o))
+    st=Stubs(uc,{0x1e4aa80:lambda u,r:d(u,r['rdi']+0x2c,r['rsi'])})
+    init,xm=seed(uc,0x7f080008,0x283)
+    ARG=0x2001f000; uc.reg_write(UC_X86_REG_RDI,ARG); q(uc,ARG+8,0x1122334455667788); d(uc,ARG+4,0x99aabbcc)
+    uc.emu_start(start,stop,count=200000)
+    vals={f:[] for f,_ in objs}
+    for f,o in objs: vals[f].append(rd(uc,o+0x2c))
+    out={k:uc.reg_read(GPR[k]) for k in GPR}
+    return vals,out,init,uc,st
+print('== Max Cardio')
+vals,out,init,uc,st=cardio(['Max Cardio'],0x23fb08e,0x23fb095)
+check(vals[0x38]==[100,100] and vals[0x128]==[100,100] and vals[0x30]==[10,10], 'cardio: both cardio stats x 2 characters set to 100, strength untouched')
+check(out['rax']==0x1122334455667788 and out['rsi']&0xffffffff==0x99aabbcc and all(out[k]==init[k] for k in GPR if k not in ('rax','rsi','rdi')) and out["rdi"]==0x2001f000,
+      'cardio: replayed mov rax,[rdi+8] / mov esi,[rdi+4], other GPRs preserved')
+check(uc.reg_read(UC_X86_REG_RSP)==0x7f080008 and (uc.reg_read(UC_X86_REG_EFLAGS)&0x8d5)==(0x283&0x8d5) and not st.misaligned, 'cardio: stack, flags and call alignment ok')
+print('== Max Strength + Max Cardio chained')
+vals,out,init,uc,st=cardio(['Max Strength','Max Cardio'],0x23fb087,0x23fb095)
+check(all(v==[100,100] for v in vals.values()), 'chain: strength hook returns into the cardio hook; all 5 stats x 2 set to 100')
+check(uc.reg_read(UC_X86_REG_RSP)==0x7f080008-0x10 and out['rdx']==init['rsi'] and out['rax']==0x1122334455667788, 'chain: both replays applied (sub rsp,0x10 / mov rdx,rsi, then cardio loads)')
+
+# ---------------- No clothing (Nearby NPCs) ----------------
+NPC_PAGES=[0x401000,0xe463630,0xebc7d00,0xe0dbcb0,0xe0ece80,0xb4f8b50,0xb50656c,0x2da9870,0x2dac4b0,0x2dabd90,0x3b764f0,0x6048470,0x80b09d0,0x80af3b0,0x49ec6e0]
+def f32(v): return struct.unpack('<I', struct.pack('<f', v))[0]
+def npc_world():
+    uc=new_uc(); map_pages(uc,NPC_PAGES)
+    for a,b in entry('No clothing (Nearby NPCs)'):
+        if a>=0x09360000: uc.mem_write(a,b)
+    ARR,POOL,FLG,VT,VF=0x20010000,0x20003000,0x20004000,0x20002000,0x30000100
+    xs=[100.0,105.0,110.0,200.0]   # element 0 is the player; 3 is 100 m away
+    for i,xv in enumerate(xs):
+        e=ARR+i*0x100; q(uc,e,VT); d(uc,e+0x70,f32(xv)); d(uc,e+0x74,f32(100.0)); d(uc,e+0x78,0); d(uc,FLG+i*4,0x1ffff)
+    q(uc,0xe0dbcb0,ARR); q(uc,0xe0ece80,POOL); q(uc,POOL,ARR); d(uc,POOL+8,0x100); d(uc,POOL+0xc,4); q(uc,POOL+0x20,FLG)
+    q(uc,VT+0x10,VF)
+    d(uc,0xb50656c,0x100)
+    for n in range(0x100): uc.mem_write(0xb506570+n*128+0x78, b'\1\0')
+    return uc,ARR,VF
+def npc_stubs(uc,VF):
+    c=dict(ctr=0,vcalls=[],clothes=[])
+    def resolve(u,r):
+        c['ctr']+=1; d(u,r['rdi'],0x10000|(0x10+c['ctr'])); d(u,r['rsi'],1)
+    def vf(u,r): c['vcalls'].append(r['rdi']); return 1
+    c['st']=Stubs(uc,{0x401000:lambda u,r:None,0x401050:lambda u,r:None,0x2da9870:resolve,0x2dac4b0:lambda u,r:1,
+                      0x2dabd90:lambda u,r:None,0x3b764f0:lambda u,r:1,VF:vf,
+                      0x6048470:lambda u,r:c['clothes'].append((r['rdi']&0xffffffff,r['rsi']&0xffffffff))})
+    return c
+def npc_run(uc,c,combo):
+    P=0xe463630
+    for k in range(4): d(uc,P+k*0x5c0+0x30,0x8400 if combo else 0); d(uc,P+k*0x5c0+0x34,0)
+    c['vcalls'].clear(); c['clothes'].clear(); c['st'].misaligned.clear()
+    SENT=0x20009000; rsp=0x7f080008; q(uc,rsp,SENT)   # entered by a jmp at a frameless tail call: rsp % 16 == 8
+    init,xm=seed(uc,rsp)
+    uc.emu_start(0x936ae80,SENT,count=300000)
+    ok=uc.reg_read(UC_X86_REG_RSP)==rsp+8 and all(uc.reg_read(GPR[k])==init[k] for k in ('rbx','rbp','r12','r13','r14','r15'))
+    return ok,c['st'],c['vcalls'],c['clothes']
+print('== No clothing (Nearby NPCs)')
+uc,ARR,VF=npc_world(); ctx=npc_stubs(uc,VF)
+ok,st,vc,cl=npc_run(uc,ctx,False)
+check(ok and not st.misaligned and rd(uc,0xebc7d00)==0 and not vc and not cl, 'npcs: no combo -> only the replayed unlock call, nothing touched, stack/callee-saved ok')
+ok,st,vc,cl=npc_run(uc,ctx,True)
+check(sorted(vc)==[ARR+0x100,ARR+0x200], 'npcs: only the two NPCs inside 25 m are selected (not the player, not the one 100 m away)')
+check(ok and not st.misaligned and rd(uc,0xebc7d00)==2 and len(cl)==2, 'npcs: combo -> 2 NPCs stripped and remembered, stack/callee-saved ok, calls aligned')
+ok,st,vc,cl=npc_run(uc,ctx,True)
+check(ok and not st.misaligned and rd(uc,0xebc7d00)==0 and len(cl)==2, 'npcs: combo again -> both dressed again, list cleared, stack/callee-saved ok, calls aligned')
 print('FAILS:',fails)
 sys.exit(1 if fails else 0)

@@ -1,4 +1,4 @@
-# Max Strength / Max Focus caves for PPSA38500 01.002.001 (eboot.bin).
+# Max Strength / Max Cardio / Max Focus caves for PPSA38500 01.002.001 (eboot.bin).
 # Logic from GeeOhGee & TeeKay87's HEN Cheats Collection, rewritten so the hook
 # leaves the game's state untouched: skips the red zone, saves flags, all
 # caller-saved GPRs and the full x87/SSE/AVX state (XSAVE), and aligns the stack
@@ -7,10 +7,10 @@
         .intel_syntax noprefix
         .text
         .globl _start
-.ifdef STRENGTH
-        .set VAL, 100
-.else
+.ifdef FOCUS
         .set VAL, 75
+.else
+        .set VAL, 100                   # Strength, Cardio
 .endif
 _start:
         lea  rsp, [rsp - 128]           # stay clear of the red zone
@@ -34,21 +34,24 @@ _start:
         cld                             # (flags are restored by popfq)
         lea  rdi, [rsp + 512]           # XSAVE header must be zero for XRSTOR
         xor  eax, eax
-        mov  ecx, 8
+        push 8
+        pop  rcx
         rep  stosq
-        mov  eax, 7                     # x87 | SSE | AVX
+        push 7                          # x87 | SSE | AVX
+        pop  rax
         xor  edx, edx
         xsave64 [rsp]
 
-        movabs rax, 0xb543d30           # player-character table (absolute, as in the original)
-        mov  rax, qword ptr [rax]
+        mov  rax, qword ptr [rip + CHARTAB]   # player-character table; rip-relative so it works
+                                        # wherever the game is loaded (the original used an absolute address)
         test rax, rax
         jz   .Ldone
         mov  rbx, qword ptr [rax]
         test rbx, rbx
         jz   .Ldone
         mov  r12d, dword ptr [rax + 8]  # entry stride
-        mov  r13d, 2                    # Jason, Lucia
+        push 2                          # Jason, Lucia
+        pop  r13
 .Lloop:
         cmp  qword ptr [rbx + 8], 0
         je   .Lnext
@@ -59,7 +62,14 @@ _start:
         call .Lset
         mov  rdi, qword ptr [rbx + 0x118]
         call .Lset
-.else
+.endif
+.ifdef CARDIO
+        mov  rdi, qword ptr [rbx + 0x38]
+        call .Lset
+        mov  rdi, qword ptr [rbx + 0x128]
+        call .Lset
+.endif
+.ifdef FOCUS
         mov  rdi, qword ptr [rbx + 0x40]
         call .Lset
         mov  rdi, qword ptr [rbx + 0x130]
@@ -70,7 +80,8 @@ _start:
         dec  r13d
         jnz  .Lloop
 .Ldone:
-        mov  eax, 7
+        push 7
+        pop  rax
         xor  edx, edx
         xrstor64 [rsp]
         lea  rsp, [rbp - 96]
@@ -93,7 +104,12 @@ _start:
 .ifdef STRENGTH
         sub  rsp, 0x10
         mov  rdx, rsi
-.else
+.endif
+.ifdef CARDIO
+        mov  rax, qword ptr [rdi + 8]
+        mov  esi, dword ptr [rdi + 4]
+.endif
+.ifdef FOCUS
         mov  rcx, rsi
         vxorps xmm5, xmm5, xmm5
 .endif

@@ -8,17 +8,32 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), game version **01.002.00
 |---|---|---|
 | Weather fix (story-aware) | 3.3 | ZiZc3, TaPiOn-, idarius ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | Weather fix Classic | 1.0 | ZiZc3 |
-| Remove Regional Censorship | 1.1 | exploitizm |
-| Autosave Every 5 Minutes | 1.1 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |
+| Remove Regional Censorship | 1.3 | exploitizm |
+| Autosave Every 5 Minutes | 1.3 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |
 | Mandy replaces Lucia | 1.1 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
-| Max Strength | 1.1 | GeeOhGee, TeeKay87 ([HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection)), ported and hardened |
-| Max Focus (75) | 1.1 | GeeOhGee, TeeKay87, ported and hardened |
+| No clothing (D-pad Down + R3) | 2.2 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
+| No clothing (Nearby NPCs) (D-pad Left + R3) | 2.1 | deFIATer / ZiZc3 ([Miami pack](https://github.com/deFIATer/ps-patch-miami-complete-edition)) |
+| Max Strength | 1.3 | GeeOhGee, TeeKay87 ([HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection)), ported and hardened |
+| Max Cardio | 1.1 | GeeOhGee, TeeKay87, ported and hardened |
+| Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |
+| Max Relationship | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
+| Max Criminal Profile | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
+| 60 FPS | 1.0 | Criminal |
+| 1080p | 1.0 | ZiZc3, HSgod |
+| PS5 preset on PS5 Pro with PSSR | 1.0 | Criminal, Raul |
+| No Dark Edges | 1.0 | OverkillLabs3 |
+| No Vignette | 1.0 | ZiZc3 |
+| No Motion Blur / No depth of field / No lens flare | 1.0 | ZiZc3 |
+| Skip intro logos | 1.0 | ZiZc3 |
+| Close game fix | 1.0 | Eizovoid |
 
 ## Don't combine
 - **Weather fix** *or* **Weather fix Classic**, not both.
 - **Remove Regional Censorship** *or* VI-Patch's *Uncensored*.
 - **Mandy replaces Lucia** *or* VI-Patch's *Vicky replaces Lucia*.
-- Don't run Max Strength / Max Focus from a cheat menu at the same time.
+- Don't run Max Strength / Cardio / Focus from a cheat menu at the same time.
+- **No lens flare** *or* VI-Patch's *No Bloom*.
+- Only one FPS / resolution / PS5 Pro preset from any pack at a time.
 - The code caves don't overlap VI-Patch (XML or payload, per its `caves.map`), Eizovoid's or ViralDoom's collections or the HEN Cheats Collection, but **do** collide with deFIATer's Miami Complete Edition pack. Don't merge with that one.
 
 ## Notes
