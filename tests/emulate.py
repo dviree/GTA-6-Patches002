@@ -1,0 +1,159 @@
+# Emulates the autosave, Max Strength and Max Focus caves with stubbed game
+# functions that clobber every caller-saved register, and checks behaviour,
+# register/flag/stack preservation and call alignment.
+# Usage: python3 tests/emulate.py src/PPSA38500.xml [other_pack.xml]
+import re, sys, struct, random
+from unicorn import *
+from unicorn.x86_const import *
+XML = sys.argv[1]
+x = open(XML).read()
+def entry(name):
+    m = re.search(r'<Metadata[^>]*Name="%s"[^>]*>(.*?)</Metadata>' % re.escape(name), x, re.S)
+    return [(int(a,16), bytes.fromhex(v)) for a,v in re.findall(r'Address="(0x[0-9a-f]+)" Value="([0-9a-f]+)"', m.group(1))]
+GPR = {'rax':UC_X86_REG_RAX,'rbx':UC_X86_REG_RBX,'rcx':UC_X86_REG_RCX,'rdx':UC_X86_REG_RDX,'rsi':UC_X86_REG_RSI,'rdi':UC_X86_REG_RDI,
+       'rbp':UC_X86_REG_RBP,'r8':UC_X86_REG_R8,'r9':UC_X86_REG_R9,'r10':UC_X86_REG_R10,'r11':UC_X86_REG_R11,'r12':UC_X86_REG_R12,
+       'r13':UC_X86_REG_R13,'r14':UC_X86_REG_R14,'r15':UC_X86_REG_R15}
+XMM = [globals()['UC_X86_REG_XMM%d'%i] for i in range(16)]
+CLOBBER = ['rax','rcx','rdx','rsi','rdi','r8','r9','r10','r11']
+def new_uc():
+    uc = Uc(UC_ARCH_X86, UC_MODE_64)
+    for base in (0x01e40000,0x023f0000,0x06970000,0x09360000,0x0b540000,0x0c440000,0x0c740000,0x0eb60000,0x0eb90000,0x20000000,0x30000000):
+        uc.mem_map(base, 0x20000)
+    uc.mem_map(0x7f000000, 0x100000)  # stack
+    # enable SSE/AVX: unicorn enables by default for x86_64 in 2.x
+    return uc
+class Stubs:
+    def __init__(s, uc, table):
+        s.calls=[]; s.misaligned=[]
+        def hook(uc, addr, size, _):
+            if addr in table:
+                rsp = uc.reg_read(UC_X86_REG_RSP)
+                if rsp % 16 != 8: s.misaligned.append(hex(addr))
+                ret = struct.unpack('<Q', uc.mem_read(rsp,8))[0]
+                regs = {k: uc.reg_read(GPR[k]) for k in GPR}
+                rv = table[addr](uc, regs)
+                s.calls.append((hex(addr), regs['rdi'], regs['rsi']))
+                for k in CLOBBER: uc.reg_write(GPR[k], random.getrandbits(64))
+                for r in XMM: uc.reg_write(r, random.getrandbits(128))
+                uc.reg_write(UC_X86_REG_EFLAGS, random.getrandbits(12) & 0x8d5 | 2)
+                if rv is not None: uc.reg_write(UC_X86_REG_RAX, rv)
+                uc.reg_write(UC_X86_REG_RSP, rsp+8); uc.reg_write(UC_X86_REG_RIP, ret)
+        uc.hook_add(UC_HOOK_CODE, hook)
+def seed(uc, rsp, flags=0x246):
+    init = {k: random.getrandbits(64) for k in GPR}
+    init['rsp'] = rsp
+    for k,v in init.items():
+        if k!='rsp': uc.reg_write(GPR[k], v)
+    uc.reg_write(UC_X86_REG_RSP, rsp)
+    xm = [random.getrandbits(128) for _ in range(16)]
+    for r,v in zip(XMM, xm): uc.reg_write(r, v)
+    uc.reg_write(UC_X86_REG_EFLAGS, flags)
+    return init, xm
+def q(uc,a,v): uc.mem_write(a, struct.pack('<Q',v))
+def d(uc,a,v): uc.mem_write(a, struct.pack('<I',v&0xffffffff))
+def rd(uc,a): return struct.unpack('<I', uc.mem_read(a,4))[0]
+fails=0
+def check(cond, msg):
+    global fails
+    print(('  ok   ' if cond else '  FAIL ')+msg)
+    if not cond: fails+=1
+
+# ---------------- autosave ----------------
+def autosave(name, scenario, now=1_000_000, nxt=0, block=None, save_ok=1, mode=0):
+    uc = new_uc()
+    for a,b in entry(name): uc.mem_write(a,b)
+    ST=0x20000000; q(uc,0xc442f20,ST); d(uc,0xeb99610,now); d(uc,ST+0x1c,nxt); d(uc,ST+8,mode)
+    for a in (0xc443071,0xc742d72): uc.mem_write(a,b'\0')
+    d(uc,0xc45d778,0); d(uc,0xc759740,0)
+    if block: (uc.mem_write(block,b'\1') if block in (0xc443071,0xc742d72) else d(uc,block,1))
+    A=0x20001000;B=0x20002000;V=0x20003000;C=0x20004000;VF=0x30000000
+    q(uc,0xeb6f510,A); q(uc,A+8,B); q(uc,B,V); q(uc,V+0x50,VF); uc.mem_write(C+0x3d4,b'\1')
+    st=Stubs(uc,{0x6975940:lambda u,r:7, 0x6974ef0:lambda u,r:save_ok, VF:lambda u,r:C})
+    rsp=0x7f080008  # function entry: rsp % 16 == 8
+    init,xm=seed(uc,rsp)
+    uc.emu_start(0x6974f70, 0x6974f76, count=100000)
+    out={k:uc.reg_read(GPR[k]) for k in GPR}; rsp2=uc.reg_read(UC_X86_REG_RSP)
+    regs_ok = all(out[k]==init[k] for k in ('rdi','rsi','rdx','rcx','r8','r9','rbx','r12','r13','r14','r15'))
+    xmm_ok = all(uc.reg_read(XMM[i])==xm[i] for i in range(8))
+    stack_ok = rsp2==rsp-24 and out['rbp']==rsp-8 and struct.unpack('<Q',uc.mem_read(rsp-8,8))[0]==init['rbp']
+    return dict(regs=regs_ok, xmm=xmm_ok, stack=stack_ok, next=rd(uc,ST+0x1c), f10=rd(uc,ST+0x10), f14=rd(uc,ST+0x14), f18=rd(uc,ST+0x18),
+                calls=[c[0] for c in st.calls], misaligned=st.misaligned, saved_with=[c for c in st.calls if c[0]==hex(0x6974ef0)])
+def run_autosave(name):
+    print('== %s' % name)
+    now=1_000_000
+    sc = [('first call, unscheduled',dict(nxt=0)),('not due yet',dict(nxt=now+5000)),('due, cheats/blocked flag',dict(nxt=now-10,block=0xc443071)),
+          ('due, all clear, save ok',dict(nxt=now-10)),('due, save refused',dict(nxt=now-10,save_ok=0)),('overdue >60s',dict(nxt=now-70000)),('state busy (mode 1)',dict(nxt=now-10,mode=1))]
+    res={}
+    for lbl,kw in sc:
+        r=autosave(name,lbl,now=now,**kw); res[lbl]=r
+        print('  %-26s next=%+d calls=%s regs=%s xmm0-7=%s stack=%s misaligned=%s'%(lbl, r['next']-now if r['next'] else -now, r['calls'], r['regs'], r['xmm'], r['stack'], r['misaligned']))
+    return res
+r = run_autosave('Autosave Every 5 Minutes')
+check(all(v['regs'] and v['xmm'] and v['stack'] and not v['misaligned'] for v in r.values()), 'autosave: args/callee-saved regs, xmm0-7, stack and call alignment correct in all scenarios')
+check(r['first call, unscheduled']['next']==1_300_000 and r['not due yet']['next']==1_005_000, 'autosave: schedules +5 min, leaves timer alone when not due')
+check(r['due, cheats/blocked flag']['next']==1_030_000 and not r['due, cheats/blocked flag']['calls'], 'autosave: blocked -> retry in 30 s, no save')
+ok=r['due, all clear, save ok']; check(ok['next']==1_300_000 and ok['f14']==7 and ok['f18']==1 and ok['saved_with'][0][1]==0x20000000, 'autosave: saves with rdi=state, slot from F_SLOT, next +5 min')
+check(r['due, save refused']['next']==1_030_000, 'autosave: refused save -> retry in 30 s')
+check(r['overdue >60s']['next']==1_300_000 and not r['overdue >60s']['calls'], 'autosave: >60 s late -> just reschedule')
+
+# timer wrap-around
+r1=autosave('Autosave Every 5 Minutes','wrap',now=0xFFFFF000,nxt=(0xFFFFF000+5000)&0xffffffff)
+check(r1['next']==(0xFFFFF000+5000)&0xffffffff and not r1['calls'], 'autosave: 32-bit timer wrap handled (not due)')
+
+if len(sys.argv)>2:
+    x_saved=x; x=open(sys.argv[2]).read()
+    print('== deFIATer original, for comparison')
+    for lbl,kw in [('first call',dict(nxt=0)),('due, save ok',dict(nxt=1_000_000-10))]:
+        r=autosave('Autosave Every 5 Minutes',lbl,**kw); print('  %-14s regs preserved=%s xmm0-7 preserved=%s'%(lbl,r['regs'],r['xmm']))
+    x=x_saved
+
+# ---------------- Max Strength / Max Focus ----------------
+def stat_cheat(name, hook, ret, fields, value, entry_flags):
+    uc=new_uc()
+    for a,b in entry(name): uc.mem_write(a,b)
+    PT=0x20000000; CH=0x20001000; STRIDE=0x400
+    q(uc,0xb543d30,PT); q(uc,PT,CH); d(uc,PT+8,STRIDE)
+    objs=[]
+    for c in range(2):
+        base=CH+c*STRIDE; q(uc,base+8,1)
+        for i,f in enumerate(fields):
+            o=0x20010000+c*0x1000+i*0x100; q(uc,base+f,o); d(uc,o+0x2c,10); objs.append(o)
+    def setstat(u,r): d(u,r['rdi']+0x2c,r['rsi'])
+    st=Stubs(uc,{0x1e4aa80:setstat})
+    rsp=0x7f080000  # ASSUMED 16-byte aligned at the hook point
+    init,xm=seed(uc,rsp,entry_flags)
+    uc.emu_start(hook, ret, count=100000)
+    out={k:uc.reg_read(GPR[k]) for k in GPR}
+    vals=[rd(uc,o+0x2c) for o in objs]
+    return dict(init=init,out=out,xm=xm,uc=uc,vals=vals,rsp=uc.reg_read(UC_X86_REG_RSP),flags=uc.reg_read(UC_X86_REG_EFLAGS),calls=len(st.calls),mis=st.misaligned)
+print('== Max Strength')
+r=stat_cheat('Max Strength',0x23fb087,0x23fb08e,(0x30,0x120,0x118),100,0x246)
+print('  stats',r['vals'],'calls',r['calls'],'misaligned',r['mis'])
+check(r['vals']==[100]*6, 'strength: all 3 stats x 2 characters set to 100')
+keep=[k for k in GPR if k!='rdx']
+check(all(r['out'][k]==r['init'][k] for k in keep) and r['out']['rdx']==r['init']['rsi'] and r['rsp']==0x7f080000-0x10, 'strength: GPRs preserved, replayed sub rsp,0x10 / mov rdx,rsi correct')
+check(not r['mis'], 'strength: calls 16-byte aligned (if rsp is aligned at the hook)')
+check(all(r['uc'].reg_read(XMM[i])==r['xm'][i] for i in range(8)), 'strength: xmm0-7 preserved across the game calls')
+print('== Max Focus')
+for fl in (0x246,0x283):
+    r=stat_cheat('Max Focus',0x23fb09e,0x23fb0a5,(0x40,0x130),75,fl)
+    print('  entry flags %#x -> exit flags %#x, stats %s'%(fl,r['flags']&0x8d5,r['vals']))
+check(r['vals']==[75]*4, 'focus: both stats x 2 characters set to 75')
+keep=[k for k in GPR if k!='rcx']
+check(all(r['out'][k]==r['init'][k] for k in keep) and r['out']['rcx']==r['init']['rsi'] and r['rsp']==0x7f080000, 'focus: GPRs preserved, replayed mov rcx,rsi correct')
+check(r['uc'].reg_read(XMM[5])==0, 'focus: replayed vxorps xmm5 correct')
+check((r['flags']&0x8d5)==(0x283&0x8d5), 'focus: CPU flags preserved (original instructions do not change flags)')
+check(not r['mis'], 'focus: calls 16-byte aligned (if rsp is aligned at the hook)')
+check(all(r['uc'].reg_read(XMM[i])==r['xm'][i] for i in (0,1,2,3,4,6,7)), 'focus: other xmm0-7 preserved across the game calls')
+
+# ---------------- Remove Regional Censorship ----------------
+print('== Remove Regional Censorship')
+for edi in (0x0, 0x40000, 0xffffffff, 0x12345678):
+    uc=new_uc(); uc.mem_map(0x08870000,0x20000)
+    for a,b in entry('Remove Regional Censorship'): uc.mem_write(a,b)
+    init,xm=seed(uc,0x7f080000); uc.reg_write(UC_X86_REG_RDI,edi)
+    uc.emu_start(0x0887b8a4,0x0887b8ac,count=1000)
+    ecx=uc.reg_read(UC_X86_REG_RCX)
+    check(ecx==((edi|0x1000)&0xfffbffff), 'censorship: edi=%#010x -> ecx=%#010x, back at 0x0887b8ac'%(edi,ecx))
+print('FAILS:',fails)
+sys.exit(1 if fails else 0)

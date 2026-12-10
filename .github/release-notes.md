@@ -1,0 +1,26 @@
+Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), game version **01.002.001**, for [PS Patch System](https://github.com/illusionyy/ps-patch-system).
+
+## Download
+**`PPSA38500.xml`** below. Copy it to `/data/user/patches/xml_prospero/` (or merge its `<Metadata>` entries into an existing `PPSA38500.xml`), turn on the patches you want in PS Patch System and start the game.
+
+## Patches
+| Patch | Version | By |
+|---|---|---|
+| Weather fix (story-aware) | 3.3 | ZiZc3, TaPiOn-, idarius ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
+| Weather fix Classic | 1.0 | ZiZc3 |
+| Remove Regional Censorship | 1.1 | exploitizm |
+| Autosave Every 5 Minutes | 1.1 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |
+| Mandy replaces Lucia | 1.1 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
+| Max Strength | 1.1 | GeeOhGee, TeeKay87 ([HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection)), ported and hardened |
+| Max Focus (75) | 1.1 | GeeOhGee, TeeKay87, ported and hardened |
+
+## Don't combine
+- **Weather fix** *or* **Weather fix Classic**, not both.
+- **Remove Regional Censorship** *or* VI-Patch's *Uncensored*.
+- **Mandy replaces Lucia** *or* VI-Patch's *Vicky replaces Lucia*.
+- Don't run Max Strength / Max Focus from a cheat menu at the same time.
+- The code caves don't overlap VI-Patch (XML or payload, per its `caves.map`), Eizovoid's or ViralDoom's collections or the HEN Cheats Collection, but **do** collide with deFIATer's Miami Complete Edition pack. Don't merge with that one.
+
+## Notes
+- Made for **01.002.001** only.
+- The XML is built from `asm/` by `tools/build.py`, and the code caves pass an x86-64 emulator test (`tests/emulate.py`), but have **not been tested on a PS5**. Try one patch at a time on a spare save first.
