@@ -33,8 +33,10 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 - **Max Strength** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Strength to 100 for Jason and Lucia.
 
+- **Max Cardio** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Cardio to 100 for Jason and Lucia.
+
 - **Max Focus** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Focus to 75 for Jason and Lucia (the value the original cheat uses).
-  Same logic as the original cheats (offsets + `0x400000`), rewritten so the hook leaves the game's registers, flags and SSE/AVX state untouched; source in [`asm/statcheat.s`](asm/statcheat.s). Caves at `0x0936b480`–`0x0936b64c`. Don't use the same cheats from a cheat menu at the same time.
+  Same logic as the original cheats (offsets + `0x400000`), rewritten so the hook leaves the game's registers, flags and SSE/AVX state untouched; source in [`asm/statcheat.s`](asm/statcheat.s). Caves at `0x0936b480`–`0x0936b6ff`. The three hook the same game function and can be used together. Don't use the same cheats from a cheat menu at the same time.
 
 - **Max Relationship** *(from GTA6-PS5-Web-Trainer, via deFIATer's Miami pack)*: sets the relationship score to its maximum.
 
@@ -63,7 +65,7 @@ These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for
 
 ## Building
 
-The code-cave patches are built into `src/PPSA38500.xml` by `python3 tools/build.py` (needs GNU binutils and `pip install capstone`): Remove Regional Censorship, Autosave, Max Strength and Max Focus from `asm/`, and Max Relationship and Max Criminal Profile by relocating their original machine code from `blobs/`. The cave and hook addresses are set in that script. `python3 tests/emulate.py src/PPSA38500.xml` runs them in an x86-64 emulator (needs `pip install unicorn`).
+The code-cave patches are built into `src/PPSA38500.xml` by `python3 tools/build.py` (needs GNU binutils and `pip install capstone`): Remove Regional Censorship, Autosave, Max Strength, Max Cardio and Max Focus from `asm/`, and Max Relationship and Max Criminal Profile by relocating their original machine code from `blobs/`. The cave and hook addresses are set in that script. `python3 tests/emulate.py src/PPSA38500.xml` runs them in an x86-64 emulator (needs `pip install unicorn`).
 
 GitHub Actions (`.github/workflows/build.yml`) does both on every push and uploads the XML as a build artifact. To publish a release with the XML attached, push a `v*` tag, or open **Actions → Build XML → Run workflow** and enter a version such as `v1.1`.
 
@@ -89,6 +91,6 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches and Mandy replaces Lucia, reference patch format and layout
 - **Criminal**, **Raul**, **[HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6)**, **[OverkillLabs3](https://github.com/OverkillLabs3)**, **[Eizovoid](https://github.com/Eizovoid/gta-vi-ps5-patches)**: the performance and visual patches
 - **GTA6-PS5-Web-Trainer**: Max Relationship and Max Criminal Profile
-- **GeeOhGee** & **[TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection)**: Max Strength and Max Focus
+- **GeeOhGee** & **[TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection)**: Max Strength, Max Cardio and Max Focus
 - **[SoftCastleCode](https://github.com/SoftCastleCode)**: Mandy on loaded saves
 - **[idarius](https://github.com/idarius)** & **[TaPiOn-](https://github.com/TaPiOn-)**: findings behind the Weather fix

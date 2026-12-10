@@ -20,10 +20,10 @@
       <Line Type="bytes" Address="0x018e749f" Value="89d16690" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.2" AppVer="mask" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.3" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="bytes" Address="0x0936b650" Value="89f981c90010000081e1fffffbffe9490251ff" />
-      <Line Type="bytes" Address="0x0887b8a4" Value="e9a7fdae00909090" />
+      <Line Type="bytes" Address="0x0936aaf0" Value="89f981c90010000081e1fffffbffe9a90d51ff" />
+      <Line Type="bytes" Address="0x0887b8a4" Value="e947f2ae00909090" />
     </PatchList>
   </Metadata>
   <Metadata Title="Grand Theft Auto VI" Name="Autosave Every 5 Minutes" Note="Triggers the built-in autosave slot every 5 minutes when saving is allowed." Author="exploitizm (relocation by deFIATer)" PatchVer="1.3" AppVer="mask" AppElf="eboot.bin">
@@ -41,16 +41,22 @@
       <Line Type="bytes" Address="0x0707c29b" Value="e8e0d82e02" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Max Strength" Note="Sets Strength to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.1" AppVer="mask" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Max Strength" Note="Sets Strength to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.2" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="bytes" Address="0x0936b480" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c0b908000000f348abb80700000031d2480fae242448b8303d540b00000000488b004885c07442488b184885db743a448b600841bd0200000048837b08007421488b7b30e858000000488bbb20010000e84c000000488bbb18010000e8400000004c01e341ffcd75d0b80700000031d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004883ec104889f2e93cfb08f94885ff7410837f2c64740abe64000000e919f5adf8c3" />
+      <Line Type="bytes" Address="0x0936b480" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c06a0859f348ab6a075831d2480fae2424b8303d540b488b004885c07440488b184885db7438448b60086a02415d48837b08007421488b7b30e856000000488bbb20010000e84a000000488bbb18010000e83e0000004c01e341ffcd75d06a075831d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004883ec104889f2e949fb08f94885ff7410837f2c64740abe64000000e926f5adf8c3" />
       <Line Type="bytes" Address="0x023fb087" Value="e9f403f7069090" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Max Focus" Note="Sets Focus to 75 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.1" AppVer="mask" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Max Cardio" Note="Sets Cardio to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="bytes" Address="0x0936b570" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c0b908000000f348abb80700000031d2480fae242448b8303d540b00000000488b004885c07436488b184885db742e448b600841bd0200000048837b08007415488b7b40e84c000000488bbb30010000e8400000004c01e341ffcd75dcb80700000031d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004889f1c5d057ede96ffa08f94885ff7410837f2c4b740abe4b000000e935f4adf8c3" />
-      <Line Type="bytes" Address="0x023fb09e" Value="e9cd04f7069090" />
+      <Line Type="bytes" Address="0x0936b560" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c06a0859f348ab6a075831d2480fae2424b8303d540b488b004885c07434488b184885db742c448b60086a02415d48837b08007415488b7b38e84a000000488bbb28010000e83e0000004c01e341ffcd75dc6a075831d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da42480000000488b47088b7704e97cfa08f94885ff7410837f2c64740abe64000000e952f4adf8c3" />
+      <Line Type="bytes" Address="0x023fb08e" Value="e9cd04f7069090" />
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Max Focus" Note="Sets Focus to 75 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.2" AppVer="mask" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936b630" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c06a0859f348ab6a075831d2480fae2424b8303d540b488b004885c07434488b184885db742c448b60086a02415d48837b08007415488b7b40e84a000000488bbb30010000e83e0000004c01e341ffcd75dc6a075831d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004889f1c5d057ede9bcf908f94885ff7410837f2c4b740abe4b000000e982f3adf8c3" />
+      <Line Type="bytes" Address="0x023fb09e" Value="e98d05f7069090" />
     </PatchList>
   </Metadata>
   <Metadata Title="Grand Theft Auto VI" Name="Close game fix" Note="Fixes the hang and the CE-108255-1 error when you close the game from the PS menu after loading a save. Made by Eizovoid." Author="Eizovoid" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">

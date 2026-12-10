@@ -27,7 +27,7 @@ XML = os.path.join(ROOT, 'src', 'PPSA38500.xml')
 CAVE_AREA = (0x093692DC, 0x0936C000)
 
 PATCHES = [
-    dict(name='Remove Regional Censorship', src='censorship.s', cave=0x0936B650,
+    dict(name='Remove Regional Censorship', src='censorship.s', cave=0x0936AAF0,
          hook=0x0887B8A4, hook_len=8, syms=dict(RET=0x0887B8AC)),
     dict(name='Autosave Every 5 Minutes', src='autosave.s', cave=0x0936BAA0,
          hook=0x06974F70, hook_len=6,
@@ -36,7 +36,9 @@ PATCHES = [
                    F_SAVE=0x06974EF0, RESUME=0x06974F76)),
     dict(name='Max Strength', src='statcheat.s', defs=['STRENGTH'], cave=0x0936B480,
          hook=0x023FB087, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, RET=0x023FB08E)),
-    dict(name='Max Focus', src='statcheat.s', defs=['FOCUS'], cave=0x0936B570,
+    dict(name='Max Cardio', src='statcheat.s', defs=['CARDIO'], cave=0x0936B560,
+         hook=0x023FB08E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, RET=0x023FB095)),
+    dict(name='Max Focus', src='statcheat.s', defs=['FOCUS'], cave=0x0936B630,
          hook=0x023FB09E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, RET=0x023FB0A5)),
     dict(name='Max Relationship', blob='max-relationship.json', cave=0x0936AD20,
          hook=0x04895F8B, hook_len=5),
