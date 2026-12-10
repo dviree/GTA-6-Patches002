@@ -18,6 +18,8 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 ## Patches
 
+### Gameplay
+
 - **Weather fix** *(v3.3, by ZiZc3, TaPiOn- and idarius, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: fixes the weather getting stuck in winter (a game bug). The season now follows the story chapter, as Rockstar designed it, so rain, storms and fog come back.
 
 - **Weather fix Classic** *(by ZiZc3)*: the first Weather fix from VI-Patch 1.4. Rain, storms, fog and all seasons come back, without following the story chapters. Use this **or** Weather fix, not both.
@@ -25,7 +27,7 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 - **Remove Regional Censorship**: clears the regional `NoDrugs` (`C001`) flag on the ANZ build, so the game no longer treats drug items as censored. Don't combine with VI-Patch's *Uncensored* patch (same address).
 
 - **Autosave Every 5 Minutes**: automatically triggers the game's built-in autosave (`SARC0015`) every 5 minutes when saving is permitted, retrying every 30 seconds if blocked (such as during missions).
-  Based on deFIATer's [Miami Complete Edition](https://github.com/deFIATer/ps-patch-miami-complete-edition) version, with two changes: the cave is at `0x0936a940` (deFIATer's `0x0936b900` collides with VI-Patch's *Unlock hidden settings*, which the VI-Patch payload turns on by default), and it also saves and restores the hooked function's argument registers (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`, `xmm0`–`xmm7`). Source in [`asm/autosave.s`](asm/autosave.s). Don't enable it twice if you merge with another pack that has it.
+  Based on deFIATer's [Miami Complete Edition](https://github.com/deFIATer/ps-patch-miami-complete-edition) version, with two changes: the cave is at `0x0936baa0` (deFIATer's `0x0936b900` collides with VI-Patch's *Unlock hidden settings*, which the VI-Patch payload turns on by default), and it also saves and restores the hooked function's argument registers (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`) and SSE state. Source in [`asm/autosave.s`](asm/autosave.s). Don't enable it twice if you merge with another pack that has it.
 
 - **Mandy replaces Lucia** *(by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: Lucia becomes Mandy, with her own face, body and outfits. Works in a new game and on loaded saves: on a save, Lucia's saved look turns into Mandy a few seconds after loading. Don't combine with VI-Patch's *Vicky replaces Lucia* (same addresses).
 
@@ -34,6 +36,26 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 - **Max Focus** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Focus to 75 for Jason and Lucia (the value the original cheat uses).
   Same logic as the original cheats (offsets + `0x400000`), rewritten so the hook leaves the game's registers, flags and SSE/AVX state untouched; source in [`asm/statcheat.s`](asm/statcheat.s). Caves at `0x0936b480`–`0x0936b64c`. Don't use the same cheats from a cheat menu at the same time.
 
+- **Max Relationship** *(from GTA6-PS5-Web-Trainer, via deFIATer's Miami pack)*: sets the relationship score to its maximum.
+
+- **Max Criminal Profile** *(from GTA6-PS5-Web-Trainer, via deFIATer's Miami pack)*: sets your profile to Professional.
+  Both are the original machine code, moved to free space (`0x0936ad20` and `0x0936a940`) because the Miami pack's addresses collide with VI-Patch's *No clothing* and *Gyro aim*.
+
+### Performance & visuals
+
+These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for 01.002.001 (taken from deFIATer's Miami pack), except Disable Vignette.
+
+- **60 FPS** *(Criminal)*: removes the 30 fps cap. Needs a 120 Hz screen and 120 Hz forced on in PS Patch System settings.
+- **1080p** *(ZiZc3, HSgod)*: renders at 1080p instead of 1440p. Works on its own or together with 60 FPS.
+- **PS5 preset on PS5 Pro with PSSR** *(Criminal, Raul)*: better FPS on PS5 Pro. Use only one preset patch.
+- **No Dark Edges** *(OverkillLabs3)*: removes the heavy darkening at the screen edges (the post FX gradient filter, not the vignette).
+- **Disable Vignette** *(emporeoo)*: removes the vignette. A pattern (`mask`) patch, so it finds its own address.
+- **No Motion Blur** *(ZiZc3)*: fully disables motion blur.
+- **No depth of field** *(ZiZc3)*: turns off the depth of field blur.
+- **No lens flare** *(ZiZc3)*: removes lens flares from the sun and lights. Don't combine with VI-Patch's *No Bloom* (same addresses).
+- **Skip intro logos** *(ZiZc3)*: skips the Rockstar logo movie.
+- **Close game fix** *(Eizovoid)*: fixes the hang and the `CE-108255-1` error when you close the game after loading a save.
+
 > [!NOTE]
 > All code caves sit in the page padding after `eboot.bin`'s code (`0x093692dc`–`0x0936c000`) and don't overlap anything in [VI-Patch](https://github.com/ZiZc3/VI-Patch) (XML or payload, per its `caves.map`), [Eizovoid's](https://github.com/Eizovoid/gta-vi-ps5-patches) or [ViralDoom's](https://github.com/ViralDoom/gta-vi-ps5-patches) collections or the HEN Cheats Collection. They do collide with deFIATer's Miami Complete Edition pack, so don't merge with that one.
 
@@ -41,8 +63,7 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 ## Building
 
-The code-cave patches (Remove Regional Censorship, Autosave, Max Strength, Max Focus) are built from `asm/` into `src/PPSA38500.xml` by
-`python3 tools/build.py` (needs GNU binutils); the cave and hook addresses are set in that script. `python3 tests/emulate.py src/PPSA38500.xml` runs them in an x86-64 emulator (needs `pip install unicorn`).
+The code-cave patches are built into `src/PPSA38500.xml` by `python3 tools/build.py` (needs GNU binutils and `pip install capstone`): Remove Regional Censorship, Autosave, Max Strength and Max Focus from `asm/`, and Max Relationship and Max Criminal Profile by relocating their original machine code from `blobs/`. The cave and hook addresses are set in that script. `python3 tests/emulate.py src/PPSA38500.xml` runs them in an x86-64 emulator (needs `pip install unicorn`).
 
 GitHub Actions (`.github/workflows/build.yml`) does both on every push and uploads the XML as a build artifact. To publish a release with the XML attached, push a `v*` tag, or open **Actions → Build XML → Run workflow** and enter a version such as `v1.1`.
 
@@ -66,6 +87,8 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 - **[deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)**: autosave cave relocation
 - **[PS Patch System](https://github.com/illusionyy/ps-patch-system)** by illusionyy: the patch loader
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches and Mandy replaces Lucia, reference patch format and layout
+- **Criminal**, **Raul**, **[HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6)**, **[OverkillLabs3](https://github.com/OverkillLabs3)**, **[Eizovoid](https://github.com/Eizovoid/gta-vi-ps5-patches)**, **emporeoo**: the performance and visual patches
+- **GTA6-PS5-Web-Trainer**: Max Relationship and Max Criminal Profile
 - **GeeOhGee** & **[TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection)**: Max Strength and Max Focus
 - **[SoftCastleCode](https://github.com/SoftCastleCode)**: Mandy on loaded saves
 - **[idarius](https://github.com/idarius)** & **[TaPiOn-](https://github.com/TaPiOn-)**: findings behind the Weather fix

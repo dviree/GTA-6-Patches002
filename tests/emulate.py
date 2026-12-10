@@ -155,5 +155,46 @@ for edi in (0x0, 0x40000, 0xffffffff, 0x12345678):
     uc.emu_start(0x0887b8a4,0x0887b8ac,count=1000)
     ecx=uc.reg_read(UC_X86_REG_RCX)
     check(ecx==((edi|0x1000)&0xfffbffff), 'censorship: edi=%#010x -> ecx=%#010x, back at 0x0887b8ac'%(edi,ecx))
+
+# ---------------- Max Relationship / Max Criminal Profile ----------------
+def map_pages(uc, addrs):
+    have=[(s,e) for s,e,_ in uc.mem_regions()]
+    for a in addrs:
+        pg=a & ~0xffff
+        if not any(s<=pg<=e for s,e in have):
+            uc.mem_map(pg,0x10000); have.append((pg,pg+0xffff))
+TR_PAGES=[0x0b194ba0,0x0e0dbcb0,0x0c71f340,0x0eab6f10,0x0e0ece80,0x0e0ecde8,0x04895f8b,0x01c3a540,0x070afbc0,0x070add50,0x00401000,0x03e66910,0x01a42400,0x01a42630]
+def trainer(name, start, end, eax_from_call=None, eax_in=None, full=True):
+    uc=new_uc(); map_pages(uc,TR_PAGES)
+    for nm in ('Max Relationship','Max Criminal Profile'):
+        for a,b in entry(nm): uc.mem_write(a,b)
+    R=0x20001000;P2=0x20002000;S=0x20003000
+    if full:
+        d(uc,0x0b194ba0,0x30003); q(uc,0x0e0dbcb0,R); uc.mem_write(R+0x30,b'\3'); q(uc,R+0x20,P2); d(uc,P2+0x21c,0xae2449ef)
+        q(uc,S,0); q(uc,0x0c71f340,S); d(uc,S+0x194,2); d(uc,S+0x17c,50); d(uc,S+0x188,100)
+    got={}
+    def setrel(u,r):
+        got['rel']=struct.unpack('<Q',u.mem_read(struct.unpack('<Q',u.mem_read(r['rdi'],8))[0],8))[0]
+    lock=[]
+    st=Stubs(uc,{0x01c3a540:lambda u,r:eax_from_call, 0x070afbc0:setrel,
+                 0x00401050:lambda u,r:lock.append('lock'), 0x00401000:lambda u,r:lock.append('unlock')})
+    init,xm=seed(uc,0x7f080000)
+    if eax_in is not None: uc.reg_write(UC_X86_REG_RAX,eax_in)
+    uc.emu_start(start,end,count=100000)
+    return dict(rax=uc.reg_read(UC_X86_REG_RAX),rsp=uc.reg_read(UC_X86_REG_RSP),got=got,lock=lock,mis=st.misaligned,
+                keep=all(uc.reg_read(GPR[k])==init[k] for k in ('rbx','rbp','r12','r13','r14','r15')))
+print('== Max Relationship')
+r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=1)
+check(r['got'].get('rel')==100 and r['rax']&0xffffffff==1 and r['rsp']==0x7f080000 and r['keep'] and not r['mis'],
+      'relationship: score 50 -> setter called with 100, eax=1 kept, stack/callee-saved ok, calls aligned')
+r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=0)
+check(not r['got'] and r['rax']&0xffffffff==0 and r['rsp']==0x7f080000, 'relationship: other game state (eax=0) -> untouched')
+print('== Max Criminal Profile')
+for eax,al in ((0,1),(2,0)):
+    r=trainer('Max Criminal Profile',0x04895f90,0x04895f96,eax_in=eax,full=False)
+    check(r['rax']&0xff==al and r['rsp']==0x7f080000 and not r['lock'], 'criminal profile: eax=%d -> replayed cmp/setne gives al=%d, no side effects'%(eax,al))
+r=trainer('Max Criminal Profile',0x04895f90,0x04895f96,eax_in=1)
+check(r['lock']==['lock','unlock'] and r['rax']&0xff==1 and r['rsp']==0x7f080000 and r['keep'] and not r['mis'],
+      'criminal profile: takes and releases the game lock, restores eax, stack/callee-saved ok, calls aligned')
 print('FAILS:',fails)
 sys.exit(1 if fails else 0)

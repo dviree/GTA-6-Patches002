@@ -25,8 +25,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install emulator
-        run: pip install unicorn
+      - name: Install emulator and disassembler
+        run: pip install unicorn capstone
 
       - name: Build XML from asm/ (must match the committed file)
         run: python3 tools/build.py --check

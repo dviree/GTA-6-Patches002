@@ -44,16 +44,9 @@ _start:
         cmp  dword ptr [r14 + 8], 1
         je   .Lexit
 
-        # slow path: calls into the game clobber xmm0-15, so save the xmm argument registers
-        sub  rsp, 0x80
-        movaps xmmword ptr [rsp + 0x00], xmm0
-        movaps xmmword ptr [rsp + 0x10], xmm1
-        movaps xmmword ptr [rsp + 0x20], xmm2
-        movaps xmmword ptr [rsp + 0x30], xmm3
-        movaps xmmword ptr [rsp + 0x40], xmm4
-        movaps xmmword ptr [rsp + 0x50], xmm5
-        movaps xmmword ptr [rsp + 0x60], xmm6
-        movaps xmmword ptr [rsp + 0x70], xmm7
+        # slow path: calls into the game clobber xmm0-15 and MXCSR, so save the SSE state
+        sub  rsp, 512
+        fxsave64 [rsp]                  # rsp is 16-byte aligned here
 
         mov  rax, qword ptr [rip + P]
         test rax, rax
@@ -78,15 +71,8 @@ _start:
         lea  eax, [rbx + 300000]
         mov  dword ptr [r14 + 0x1c], eax
 .Lrestore:
-        movaps xmm0, xmmword ptr [rsp + 0x00]
-        movaps xmm1, xmmword ptr [rsp + 0x10]
-        movaps xmm2, xmmword ptr [rsp + 0x20]
-        movaps xmm3, xmmword ptr [rsp + 0x30]
-        movaps xmm4, xmmword ptr [rsp + 0x40]
-        movaps xmm5, xmmword ptr [rsp + 0x50]
-        movaps xmm6, xmmword ptr [rsp + 0x60]
-        movaps xmm7, xmmword ptr [rsp + 0x70]
-        add  rsp, 0x80
+        fxrstor64 [rsp]
+        add  rsp, 512
         jmp  .Lexit
 .Lsched5m:
         lea  eax, [rbx + 300000]
