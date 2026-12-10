@@ -35,4 +35,11 @@
       <Line Type="bytes" Address="0x0707c29b" Value="e8e0d82e02" />
     </PatchList>
   </Metadata>
+  <!-- Autosave from deFIATer Miami Complete Edition, which lists 01.002.002 Ultimate support. -->
+  <Metadata Title="Grand Theft Auto VI" Name="Autosave Every 5 Minutes" Note="Automatically triggers the built-in autosave (SARC0015) every 5 minutes when saving is permitted, retrying every 30 seconds if blocked (relocated cave to 0x0936b900 by deFIATer). Do not combine with VI-Patch Unlock hidden settings or another autosave patch." Author="exploitizm" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936b900" Value="554889e55341564c8b3512760d034d85f60f84bf0000008b1df3dc8205418b461c85c00f84a300000089d929c181f9206cfbff0f8c9300000081f960ea00000f8f8700000085c90f88890000008d83307500004189461c803d13770d03007576803d0b743d0300756d8b05091e0f030b05cbdd3e03755f41837e08017458488b058b3b80054885c0744c488b78084885ff7443488b07ff50504885c0743880b8d403000001752f41c7461000000000e88c9f60fd4189461441c74618010000004c89f7e8289560fd84c0740a8d83e09304004189461c415e5b5d554889e55350e9919560fd" />
+      <Line Type="bytes" Address="0x06974f70" Value="e98b699f0290" />
+    </PatchList>
+  </Metadata>
 </Patch>
