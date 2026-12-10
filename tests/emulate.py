@@ -227,5 +227,49 @@ print('== Max Strength + Max Cardio chained')
 vals,out,init,uc,st=cardio(['Max Strength','Max Cardio'],0x23fb087,0x23fb095)
 check(all(v==[100,100] for v in vals.values()), 'chain: strength hook returns into the cardio hook; all 5 stats x 2 set to 100')
 check(uc.reg_read(UC_X86_REG_RSP)==0x7f080008-0x10 and out['rdx']==init['rsi'] and out['rax']==0x1122334455667788, 'chain: both replays applied (sub rsp,0x10 / mov rdx,rsi, then cardio loads)')
+
+# ---------------- No clothing (Nearby NPCs) ----------------
+NPC_PAGES=[0x401000,0xe463630,0xebc7d00,0xe0dbcb0,0xe0ece80,0xb4f8b50,0xb50656c,0x2da9870,0x2dac4b0,0x2dabd90,0x3b764f0,0x6048470,0x80b09d0,0x80af3b0,0x49ec6e0]
+def f32(v): return struct.unpack('<I', struct.pack('<f', v))[0]
+def npc_world():
+    uc=new_uc(); map_pages(uc,NPC_PAGES)
+    for a,b in entry('No clothing (Nearby NPCs)'):
+        if a>=0x09360000: uc.mem_write(a,b)
+    ARR,POOL,FLG,VT,VF=0x20010000,0x20003000,0x20004000,0x20002000,0x30000100
+    xs=[100.0,105.0,110.0,200.0]   # element 0 is the player; 3 is 100 m away
+    for i,xv in enumerate(xs):
+        e=ARR+i*0x100; q(uc,e,VT); d(uc,e+0x70,f32(xv)); d(uc,e+0x74,f32(100.0)); d(uc,e+0x78,0); d(uc,FLG+i*4,0x1ffff)
+    q(uc,0xe0dbcb0,ARR); q(uc,0xe0ece80,POOL); q(uc,POOL,ARR); d(uc,POOL+8,0x100); d(uc,POOL+0xc,4); q(uc,POOL+0x20,FLG)
+    q(uc,VT+0x10,VF)
+    d(uc,0xb50656c,0x100)
+    for n in range(0x100): uc.mem_write(0xb506570+n*128+0x78, b'\1\0')
+    return uc,ARR,VF
+def npc_stubs(uc,VF):
+    c=dict(ctr=0,vcalls=[],clothes=[])
+    def resolve(u,r):
+        c['ctr']+=1; d(u,r['rdi'],0x10000|(0x10+c['ctr'])); d(u,r['rsi'],1)
+    def vf(u,r): c['vcalls'].append(r['rdi']); return 1
+    c['st']=Stubs(uc,{0x401000:lambda u,r:None,0x401050:lambda u,r:None,0x2da9870:resolve,0x2dac4b0:lambda u,r:1,
+                      0x2dabd90:lambda u,r:None,0x3b764f0:lambda u,r:1,VF:vf,
+                      0x6048470:lambda u,r:c['clothes'].append((r['rdi']&0xffffffff,r['rsi']&0xffffffff))})
+    return c
+def npc_run(uc,c,combo):
+    P=0xe463630
+    for k in range(4): d(uc,P+k*0x5c0+0x30,0x8400 if combo else 0); d(uc,P+k*0x5c0+0x34,0)
+    c['vcalls'].clear(); c['clothes'].clear(); c['st'].misaligned.clear()
+    SENT=0x20009000; rsp=0x7f080008; q(uc,rsp,SENT)   # entered by a jmp at a frameless tail call: rsp % 16 == 8
+    init,xm=seed(uc,rsp)
+    uc.emu_start(0x936ae80,SENT,count=300000)
+    ok=uc.reg_read(UC_X86_REG_RSP)==rsp+8 and all(uc.reg_read(GPR[k])==init[k] for k in ('rbx','rbp','r12','r13','r14','r15'))
+    return ok,c['st'],c['vcalls'],c['clothes']
+print('== No clothing (Nearby NPCs)')
+uc,ARR,VF=npc_world(); ctx=npc_stubs(uc,VF)
+ok,st,vc,cl=npc_run(uc,ctx,False)
+check(ok and not st.misaligned and rd(uc,0xebc7d00)==0 and not vc and not cl, 'npcs: no combo -> only the replayed unlock call, nothing touched, stack/callee-saved ok')
+ok,st,vc,cl=npc_run(uc,ctx,True)
+check(sorted(vc)==[ARR+0x100,ARR+0x200], 'npcs: only the two NPCs inside 25 m are selected (not the player, not the one 100 m away)')
+check(ok and not st.misaligned and rd(uc,0xebc7d00)==2 and len(cl)==2, 'npcs: combo -> 2 NPCs stripped and remembered, stack/callee-saved ok, calls aligned')
+ok,st,vc,cl=npc_run(uc,ctx,True)
+check(ok and not st.misaligned and rd(uc,0xebc7d00)==0 and len(cl)==2, 'npcs: combo again -> both dressed again, list cleared, stack/callee-saved ok, calls aligned')
 print('FAILS:',fails)
 sys.exit(1 if fails else 0)
