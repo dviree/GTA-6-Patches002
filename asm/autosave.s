@@ -1,13 +1,10 @@
-# Autosave cave for PPSA38500 01.002.001 (eboot.bin).
-# Build: as --64 -o a.o autosave.s && ld -Ttext=0x936b900 -e _start \
-#   --defsym G_STATE=0xc442f20 --defsym G_TIME=0xeb99610 --defsym B1=0xc443071 \
-#   --defsym B2=0xc742d72 --defsym D1=0xc45d778 --defsym D2=0xc759740 --defsym P=0xeb6f510 \
-#   --defsym F_SLOT=0x6975940 --defsym F_SAVE=0x6974ef0 --defsym RESUME=0x6974f76 -o a.elf a.o \
-#   && objcopy -O binary -j .text a.elf a.bin
+# Autosave cave for PPSA38500 01.002.001 (eboot.bin), entered from the hook at 0x06974f70.
+# exploitizm's logic (deFIATer relocation), plus saving/restoring the hooked
+# function's argument registers. Built into src/PPSA38500.xml by tools/build.py.
         .intel_syntax noprefix
         .text
         .globl _start
-_start:                                 # cave @ 0x0936b900, entered from hook @ 0x06974f70
+_start:
         push rbp
         mov  rbp, rsp
         push rbx

@@ -145,4 +145,15 @@ check(r['uc'].reg_read(XMM[5])==0, 'focus: replayed vxorps xmm5 correct')
 check((r['flags']&0x8d5)==(0x283&0x8d5), 'focus: CPU flags preserved (original instructions do not change flags)')
 check(not r['mis'], 'focus: calls 16-byte aligned (if rsp is aligned at the hook)')
 check(all(r['uc'].reg_read(XMM[i])==r['xm'][i] for i in (0,1,2,3,4,6,7)), 'focus: other xmm0-7 preserved across the game calls')
+
+# ---------------- Remove Regional Censorship ----------------
+print('== Remove Regional Censorship')
+for edi in (0x0, 0x40000, 0xffffffff, 0x12345678):
+    uc=new_uc(); uc.mem_map(0x08870000,0x20000)
+    for a,b in entry('Remove Regional Censorship'): uc.mem_write(a,b)
+    init,xm=seed(uc,0x7f080000); uc.reg_write(UC_X86_REG_RDI,edi)
+    uc.emu_start(0x0887b8a4,0x0887b8ac,count=1000)
+    ecx=uc.reg_read(UC_X86_REG_RCX)
+    check(ecx==((edi|0x1000)&0xfffbffff), 'censorship: edi=%#010x -> ecx=%#010x, back at 0x0887b8ac'%(edi,ecx))
 print('FAILS:',fails)
+sys.exit(1 if fails else 0)

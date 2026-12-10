@@ -3,9 +3,7 @@
 # leaves the game's state untouched: skips the red zone, saves flags, all
 # caller-saved GPRs and the full x87/SSE/AVX state (XSAVE), and aligns the stack
 # itself instead of assuming an aligned rsp at the hook.
-# Build one cave:  as --64 --defsym STRENGTH=1 (or FOCUS=1) -o s.o statcheat.s
-#   ld -Ttext=<cave> -e _start --defsym SETSTAT=0x1e4aa80 --defsym RET=<hook+7> -o s.elf s.o
-#   objcopy -O binary -j .text s.elf s.bin
+# Built into src/PPSA38500.xml by tools/build.py.
         .intel_syntax noprefix
         .text
         .globl _start
