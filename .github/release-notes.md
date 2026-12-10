@@ -11,9 +11,9 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), game version **01.002.00
 | Remove Regional Censorship | 1.3 | exploitizm |
 | Autosave Every 5 Minutes | 1.3 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |
 | Mandy replaces Lucia | 1.1 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
-| Max Strength | 1.2 | GeeOhGee, TeeKay87 ([HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection)), ported and hardened |
-| Max Cardio | 1.0 | GeeOhGee, TeeKay87, ported and hardened |
-| Max Focus (75) | 1.2 | GeeOhGee, TeeKay87, ported and hardened |
+| Max Strength | 1.3 | GeeOhGee, TeeKay87 ([HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection)), ported and hardened |
+| Max Cardio | 1.1 | GeeOhGee, TeeKay87, ported and hardened |
+| Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |
 | Max Relationship | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | Max Criminal Profile | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | 60 FPS | 1.0 | Criminal |

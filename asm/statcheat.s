@@ -42,8 +42,8 @@ _start:
         xor  edx, edx
         xsave64 [rsp]
 
-        mov  eax, 0xb543d30             # player-character table (absolute, as in the original)
-        mov  rax, qword ptr [rax]
+        mov  rax, qword ptr [rip + CHARTAB]   # player-character table; rip-relative so it works
+                                        # wherever the game is loaded (the original used an absolute address)
         test rax, rax
         jz   .Ldone
         mov  rbx, qword ptr [rax]
