@@ -42,4 +42,67 @@
       <Line Type="bytes" Address="0x06974f70" Value="e98b699f0290" />
     </PatchList>
   </Metadata>
+  <!-- Seven entries cross-checked byte-for-byte against EizoVoid 002; three additional Miami entries are not independently verified. -->
+  <Metadata Title="Grand Theft Auto VI" Name="60 FPS" Note="Removes the 30 fps cap. Needs a 120 Hz screen and 120 Hz forced on in PS Patch System settings." Author="Criminal" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x045ec831" Value="9090909090909090"/>
+      <Line Type="bytes" Address="0x04373ef3" Value="9090909090909090"/>
+      <Line Type="bytes" Address="0x0afab4a0" Value="3ec3ae39"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="1080p" Note="Renders at 1080p instead of 1440p. Works on its own (30 FPS) or together with 60 FPS." Author="ZiZc3, HSgod" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x066eadc0" Value="c787900000000000003fc787940000000000003fc3"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="No Dark Edges" Note="Removes the heavy darkening at the top, bottom and sides of the screen (the post FX gradient filter, not the vignette). Same as the game's own POSTFX_DynamicGradient_OFF look, plus the top/middle/bottom gradient strength set to normal (1.0). Research and patch by OverkillLabs3 (VI-Patch issue #42)." Author="OverkillLabs3" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x068b7466" Value="c5f81005e2767c03"/>
+      <Line Type="bytes" Address="0x068b7481" Value="c5fa100557f77d03"/>
+      <Line Type="bytes" Address="0x068b748f" Value="c5f8c60548f77d034c"/>
+      <Line Type="bytes" Address="0x068b754b" Value="c5fa10058df67d03"/>
+      <Line Type="bytes" Address="0x068b7559" Value="c5f8c6057ef67d034c"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="No Motion Blur" Note="Fully disables motion blur. The in-game setting only lowers it, this removes it completely." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x03cec0ef" Value="c5f857c090"/>
+      <Line Type="bytes" Address="0x03cec232" Value="c5f857c090"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="No depth of field" Note="Turns off the depth of field blur, so the background stays sharp." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x044252bb" Value="00"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="No lens flare" Note="Removes lens flares from the sun and lights." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x00e727e9" Value="c5fa100577a34509e9f607000090909090909090909090"/>
+      <Line Type="bytes" Address="0x00e72ff4" Value="94ade917"/>
+      <Line Type="bytes" Address="0x00e7300e" Value="94ade917"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Skip intro logos" Note="Skips the Rockstar logo movie at startup." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x04877f43" Value="c7470801000000eb0f"/>
+      <Line Type="bytes" Address="0x04877f50" Value="817f04a45f0e057502ebe8e940e8ffff"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Disable Vignette" Note="Removes dark screen edges by zeroing vignette intensity (visual only). From Miami v4.0, which claims 002 Ultimate support; not independently verified on 002." Author="emporeoo" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="mask" Address="c5 fa 10 25 4b 77 a5 05 8b 0d 49 77 a5 05 8a 15 47 77 a5 05 c5 f8 11 2d 07 77 a5 05" Value="c5d857e490909090"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Max Relationship" Note="Sets the relationship score to its maximum. From Miami v4.0, which claims 002 Ultimate support; not independently verified on 002." Author="GTA6-PS5-Web-Trainer" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936a100" Value="e83b048df883f8010f85ca000000813d88aae201030003000f85ba000000488b158b1bd7044885d20f84aa000000807a30030f85a0000000488b52204885d20f84930000008b8a1c02000081f9ef4924ae740881f987b672e4757d488b15de513b034885d274716683ba9001000000756783ba9401000002755e8b8a7c01000083f9647d533b8a880100007d4b4883ec30488d5424204889142448c74424080000000048c74424100000000048c74424180000000048c74424206400000048c7442428000000004889e7e8f159d4fd4883c430b801000000e9b3bd52fb"/>
+      <Line Type="bytes" Address="0x04895f8b" Value="e97041ad04"/>
+    </PatchList>
+  </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Max Criminal Profile" Note="Sets your profile to Professional. From Miami v4.0, which claims 002 Ultimate support; not independently verified on 002. Do not combine with VI-Patch Gyro aim (same code cave)." Author="GTA6-PS5-Web-Trainer" PatchVer="1.0" AppVer="01.002.002" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936a600" Value="83f8010f8595010000813d8da5e201030003000f8585010000488b159016d7044885d20f8475010000807a30030f856b010000488b4a204885c90f845e0100008b891c02000081f9ef4924ae740c81f987b672e40f85440100004883ec40488904244889542408488d3da2c87405e8dd6909f7488b7c2408483b3d3116d7040f8505010000488b05b44c3b034885c00f84f50000004883b840010000000f84e700000083b848010000000f84da0000004883b850010000000f84cc00000048833dba27d804000f84be000000e82f7d6df84885c00f84b000000083b848010000030f84a30000004889442410488b054d4c3b03488b8040010000c5fa104024488b05e226d8044885c0747f8b784081c7c0741540e8f7c1affac5f97ec148894c243881e10000807f81f90000807f745a488b542410c5f82e8244010000764be8ec7e6df883f8077541488b542408483b155b15d7047533488b4424108b48f848894c2430488d442430488944241848c74424200000000048c744242800000000488d7c2418e8c635d4fd488d3d7fc77405e86a6809f7488b04244883c44083f8020f95c0e9edb752fb"/>
+      <Line Type="bytes" Address="0x04895f90" Value="e96b46ad0490"/>
+    </PatchList>
+  </Metadata>
 </Patch>
