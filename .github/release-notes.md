@@ -19,7 +19,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), game version **01.002.00
 | 1080p | 1.0 | ZiZc3, HSgod |
 | PS5 preset on PS5 Pro with PSSR | 1.0 | Criminal, Raul |
 | No Dark Edges | 1.0 | OverkillLabs3 |
-| Disable Vignette | 1.0 | emporeoo |
+| No Vignette | 1.0 | ZiZc3 |
 | No Motion Blur / No depth of field / No lens flare | 1.0 | ZiZc3 |
 | Skip intro logos | 1.0 | ZiZc3 |
 | Close game fix | 1.0 | Eizovoid |

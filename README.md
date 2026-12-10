@@ -43,13 +43,13 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 ### Performance & visuals
 
-These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for 01.002.001 (taken from deFIATer's Miami pack), except Disable Vignette.
+These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for 01.002.001 (first taken from deFIATer's Miami pack).
 
 - **60 FPS** *(Criminal)*: removes the 30 fps cap. Needs a 120 Hz screen and 120 Hz forced on in PS Patch System settings.
 - **1080p** *(ZiZc3, HSgod)*: renders at 1080p instead of 1440p. Works on its own or together with 60 FPS.
 - **PS5 preset on PS5 Pro with PSSR** *(Criminal, Raul)*: better FPS on PS5 Pro. Use only one preset patch.
 - **No Dark Edges** *(OverkillLabs3)*: removes the heavy darkening at the screen edges (the post FX gradient filter, not the vignette).
-- **Disable Vignette** *(emporeoo)*: removes the vignette. A pattern (`mask`) patch, so it finds its own address.
+- **No Vignette** *(ZiZc3)*: removes the dark corners when driving fast or aiming. Works together with No Dark Edges.
 - **No Motion Blur** *(ZiZc3)*: fully disables motion blur.
 - **No depth of field** *(ZiZc3)*: turns off the depth of field blur.
 - **No lens flare** *(ZiZc3)*: removes lens flares from the sun and lights. Don't combine with VI-Patch's *No Bloom* (same addresses).
@@ -87,7 +87,7 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 - **[deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)**: autosave cave relocation
 - **[PS Patch System](https://github.com/illusionyy/ps-patch-system)** by illusionyy: the patch loader
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches and Mandy replaces Lucia, reference patch format and layout
-- **Criminal**, **Raul**, **[HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6)**, **[OverkillLabs3](https://github.com/OverkillLabs3)**, **[Eizovoid](https://github.com/Eizovoid/gta-vi-ps5-patches)**, **emporeoo**: the performance and visual patches
+- **Criminal**, **Raul**, **[HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6)**, **[OverkillLabs3](https://github.com/OverkillLabs3)**, **[Eizovoid](https://github.com/Eizovoid/gta-vi-ps5-patches)**: the performance and visual patches
 - **GTA6-PS5-Web-Trainer**: Max Relationship and Max Criminal Profile
 - **GeeOhGee** & **[TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection)**: Max Strength and Max Focus
 - **[SoftCastleCode](https://github.com/SoftCastleCode)**: Mandy on loaded saves

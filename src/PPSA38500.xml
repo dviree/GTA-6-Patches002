@@ -129,9 +129,10 @@
       <Line Type="bytes" Address="0x00e7300e" Value="94ade917" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Disable Vignette" Note="Removes dark screen edges by zeroing vignette intensity (visual only)." Author="emporeoo" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="No Vignette" Note="Removes the dark corners when driving fast or aiming." Author="ZiZc3" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
-      <Line Type="mask" Address="c5 fa 10 25 4b 77 a5 05 8b 0d 49 77 a5 05 8a 15 47 77 a5 05 c5 f8 11 2d 07 77 a5 05" Value="c5d857e490909090" />
+      <Line Type="bytes" Address="0x00e724cd" Value="e93101000090" />
+      <Line Type="bytes" Address="0x00e722af" Value="e9a400000090" />
     </PatchList>
   </Metadata>
   <Metadata Title="Grand Theft Auto VI" Name="Max Relationship" Note="Sets the relationship score to its maximum." Author="GTA6-PS5-Web-Trainer" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
