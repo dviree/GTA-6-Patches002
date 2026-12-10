@@ -31,6 +31,8 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 - **Mandy replaces Lucia** *(by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: Lucia becomes Mandy, with her own face, body and outfits. Works in a new game and on loaded saves: on a save, Lucia's saved look turns into Mandy a few seconds after loading. Don't combine with VI-Patch's *Vicky replaces Lucia* (same addresses).
 
+- **No clothing** *(v2.2, by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: hold **D-pad Down** and press **R3** to take the clothes off; do it again to put them back on. Works on Jason, Lucia, Mandy and Vicky, and story scripts no longer re-dress Lucia while undressed. The same patch is in deFIATer's Miami pack at relocated addresses; this is VI-Patch's original layout, which fits the other patches here.
+
 - **Max Strength** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Strength to 100 for Jason and Lucia.
 
 - **Max Cardio** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Cardio to 100 for Jason and Lucia.
