@@ -3,13 +3,13 @@
   <TitleID>
     <ID>PPSA38500</ID>
   </TitleID>
-  <Metadata Title="Grand Theft Auto VI" Name="Weather fix" Note="Fixes the weather getting stuck in winter (a game bug). The season now follows the story chapter, as Rockstar designed it, so rain, storms and fog come back." Author="ZiZc3, TaPiOn-, idarius" PatchVer="3.3" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Weather fix" Note="Fixes the weather getting stuck in winter (a game bug). The season now follows the story chapter, as Rockstar designed it, so rain, storms and fog come back." Author="ZiZc3, TaPiOn-, idarius" PatchVer="3.3" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936a400" Value="803d49c9820400752e833d58c98204ff7525833d33c98204007d1c8b0d97a23e0385c974124c8b0594a23e034d85c07406448d51ffeb0c833dc27f060200e9e91a5bf8bf295b1798be09f4516cba0c4ef3b0e87f0100007564bf5c3ab047be55d9f691baeaee02e4e869010000754ebf7e16c135bec9db4f6aba8a6d9d6fe8530100007538bfebf2f763bec9db4f6abac6fb1c01e83d0100007522bfbb2d6101be2a28ac3ebae3174cd7e827010000750cc60548da850500e97affffff3a153dda8505750e66833d35da8505000f8464ffffff534154415589f34189d44c8d2d1cda8505e8ab0000007246453a6500754a6641ff4d024439e27436413b5504753089d03de3174cd7741c3dc6fb1c0174153d8a6d9d6f740e3deaee02e474073d0c4ef3b0750b6641c16d0202e840000000415d415c5be9fcfeffff418955044439e27411e828000000e84600000072104439e2750b410fb6c40d00005802eb0b418045012073ca410fb6c441894500ebc0488d3d98c97405e8d36a09f789df4489e6e8490745fc488d3d82c97405e86d6a09f7c38b052ecb82040fb70d1fcb820439c8732f488b0d0ccb82044885c97423488d0440488d0cc18b050dcb82040fb7511039d0730d488b4908488d04808b14c1f8c3f9c34189fb4521d3438d045b418b048085c0740c39f8740b41ffc34521d3ebe831c0c385c0c3" />
       <Line Type="bytes" Address="0x0191bf25" Value="e9d6e4a407cccc" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Weather fix Classic" Note="The first Weather fix (VI-Patch 1.4): rain, storms, fog and all seasons come back, without following the story chapters. Use this or Weather fix, not both." Author="ZiZc3" PatchVer="1.0" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Weather fix Classic" Note="The first Weather fix (VI-Patch 1.4): rain, storms, fog and all seasons come back, without following the story chapters. Use this or Weather fix, not both." Author="ZiZc3" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x018e7421" Value="6bc043660f1f440000" />
       <Line Type="bytes" Address="0x018e742c" Value="41b9b5000000" />
@@ -20,19 +20,19 @@
       <Line Type="bytes" Address="0x018e749f" Value="89d16690" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.2" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.2" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936b650" Value="89f981c90010000081e1fffffbffe9490251ff" />
       <Line Type="bytes" Address="0x0887b8a4" Value="e9a7fdae00909090" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Autosave Every 5 Minutes" Note="Triggers the built-in autosave slot every 5 minutes when saving is allowed." Author="exploitizm (relocation by deFIATer)" PatchVer="1.3" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Autosave Every 5 Minutes" Note="Triggers the built-in autosave slot every 5 minutes when saving is allowed." Author="exploitizm (relocation by deFIATer)" PatchVer="1.3" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936baa0" Value="554889e553415657565251415041514c8b356a740d034d85f60f84ef0000008b1d4bdb8205418b461c85c00f84d300000089d929c181f9206cfbff0f8cc300000081f960ea00000f8fb700000085c90f88b90000008d83307500004189461c803d6b750d03000f85a2000000803d5f723d03000f85950000008b05591c0f030b051bdc3e030f858300000041837e0801747c4881ec00020000480fae0424488b05cb3980054885c0744c488b78084885ff7443488b07ff50504885c0743880b8d403000001752f41c7461000000000e8cc9d60fd4189461441c74618010000004c89f7e8689360fd84c0740a8d83e09304004189461c480fae0c244881c400020000eb0a8d83e09304004189461c41594158595a5e5f415e5b5d554889e55350e9b19360fd" />
       <Line Type="bytes" Address="0x06974f70" Value="e92b6b9f0290" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Mandy replaces Lucia" Note="Play as Mandy instead of Lucia, with her own face and default outfit. Works with new games and loaded saves. 1.1: on a loaded save Lucia's saved look is replaced by Mandy's a few seconds after loading (issue #110)." Author="ZiZc3" PatchVer="1.1" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Mandy replaces Lucia" Note="Play as Mandy instead of Lucia, with her own face and default outfit. Works with new games and loaded saves. 1.1: on a loaded save Lucia's saved look is replaced by Mandy's a few seconds after loading (issue #110)." Author="ZiZc3" PatchVer="1.1" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x09369700" Value="e89b4c1df8448b05f8805f054585c00f848c00000048bf387790b3fd0b4695e8820000004885c07478448b084489c981e1ffff3f0081f9ffff3f007464488b1534e97e054885d2745889c8c1e8030fb6040289ca83e2070fa3d07345488b35f5e87e054885f674398b05f2e87e05480fafc1488b34064885f6742648bf5698953fb4b6136be81c0000004885c0741248397e60740448897e604439087403448908e9eb2a1df84889f831d249f7f0486bd2584c8d154f805f054901d2418b4a044d8b5a184d8b520831c04d85d274194d85db741431d239ca730e49393cd27404ffc2ebf2498d0493c3" />
       <Line Type="bytes" Address="0x0153c28c" Value="e96fd4e207" />
@@ -41,13 +41,13 @@
       <Line Type="bytes" Address="0x0707c29b" Value="e8e0d82e02" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Max Strength" Note="Sets Strength to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.1" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Max Strength" Note="Sets Strength to 100 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.1" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936b480" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c0b908000000f348abb80700000031d2480fae242448b8303d540b00000000488b004885c07442488b184885db743a448b600841bd0200000048837b08007421488b7b30e858000000488bbb20010000e84c000000488bbb18010000e8400000004c01e341ffcd75d0b80700000031d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004883ec104889f2e93cfb08f94885ff7410837f2c64740abe64000000e919f5adf8c3" />
       <Line Type="bytes" Address="0x023fb087" Value="e9f403f7069090" />
     </PatchList>
   </Metadata>
-  <Metadata Title="Grand Theft Auto VI" Name="Max Focus" Note="Sets Focus to 75 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.1" AppVer="01.002.001" AppElf="eboot.bin">
+  <Metadata Title="Grand Theft Auto VI" Name="Max Focus" Note="Sets Focus to 75 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.1" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936b570" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c0b908000000f348abb80700000031d2480fae242448b8303d540b00000000488b004885c07436488b184885db742e448b600841bd0200000048837b08007415488b7b40e84c000000488bbb30010000e8400000004c01e341ffcd75dcb80700000031d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004889f1c5d057ede96ffa08f94885ff7410837f2c4b740abe4b000000e935f4adf8c3" />
       <Line Type="bytes" Address="0x023fb09e" Value="e9cd04f7069090" />
