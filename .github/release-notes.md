@@ -19,9 +19,6 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |
 | Max Relationship | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | Max Criminal Profile | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
-| 60 FPS | 1.0 | Criminal |
-| 1080p | 1.0 | ZiZc3, HSgod |
-| PS5 preset on PS5 Pro with PSSR | 1.0 | Criminal, Raul |
 | No Dark Edges | 1.0 | OverkillLabs3 |
 | No Vignette | 1.0 | ZiZc3 |
 | No Motion Blur / No depth of field / No lens flare | 1.0 | ZiZc3 |
@@ -34,7 +31,6 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 - **Mandy replaces Lucia** *or* VI-Patch's *Vicky replaces Lucia*.
 - Don't run Max Strength / Cardio / Focus from a cheat menu at the same time.
 - **No lens flare** *or* VI-Patch's *No Bloom*.
-- Only one FPS / resolution / PS5 Pro preset from any pack at a time.
 - The code caves don't overlap VI-Patch (XML or payload, per its `caves.map`), Eizovoid's or ViralDoom's collections or the HEN Cheats Collection, but **do** collide with deFIATer's Miami Complete Edition pack. Don't merge with that one.
 
 ## Notes

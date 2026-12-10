@@ -51,9 +51,6 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for 01.002.001 (first taken from deFIATer's Miami pack).
 
-- **60 FPS** *(Criminal)*: removes the 30 fps cap. Needs a 120 Hz screen and 120 Hz forced on in PS Patch System settings.
-- **1080p** *(ZiZc3, HSgod)*: renders at 1080p instead of 1440p. Works on its own or together with 60 FPS.
-- **PS5 preset on PS5 Pro with PSSR** *(Criminal, Raul)*: better FPS on PS5 Pro. Use only one preset patch.
 - **No Dark Edges** *(OverkillLabs3)*: removes the heavy darkening at the screen edges (the post FX gradient filter, not the vignette).
 - **No Vignette** *(ZiZc3)*: removes the dark corners when driving fast or aiming. Works together with No Dark Edges.
 - **No Motion Blur** *(ZiZc3)*: fully disables motion blur.
