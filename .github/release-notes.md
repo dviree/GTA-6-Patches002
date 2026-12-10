@@ -31,7 +31,6 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 - **Mandy replaces Lucia** *or* VI-Patch's *Vicky replaces Lucia*.
 - Don't run Max Strength / Cardio / Focus from a cheat menu at the same time.
 - **No lens flare** *or* VI-Patch's *No Bloom*.
-- Only one FPS / resolution / PS5 Pro preset from any pack at a time.
 - The code caves don't overlap VI-Patch (XML or payload, per its `caves.map`), Eizovoid's or ViralDoom's collections or the HEN Cheats Collection, but **do** collide with deFIATer's Miami Complete Edition pack. Don't merge with that one.
 
 ## Notes
