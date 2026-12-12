@@ -38,6 +38,7 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 - **Max Strength** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Strength to 100 for Jason and Lucia.
 
 - **Max Cardio** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Cardio to 100 for Jason and Lucia.
+- **Infinite Stamina** *(v1.0, by GeeOhGee and TeeKay87, from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: keeps the player's stamina bar full. The original code, unchanged. It works together with Max Cardio, which raises the Cardio skill instead.
 
 - **Max Focus** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Focus to 75 for Jason and Lucia (the value the original cheat uses).
   Same logic as the original cheats (offsets + `0x400000`), rewritten so the hook leaves the game's registers, flags and SSE/AVX state untouched; source in [`asm/statcheat.s`](asm/statcheat.s). Caves at `0x0936b480`–`0x0936b6ff`. The three hook the same game function and can be used together. Don't use the same cheats from a cheat menu at the same time.

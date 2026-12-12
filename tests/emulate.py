@@ -271,5 +271,31 @@ check(sorted(vc)==[ARR+0x100,ARR+0x200], 'npcs: only the two NPCs inside 25 m ar
 check(ok and not st.misaligned and rd(uc,0xebc7d00)==2 and len(cl)==2, 'npcs: combo -> 2 NPCs stripped and remembered, stack/callee-saved ok, calls aligned')
 ok,st,vc,cl=npc_run(uc,ctx,True)
 check(ok and not st.misaligned and rd(uc,0xebc7d00)==0 and len(cl)==2, 'npcs: combo again -> both dressed again, list cleared, stack/callee-saved ok, calls aligned')
+
+# ---------------- Infinite Stamina ----------------
+print('== Infinite Stamina')
+def stamina(vt=0xa54e640, field8=1, aligned=True, hi=True):
+    uc=new_uc(); map_pages(uc,[0x0325dcd2])
+    uc.mem_map(0x1000000000,0x10000)
+    for a,b in entry('Infinite Stamina'):
+        if a>=0x09360000: uc.mem_write(a,b)
+    S=0x20000000; OBJ=0x1000001000 if aligned else 0x1000001001
+    if not hi: OBJ=0x20002000
+    q(uc,S+0x10,OBJ)
+    if aligned and hi: q(uc,OBJ,vt); q(uc,OBJ+8,field8)
+    d(uc,S+0x4c,0x42c80000); d(uc,S+0x50,0x11111111)
+    RB=0x7f080100; d(uc,RB-0x2c,0x3f800000)
+    init,xm=seed(uc,0x7f080008,0x293)
+    uc.reg_write(UC_X86_REG_R14,S); uc.reg_write(UC_X86_REG_RBP,RB); init['r14']=S; init['rbp']=RB
+    uc.emu_start(0x936bf80,0x325dcd2,count=1000)
+    out={k:uc.reg_read(GPR[k]) for k in GPR}
+    keep=all(out[k]==init[k] for k in GPR if k!='rbp') and uc.reg_read(UC_X86_REG_RSP)==0x7f080008 and (uc.reg_read(UC_X86_REG_EFLAGS)&0x8d5)==(0x293&0x8d5)
+    xmm2=uc.reg_read(UC_X86_REG_XMM2)&0xffffffff
+    return rd(uc,S+0x50),keep,xmm2
+cur,keep,x2=stamina()
+check(cur==0x42c80000 and keep and x2==0x3f800000, 'stamina: player object -> current stamina set to the maximum, GPRs/flags/stack kept, replayed vmovss xmm2 loaded')
+for lbl,kw in (('other object type',dict(vt=0x1234)),('empty object',dict(field8=0)),('unaligned pointer',dict(aligned=False)),('pointer outside the object range',dict(hi=False))):
+    cur,keep,x2=stamina(**kw)
+    check(cur==0x11111111 and keep and x2==0x3f800000, 'stamina: %s -> stamina untouched, state kept, resumes correctly'%lbl)
 print('FAILS:',fails)
 sys.exit(1 if fails else 0)

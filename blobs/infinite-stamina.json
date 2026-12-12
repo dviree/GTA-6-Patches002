@@ -1,0 +1,8 @@
+{
+  "name": "Infinite Stamina",
+  "source": "GeeOhGee & TeeKay87, HEN Cheats Collection (PPSA38500_01.002.001), unchanged",
+  "original_cave": "0x0936bf80",
+  "original_hook": "0x0325dccd",
+  "original_hook_bytes": "e9aee21006",
+  "code": "9c5051498b4610a80775254889c148c1e9244883f901751848813840e6540a750f48837808007408418b4e4c41894e5059589dc5fa1055d4e9151deff9"
+}

@@ -1,10 +1,10 @@
 # SNAPSHOT
 
 ## Layout
-- `src/PPSA38500.xml` — shipped pack, 20 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
+- `src/PPSA38500.xml` — shipped pack, 21 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
 - `src/01.002.002/`, `src/imported/` — files the user added on `main`; not part of releases.
 - `asm/` — hand-written sources: `autosave.s`, `censorship.s`, `statcheat.s` (defines STRENGTH/CARDIO/FOCUS; optional TRAP_ENTRY/TRAP_SET for diagnostics only).
-- `blobs/*.json` — finished machine code taken from other packs: max-relationship, max-criminal-profile, no-clothing-npcs, first-person.
+- `blobs/*.json` — finished machine code taken from other packs: infinite-stamina, max-relationship, max-criminal-profile, no-clothing-npcs, first-person.
 - `tools/build.py` — assembles/relocates every generated patch into the XML, checks area and overlaps.
 - `tests/emulate.py` — emulator tests. `diagnostics/` — test XMLs sent to the user (not part of releases).
 - `.github/workflows/build.yml` — CI; publishes a release on a `v*` tag or a manual run with a version.
@@ -20,6 +20,7 @@
 | No clothing (Nearby NPCs) 2.1 (D-pad Left + R3) | deFIATer blob, abs2rip | 0x0936ae80 | 0x0707c244 |
 | First person 1.0 (R3 + D-pad Right) | VI-Patch | 0x093692e0 | 0x04fbe045 |
 | Max Strength / Cardio / Focus | asm (HEN Cheats) | 0x0936b480 / b560 / b630 | 0x023fb087 / 08e / 09e |
+| Infinite Stamina 1.0 | blob (HEN Cheats, unchanged) | 0x0936bf80 | 0x0325dccd |
 | Max Relationship / Criminal Profile | blobs (Web-Trainer) | 0x0936ad20 / 0x0936a940 | 0x04895f8b / 0x04895f90 |
 | Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No lens flare, No Vignette | VI-Patch/Eizovoid, plain byte patches | none | various |
 

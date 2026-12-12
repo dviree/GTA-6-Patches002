@@ -38,6 +38,8 @@ PATCHES = [
          hook=0x023FB087, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB08E)),
     dict(name='Max Cardio', src='statcheat.s', defs=['CARDIO'], cave=0x0936B560,
          hook=0x023FB08E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB095)),
+    dict(name='Infinite Stamina', blob='infinite-stamina.json', cave=0x0936BF80,
+         hook=0x0325DCCD, hook_len=5),
     dict(name='Max Focus', src='statcheat.s', defs=['FOCUS'], cave=0x0936B630,
          hook=0x023FB09E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB0A5)),
     dict(name='Max Relationship', blob='max-relationship.json', cave=0x0936AD20,

@@ -10,11 +10,11 @@ Waiting on hardware results from the user. Do not change patch code before these
 3. **NPC no clothing** works. The user's upload equals A (absolute addresses) — ask whether B (rip-relative, in v1.0.2) also works. If not, revert NPC to the absolute version.
 
 ## Open ideas
-- Add "Infinite Stamina (Player Only)" from the HEN Cheats Collection if the user means the stamina bar and not the Cardio skill.
 - A merged v1.0.3 once the fixes above are known. Old releases v1.0.0/v1.0.1 should be deleted by the user.
 - Emulator test for First person and a hook-site check against original bytes (we have no eboot here).
 
 ## Known facts
+- Infinite Stamina (HEN, unchanged blob) added in the next release; untested on hardware. Independent of Max Cardio.
 - Max Relationship and Max Criminal Profile work on hardware.
 - deFIATer's Mandy is v1.0 and lacks the loaded-save fix; ours is VI-Patch 1.1, byte-identical.
 - Strength/Cardio failed on hardware both with the original absolute table address and (reported again) with rip-relative.
