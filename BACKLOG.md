@@ -22,3 +22,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 - Max Relationship and Max Criminal Profile work on hardware.
 - deFIATer's Mandy is v1.0 and lacks the loaded-save fix; ours is VI-Patch 1.1, byte-identical.
 - Strength/Cardio failed on hardware both with the original absolute table address and (reported again) with rip-relative.
+
+## ELF (fork dviree/GTAVI_CustomPatchyee) – status 2026-12-13
+- v1.0.3 = Pouya v1.2.1 unchanged + English UI + Autosave (default on). AMOLED, profile, fps defaults, ViceTuner, Water Sun Fix and 120 Hz were removed.
+- Not yet confirmed on hardware. Do not combine unlimited_cash_20k + no_money_decrease (crash, Pouya's code).
