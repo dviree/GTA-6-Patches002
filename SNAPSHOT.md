@@ -1,7 +1,7 @@
 # SNAPSHOT
 
 ## Layout
-- `src/PPSA38500.xml` — shipped pack, 19 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
+- `src/PPSA38500.xml` — shipped pack, 20 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
 - `src/01.002.002/`, `src/imported/` — files the user added on `main`; not part of releases.
 - `asm/` — hand-written sources: `autosave.s`, `censorship.s`, `statcheat.s` (defines STRENGTH/CARDIO/FOCUS; optional TRAP_ENTRY/TRAP_SET for diagnostics only).
 - `blobs/*.json` — finished machine code taken from other packs: smooth-steering, infinite-stamina, max-relationship, max-criminal-profile, no-clothing-npcs, first-person.
@@ -13,6 +13,7 @@
 | Patch | Source | Cave | Hook |
 |---|---|---|---|
 | Weather fix 3.3 / Classic 1.0 | VI-Patch | 0x0936a400 / none | 0x0191bf25 / 0x018e74xx |
+| Full weather fix (181 days) 1.2.1 | Pouya CustomPatch (Classic + forecast stub 0x057bb0f0) | none | byte patches |
 | Remove Regional Censorship 1.3 | asm | 0x0936aaf0 | 0x0887b8a4 |
 | Autosave Every 5 Minutes 1.3 | asm (exploitizm, deFIATer) | 0x0936baa0 | 0x06974f70 |
 | Mandy replaces Lucia 1.1 | VI-Patch | 0x09369700, 0x09369b80, 0x0936ac00 | 0x0153c28c, 0x0707c29b |

@@ -20,6 +20,13 @@
       <Line Type="bytes" Address="0x018e749f" Value="89d16690" />
     </PatchList>
   </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Full weather fix (181 days)" Note="Pouya's weather fix from GTAVI CustomPatch: Weather fix Classic's 181-day cycle plus a skip of GetForecastForDate, so the stuck winter weather is gone without forecast errors. Use this, Weather fix or Weather fix Classic, only one." Author="Pouyatalebian (cycle by ZiZc3)" PatchVer="1.2.1" AppVer="mask" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x018e7421" Value="6bc043660f1f44000031d241b9b500000041f7f10f1f40000f1f440000488b3d63fc2a0c89d06690488d34808d4272" />
+      <Line Type="bytes" Address="0x018e749f" Value="89d16690" />
+      <Line Type="bytes" Address="0x057bb0f0" Value="31c0c3" />
+    </PatchList>
+  </Metadata>
   <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.3" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936aaf0" Value="89f981c90010000081e1fffffbffe9a90d51ff" />

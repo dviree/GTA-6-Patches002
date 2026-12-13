@@ -8,6 +8,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 |---|---|---|
 | Weather fix (story-aware) | 3.3 | ZiZc3, TaPiOn-, idarius ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | Weather fix Classic | 1.0 | ZiZc3 |
+| Full weather fix (181 days) | 1.2.1 | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyatalebian/GTAVI_CustomPatch)), cycle by ZiZc3 |
 | Remove Regional Censorship | 1.3 | exploitizm |
 | Autosave Every 5 Minutes | 1.3 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |
 | Mandy replaces Lucia | 1.1 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
@@ -25,7 +26,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | Close game fix | 1.0 | Eizovoid |
 
 ## Don't combine
-- **Weather fix** *or* **Weather fix Classic**, not both.
+- Only one of **Weather fix**, **Weather fix Classic** and **Full weather fix (181 days)**.
 - **Remove Regional Censorship** *or* VI-Patch's *Uncensored*.
 - **Mandy replaces Lucia** *or* VI-Patch's *Vicky replaces Lucia*.
 - Don't run Max Strength / Cardio / Focus from a cheat menu at the same time.
