@@ -1,0 +1,8 @@
+{
+  "name": "Max Focus",
+  "source": "Pouyatalebian/GTAVI_CustomPatch v1.2.1 (fork of ZiZc3/VI-Patch), tables in cp_patch_tables.h; TeeKay87/GeeOhGee HEN cave, relocated, otherwise unchanged",
+  "original_cave": "0x0936b600",
+  "original_hook": "0x023fb09e",
+  "original_hook_bytes": "e95d05f7069090",
+  "code": "50515256574150415141524153534154415548b8303d540b00000000488b004885c07456488b184885db744e448b600841bd0200000048837b08007435488b7b404885ff7410837f2c4b740abe4b000000e82af4adf8488bbb300100004885ff7410837f2c4b740abe4b000000e80ef4adf84c01e341ffcd75bc415d415c5b415b415a415941585f5e5a59584889f1c5d057ede90dfa08f9"
+}

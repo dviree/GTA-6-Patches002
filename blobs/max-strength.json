@@ -1,0 +1,8 @@
+{
+  "name": "Max Strength",
+  "source": "Pouyatalebian/GTAVI_CustomPatch v1.2.1 (fork of ZiZc3/VI-Patch), tables in cp_patch_tables.h; TeeKay87/GeeOhGee HEN cave, relocated, otherwise unchanged",
+  "original_cave": "0x0936b4a0",
+  "original_hook": "0x023fb087",
+  "original_hook_bytes": "e91404f7069090",
+  "code": "50515256574150415141524153534154415548b8303d540b00000000488b004885c07472488b184885db746a448b600841bd0200000048837b08007451488b7b304885ff7410837f2c64740abe64000000e88af5adf8488bbb200100004885ff7410837f2c64740abe64000000e86ef5adf8488bbb180100004885ff7410837f2c64740abe64000000e852f5adf84c01e341ffcd75a0415d415c5b415b415a415941585f5e5a59584883ec104889f2e93afb08f9"
+}
