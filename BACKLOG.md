@@ -14,6 +14,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 - Emulator test for First person and a hook-site check against original bytes (we have no eboot here).
 
 ## Known facts
+- Smooth steering (Diner0l, MIT) added; untested on hardware. Its emulator test swaps the ymm14/15 save/restore for xmm forms because Unicorn has no 256-bit AVX.
 - Infinite Stamina (HEN, unchanged blob) added in the next release; untested on hardware. Independent of Max Cardio.
 - Max Relationship and Max Criminal Profile work on hardware.
 - deFIATer's Mandy is v1.0 and lacks the loaded-save fix; ours is VI-Patch 1.1, byte-identical.
