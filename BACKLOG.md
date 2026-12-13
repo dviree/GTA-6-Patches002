@@ -10,6 +10,8 @@ Waiting on hardware results from the user. Do not change patch code before these
 3. **NPC no clothing** works. The user's upload equals A (absolute addresses) — ask whether B (rip-relative, in v1.0.2) also works. If not, revert NPC to the absolute version.
 
 ## Open ideas
+- **Water Sun Fix** (Diner0l/GTA6-Water-Sun-Fix, GPL-3.0): patches 4 GPU shaders found by signature scan at runtime, so it cannot be an XML patch. Only possible as a payload ELF (candidate for our own ELF). Source checks 01.002.001; the user is on 01.002.002, shader bytes unverified there.
+- User wants to keep Autosave (XML). Profile configs in `profil/`.
 - A merged v1.0.3 once the fixes above are known. Old releases v1.0.0/v1.0.1 should be deleted by the user.
 - Emulator test for First person and a hook-site check against original bytes (we have no eboot here).
 
