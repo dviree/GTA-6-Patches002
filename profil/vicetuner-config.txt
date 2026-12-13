@@ -1,0 +1,11 @@
+fps=60
+res_pct=55
+refresh_hz=auto
+pro_rt_half=0
+pro_highres=0
+pro_taa2u=0
+low_bvh=0
+low_shadows=0
+low_reflections=0
+daemon=1
+autosave_5m=1
