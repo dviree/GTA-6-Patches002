@@ -1,8 +1,0 @@
-{
-  "name": "Max Cardio",
-  "source": "Pouyatalebian/GTAVI_CustomPatch v1.2.1 (fork of ZiZc3/VI-Patch), tables in cp_patch_tables.h; TeeKay87/GeeOhGee HEN cave, relocated, otherwise unchanged",
-  "original_cave": "0x0936b560",
-  "original_hook": "0x023fb08e",
-  "original_hook_bytes": "e9cd04f7069090",
-  "code": "50515256574150415141524153534154415548b8303d540b00000000488b004885c07456488b184885db744e448b600841bd0200000048837b08007435488b7b384885ff7410837f2c64740abe64000000e8caf4adf8488bbb280100004885ff7410837f2c64740abe64000000e8aef4adf84c01e341ffcd75bc415d415c5b415b415a415941585f5e5a5958488b47088b7704e99dfa08f9"
-}

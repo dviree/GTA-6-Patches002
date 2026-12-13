@@ -19,7 +19,7 @@
 | Mandy replaces Lucia 1.1 | VI-Patch | 0x09369700, 0x09369b80, 0x0936ac00 | 0x0153c28c, 0x0707c29b |
 | No clothing 2.2 (D-pad Down + R3) | VI-Patch | 0x09369580, 0x09369800, 0x0936a000, 0x0936a39e, 0x0936ae00 | 0x06038f5f, 0x0707c1fb |
 | First person 1.0 (R3 + D-pad Right) | VI-Patch | 0x093692e0 | 0x04fbe045 |
-| Max Strength / Cardio / Focus | Pouya blobs (HEN code, emulator: 4 FAILS) | 0x0936b480 / b560 / b630 | 0x023fb087 / 08e / 09e |
+| Max Strength / Cardio / Focus | asm (HEN Cheats) | 0x0936b480 / b560 / b630 | 0x023fb087 / 08e / 09e |
 | Max Relationship / Criminal Profile | blobs (Web-Trainer) | 0x0936ad20 / 0x0936a940 | 0x04895f8b / 0x04895f90 |
 | Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No lens flare, No Vignette | VI-Patch/Eizovoid, plain byte patches | none | various |
 
