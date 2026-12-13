@@ -10,7 +10,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 3. **NPC no clothing** works. The user's upload equals A (absolute addresses) — ask whether B (rip-relative, in v1.0.2) also works. If not, revert NPC to the absolute version.
 
 ## Open ideas
-- **All-in-one ELF** lives in the fork dviree/GTAVI_CustomPatchyee, branch claude/blissful-euler-cdn784: Pouya's CustomPatch + Autosave + Water Sun Fix (own implementation) + ViceTuner v1.21 thread, English Web UI. Release v1.0.0 in the fork (built by its workflow). Branch e6afa81 (AMOLED theme + wait-for-ViceTuner fix) confirmed working on hardware by the user: skip intro OK with ViceTuner on. Not yet on fork main / no release. Known: ViceTuner force120 cave 0x08f69500 overlaps CustomPatch Mandy/Vicky/no_clothing caves (off in profile). User wants OFF: Infinite Stamina, NPC clothing, Smooth steering.
+- **All-in-one ELF** (fork dviree/GTAVI_CustomPatchyee): release v1.0.1 = Pouya CustomPatch + Autosave (cave 0x08f6aeb0), English AMOLED Web UI, user profile as defaults incl. fps_60/res_1080p/ps5_pro_pssr. ViceTuner removed (broke skip_intro/close_fix, user: "fungerar ej"); Water Sun Fix removed (crashed the game on hardware). User wants OFF: Infinite Stamina, NPC clothing, Smooth steering.
 - **Water Sun Fix** (Diner0l/GTA6-Water-Sun-Fix, GPL-3.0): patches 4 GPU shaders found by signature scan at runtime, so it cannot be an XML patch. Only possible as a payload ELF (candidate for our own ELF). Source checks 01.002.001; the user is on 01.002.002, shader bytes unverified there.
 - User wants to keep Autosave (XML). Profile configs in `profil/`.
 - A merged v1.0.3 once the fixes above are known. Old releases v1.0.0/v1.0.1 should be deleted by the user.
