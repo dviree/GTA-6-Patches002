@@ -1,7 +1,7 @@
 # SNAPSHOT
 
 ## Layout
-- `src/PPSA38500.xml` — shipped pack, 22 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
+- `src/PPSA38500.xml` — shipped pack, 19 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
 - `src/01.002.002/`, `src/imported/` — files the user added on `main`; not part of releases.
 - `asm/` — hand-written sources: `autosave.s`, `censorship.s`, `statcheat.s` (defines STRENGTH/CARDIO/FOCUS; optional TRAP_ENTRY/TRAP_SET for diagnostics only).
 - `blobs/*.json` — finished machine code taken from other packs: smooth-steering, infinite-stamina, max-relationship, max-criminal-profile, no-clothing-npcs, first-person.
@@ -17,15 +17,12 @@
 | Autosave Every 5 Minutes 1.3 | asm (exploitizm, deFIATer) | 0x0936baa0 | 0x06974f70 |
 | Mandy replaces Lucia 1.1 | VI-Patch | 0x09369700, 0x09369b80, 0x0936ac00 | 0x0153c28c, 0x0707c29b |
 | No clothing 2.2 (D-pad Down + R3) | VI-Patch | 0x09369580, 0x09369800, 0x0936a000, 0x0936a39e, 0x0936ae00 | 0x06038f5f, 0x0707c1fb |
-| No clothing (Nearby NPCs) 2.1 (D-pad Left + R3) | deFIATer blob, abs2rip | 0x0936ae80 | 0x0707c244 |
-| Smooth steering 1.0 | Diner0l blob (MIT), abs2rip | 0x09369380 | 0x08812d39 |
 | First person 1.0 (R3 + D-pad Right) | VI-Patch | 0x093692e0 | 0x04fbe045 |
-| Max Strength / Cardio / Focus | asm (HEN Cheats) | 0x0936b480 / b560 / b630 | 0x023fb087 / 08e / 09e |
-| Infinite Stamina 1.0 | blob (HEN Cheats, unchanged) | 0x0936bf80 | 0x0325dccd |
+| Max Strength / Cardio / Focus | Pouya blobs (HEN code, emulator: 4 FAILS) | 0x0936b480 / b560 / b630 | 0x023fb087 / 08e / 09e |
 | Max Relationship / Criminal Profile | blobs (Web-Trainer) | 0x0936ad20 / 0x0936a940 | 0x04895f8b / 0x04895f90 |
 | Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No lens flare, No Vignette | VI-Patch/Eizovoid, plain byte patches | none | various |
 
-Removed on request: 60 FPS, 1080p, PS5 preset on PS5 Pro with PSSR.
+Removed on request: 60 FPS, 1080p, PS5 preset on PS5 Pro with PSSR, Infinite Stamina, Smooth steering, No clothing (Nearby NPCs).
 
 ## Data used by caves
 Own state: Smooth steering 0x0ebc5f00 (0x14 B), NPC list at 0x0ebc7d00 (+0xA8), Mandy state 0x0ebc7ec0, Weather 0x0ebc7f00. Game globals: pad table 0x0e463630 (+0x30 now, +0x34 previous), player 0x0e0dbcb0, ped pool 0x0e0ece80, stat character table 0x0b543d30, stat setter 0x01e4aa80, lock/unlock thunks 0x401050 / 0x401000.
