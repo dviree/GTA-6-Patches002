@@ -26,3 +26,8 @@ Waiting on hardware results from the user. Do not change patch code before these
 ## ELF (fork dviree/GTAVI_CustomPatchyee) – status 2026-12-13
 - v1.0.3 = Pouya v1.2.1 unchanged + English UI + Autosave (default on). AMOLED, profile, fps defaults, ViceTuner, Water Sun Fix and 120 Hz were removed.
 - Not yet confirmed on hardware. Do not combine unlimited_cash_20k + no_money_decrease (crash, Pouya's code).
+
+## ViceTuner + XML (confirmed by the user on hardware, 2026-12-14)
+- Weather works with ViceTuner weather_fix=Storm once Weather fix 3.3, Weather fix Classic, Max Cardio and Max Strength are OFF in the XML.
+- Reason: ViceTuner 2.3.x hooks 0x0191bf25 (same as Weather fix 3.3) and uses caves at XML 0x0936B400-0x0936B62F (Max Strength 0x0936b480, Max Cardio 0x0936b560 overlap; weather cave 0x0936b570, pad cave 0x0936b600).
+- Open: move Max Strength/Cardio out of that range if the user wants them with ViceTuner. Free gap 0x0936b992-0x0936ba9f (VI-Patch map) fits one of them.
