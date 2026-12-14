@@ -27,6 +27,15 @@
       <Line Type="bytes" Address="0x057bb0f0" Value="31c0c3" />
     </PatchList>
   </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="Sky and side-lighting fix" Note="Pouya's sky fix from GTAVI CustomPatch (on in his Recommended settings together with Full weather fix): the 5 sky/side-shadow loads read safe .rodata constants (1.0 x4 / 0.0 x4) instead. Same sites as No Dark Edges: use one of them, not both." Author="Pouyatalebian" PatchVer="1.2.1" AppVer="mask" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x068b7466" Value="c5f81005321a7d03" />
+      <Line Type="bytes" Address="0x068b7481" Value="c5fa1005271a7d03" />
+      <Line Type="bytes" Address="0x068b748f" Value="c5f8c605181a7d034c" />
+      <Line Type="bytes" Address="0x068b754b" Value="c5fa10055d197d03" />
+      <Line Type="bytes" Address="0x068b7559" Value="c5f8c6054e197d034c" />
+    </PatchList>
+  </Metadata>
   <Metadata Title="Grand Theft Auto VI" Name="Remove Regional Censorship" Note="Clears the regional NoDrugs (C001) flag on the ANZ build." Author="exploitizm" PatchVer="1.3" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936aaf0" Value="89f981c90010000081e1fffffbffe9a90d51ff" />

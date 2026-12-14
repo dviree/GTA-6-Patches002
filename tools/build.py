@@ -50,7 +50,8 @@ PATCHES = [
 
 # Patches that may share bytes because they cannot be used together.
 EXCLUSIVE = [{'Weather fix', 'Weather fix Classic'},
-             {'Weather fix Classic', 'Full weather fix (181 days)'}]
+             {'Weather fix Classic', 'Full weather fix (181 days)'},
+             {'Sky and side-lighting fix', 'No Dark Edges'}]
 
 
 def run(*cmd):

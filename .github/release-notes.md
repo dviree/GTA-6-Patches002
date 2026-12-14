@@ -19,6 +19,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |
 | Max Relationship | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | Max Criminal Profile | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
+| Sky and side-lighting fix | 1.2.1 | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyatalebian/GTAVI_CustomPatch)) |
 | No Dark Edges | 1.0 | OverkillLabs3 |
 | No Vignette | 1.0 | ZiZc3 |
 | No Motion Blur / No depth of field / No lens flare | 1.0 | ZiZc3 |
@@ -30,6 +31,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 - **Remove Regional Censorship** *or* VI-Patch's *Uncensored*.
 - **Mandy replaces Lucia** *or* VI-Patch's *Vicky replaces Lucia*.
 - Don't run Max Strength / Cardio / Focus from a cheat menu at the same time.
+- **Sky and side-lighting fix** *or* **No Dark Edges**, not both.
 - **No lens flare** *or* VI-Patch's *No Bloom*.
 - The code caves don't overlap VI-Patch (XML or payload, per its `caves.map`), Eizovoid's or ViralDoom's collections or the HEN Cheats Collection, but **do** collide with deFIATer's Miami Complete Edition pack. Don't merge with that one.
 

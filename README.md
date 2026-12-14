@@ -24,6 +24,7 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 - **Weather fix Classic** *(by ZiZc3)*: the first Weather fix from VI-Patch 1.4. Rain, storms, fog and all seasons come back, without following the story chapters. Use this **or** Weather fix, not both.
 - **Full weather fix (181 days)** *(v1.2.1, by [Pouyatalebian](https://github.com/Pouyatalebian/GTAVI_CustomPatch), cycle by ZiZc3)*: Pouya's weather fix from GTAVI CustomPatch, as plain byte patches: Weather fix Classic's 181-day cycle plus `GetForecastForDate` turned into `xor eax,eax; ret`, so the weather no longer gets stuck and the forecast gives no errors. Use only one of the three weather fixes.
+- **Sky and side-lighting fix** *(v1.2.1, by [Pouyatalebian](https://github.com/Pouyatalebian/GTAVI_CustomPatch))*: Pouya's sky fix, on in his Recommended settings together with Full weather fix. The 5 sky and side-shadow loads read safe `.rodata` constants (1.0 ×4 / 0.0 ×4) instead. Patches the same 5 instructions as No Dark Edges, so use one or the other.
 
 - **Remove Regional Censorship**: clears the regional `NoDrugs` (`C001`) flag on the ANZ build, so the game no longer treats drug items as censored. Don't combine with VI-Patch's *Uncensored* patch (same address).
 
