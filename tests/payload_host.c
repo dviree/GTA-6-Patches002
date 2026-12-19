@@ -1,5 +1,6 @@
 /* Host test of payload/main.c (config, patch apply, Markov weather) on fake memory.
  * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host && /tmp/xp_host   (must print FAILS: 0) */
+#define HOST_TEST 1
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +22,7 @@ int lock_instance(const char*a,uint16_t p,int*r){(void)a;(void)p;*r=0;return 0;}
 int eboot_base(uint32_t p,uint64_t*b){(void)p;*b=0;return 0;}
 #include "core/ps5_sys.h"
 int list_eboot_procs(struct eboot_proc o[MAX_EBOOTS],unsigned*c){(void)o;*c=0;return 0;}
+int vo_syms(uint32_t pid, uint64_t s[3]){(void)pid; s[0]=0x800001000ull; s[1]=0x800002000ull; s[2]=0x800003000ull; return 0;}
 #include "../payload/main.c"
 #undef main
 
@@ -40,8 +42,8 @@ int main(void){
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
   memset(g_on,0,sizeof g_on); g_markov=0;
-  g_fps=0; g_res_pct=0; g_vt_mb_off=0;
-  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_vt_mb_off==1, "config: saved defaults load back (markov on, 10 min)");
+  g_fps=0; g_res_pct=0; g_refresh_hz=0;
+  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_refresh_hz==120, "config: saved defaults load back (markov on, 10 min)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==11, "config: 11 patches on by default");
   int n=apply_all(1,0);
@@ -52,18 +54,32 @@ int main(void){
   /* ViceTuner FPS patches */
   for(unsigned i=0;i<VT_N(VT_FPS);i++) memcpy(MEM+VT_FPS[i].rva, VT_FPS[i].stock, VT_FPS[i].len);
   for(unsigned i=0;i<VT_N(VT_RES);i++) memcpy(MEM+VT_RES[i].rva, VT_RES[i].stock, VT_RES[i].len);
-  for(unsigned i=0;i<VT_N(VT_MB);i++) memcpy(MEM+VT_MB[i].rva, VT_MB[i].stock, VT_MB[i].len);
-  *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=33333; MEM[VT_G_MOTION_BLUR]=1;
-  CHECK(g_fps==60 && g_res_pct==55 && g_vt_mb_off==1, "vt: defaults fps 60, res 55, motion blur off");
-  CHECK(vt_apply_all(1,0)==3, "vt: 3 groups applied on stock bytes");
+  *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=33333;
+  CHECK(g_fps==60 && g_res_pct==55 && g_refresh_hz==120, "vt: defaults fps 60, res 55, 120 Hz");
+  CHECK(vt_apply_all(1,0)==2, "vt: fps + res applied on stock bytes");
   CHECK(!memcmp(MEM+0x3f73e51,"\xb8\x3c\x00\x00\x00\x90",6) && !memcmp(MEM+0x40d2be1,"\xb8\x3c\x00\x00\x00\x66\x90",7), "vt: fps writers = mov eax, 60");
   uint32_t w=0,h=0; float sc=vt_scale(55,&w,&h); uint32_t bits; memcpy(&bits,&sc,4);
   CHECK(w==2112 && h==1188 && *(uint32_t*)(MEM+0x62eadc1)==bits && *(uint32_t*)(MEM+0x62e6bc6)==bits, "vt: res 55 -> 2112x1188, scale in TAA2U and PSSR");
-  CHECK(!memcmp(MEM+0x4067792,"\x30\xc0\x90\x90\x90\x90",6) && !memcmp(MEM+0x64bbf36,"\x30\xc0\x90\x90\x90\x90",6) && MEM[VT_G_MOTION_BLUR]==0, "vt: motion blur sites + global");
   CHECK(*(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)==16666 && MEM[VT_G_REQUESTED_FRAMELOCK]==0xff && *(uint32_t*)(MEM+VT_G_MIN_FRAME_SEC)==0x39aec33eu, "vt: live frametime 16666 us + fwTimer floor");
-  CHECK(vt_apply_all(1,0)==3, "vt: second pass reports already-applied");
+  CHECK(vt_apply_all(1,0)==2, "vt: second pass reports already-applied");
   memcpy(MEM+0x3f73e51,"\xb8\x78\x00\x00\x00\x90",6);
   CHECK(vt_apply(1,0,"fps",VT_FPS,VT_N(VT_FPS))==0 && MEM[0x40d2be2]==0x3c, "vt: foreign bytes (ViceTuner 120) -> fps skipped");
+  /* 120 Hz */
+  for(unsigned i=0;i<VT_N(VT_HZ);i++) memcpy(MEM+VT_HZ[i].rva, VT_HZ[i].stock, VT_HZ[i].len);
+  *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=16666; int fr=1;
+  hz_boot(1,0,&fr);
+  CHECK(!hz.pending && *(uint64_t*)(MEM+HZ_GOT_RVA)==0, "hz: game already running -> nothing hooked");
+  *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=0; *(uint64_t*)(MEM+HZ_GOT_RVA)=0x800001000ull; MEM[VT_G_REQUESTED_FRAMELOCK]=0;
+  hz_boot(1,0,&fr);
+  uint8_t wc[111]; hz_build_cave(wc,HZ_CAVE_RVA);
+  CHECK(hz.pending && fr==1, "hz: wrapper installed, game still frozen");
+  CHECK(!memcmp(MEM+HZ_CAVE_RVA,wc,111) && *(uint64_t*)(MEM+HZ_GOT_RVA)==HZ_CAVE_RVA && *(uint64_t*)(MEM+HZ_SYM_RVA+8)==0x800002000ull, "hz: cave, symbol table and GOT slot written");
+  CHECK((int32_t)(*(uint32_t*)(wc+10))+(int32_t)HZ_CAVE_RVA+14==(int32_t)HZ_SYM_RVA && (int32_t)(*(uint32_t*)(wc+0x48))+(int32_t)HZ_CAVE_RVA+0x50==(int32_t)HZ_STATUS_RVA, "hz: cave rip offsets point at symbols and status");
+  CHECK(!hz_hits_xml(HZ_CAVE_RVA,111), "hz: cave does not overlap any XML patch");
+  hz_tick(1,0,100);
+  CHECK(hz.pending && MEM[0x44a326e]==0x3c, "hz: dividers untouched while sceVideoOutOpen has not run");
+  *(uint32_t*)(MEM+HZ_STATUS_RVA)=1; hz_tick(1,0,200);
+  CHECK(!hz.pending && MEM[0x44a326e]==0x78 && MEM[0x44a3288]==0x79 && MEM[0x851c81e]==0x78 && MEM[0x851c838]==0x79 && MEM[0x852228c]==0x78 && MEM[0x85222a7]==0x79 && MEM[VT_G_REQUESTED_FRAMELOCK]==0xff, "hz: 120 Hz active -> 6 dividers patched + flip-rate recalc");
   /* exclusive + weather_fix vs markov */
   g_on[group_index("sky_and_side_lighting_fix")]=1; g_on[group_index("no_dark_edges")]=1; g_on[group_index("weather_fix")]=1;
   apply_all(1,0);

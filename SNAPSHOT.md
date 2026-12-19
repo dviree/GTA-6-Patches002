@@ -33,8 +33,8 @@ Own state: Smooth steering 0x0ebc5f00 (0x14 B), NPC list at 0x0ebc7d00 (+0xA8), 
 v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited from here. Current release: v1.0.2.
 
 ## ELF payload (payload/, branch only)
-GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, vt_motion_blur_off=1; no 120 Hz). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
+GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
-- Branch ahead of main: Sky fix, Strength/Cardio caves moved, ELF payload with Markov + ViceTuner FPS patches. Nothing hardware-confirmed except "ELF works with max_strength/max_cardio=0" (crashed only next to separate ViceTuner 1.32).
+- Branch ahead of main: Sky fix, Strength/Cardio caves moved, ELF payload with Markov + ViceTuner FPS patches (60 FPS, 55 %, 120 Hz). Nothing hardware-confirmed except "ELF works with max_strength/max_cardio=0" (crashed only next to separate ViceTuner 1.32).
 - Next: user tests the ELF without ViceTuner running. Ask before merge/release.

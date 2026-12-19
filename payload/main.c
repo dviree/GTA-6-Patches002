@@ -10,9 +10,11 @@
  *   script weather, and re-asserts the cycle (3 tries, 15 s apart) if the game
  *   overrides it.
  * - FPS patches taken from ViceTuner v1.32 (HSgod): FPS cap (fps=60), internal
- *   resolution (res_pct=55, TAA2U/PSSR scale) and motion blur off. Plain byte
- *   patches with a stock-byte check; no ViceTuner code runs. Its 120 Hz mode is
- *   not included (it needs a runtime hook on sceVideoOutOpen at boot).
+ *   resolution (res_pct=55, TAA2U/PSSR scale) and 120 Hz output (refresh_hz=120).
+ *   Byte patches with a stock-byte check; no ViceTuner program runs. For 120 Hz
+ *   the game is frozen for a moment at launch while ViceTuner's 111-byte
+ *   sceVideoOutOpen wrapper is put in place; once HDMI 120 Hz is negotiated the
+ *   flip-rate dividers are patched. Start the ELF before the game.
  * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian (GPL-3.0). */
 #define _DEFAULT_SOURCE
 #include "core/ps5_sys.h"
@@ -24,6 +26,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/types.h>
+#ifndef HOST_TEST
+#include <ps5/kernel.h>
+#endif
 
 #define XP_VERSION     "1.0.0"
 #define XP_TITLE       "PPSA38500"
@@ -45,8 +51,8 @@ static void on_sig(int sig) { (void)sig; g_running = 0; }
 
 static uint8_t  g_on[XP_GROUP_COUNT];
 static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
-/* ViceTuner FPS patches: the user's ViceTuner settings (fps 60, res 55 %, motion blur off). */
-static uint32_t g_fps = 60, g_res_pct = 55, g_vt_mb_off = 1;
+/* ViceTuner FPS patches: the user's ViceTuner settings (fps 60, res 55 %, 120 Hz). */
+static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = 120;
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -78,7 +84,7 @@ static void config_defaults(void) {
         if (g >= 0) g_on[g] = 1;
     }
     g_markov = 1; g_interval_min = 10; g_seed = 0;
-    g_fps = 60; g_res_pct = 55; g_vt_mb_off = 1;
+    g_fps = 60; g_res_pct = 55; g_refresh_hz = 120;
 }
 
 static int config_save(void) {
@@ -94,8 +100,8 @@ static int config_save(void) {
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
-               "# ViceTuner motion blur off (two more sites than no_motion_blur)\nvt_motion_blur_off=%u\n\n",
-            g_fps, g_res_pct, g_vt_mb_off);
+               "# refresh_hz: 120 = HDMI 120 Hz if the TV supports it (start this ELF before the game), 0 = off\nrefresh_hz=%u\n\n",
+            g_fps, g_res_pct, g_refresh_hz);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
@@ -120,7 +126,7 @@ static int config_load(void) {
         else if (!strcmp(p, "weather_seed")) { g_seed = v; missing--; }
         else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
         else if (!strcmp(p, "res_pct")) { g_res_pct = v == 0 ? 0 : (v < 25 ? 25 : (v > 66 ? 66 : v)); missing--; }
-        else if (!strcmp(p, "vt_motion_blur_off")) { g_vt_mb_off = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "refresh_hz")) { g_refresh_hz = v == 120 ? 120 : 0; missing--; }
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
@@ -216,10 +222,15 @@ static struct vt_site VT_RES[] = {
       { 0x41,0x81,0xf8,0x70,0x08,0x00,0x00,0x75,0x1a,0x81,0xf9 },
       { 0xb8,0,0,0,0,0xc5,0xf9,0x6e,0xc0,0xeb,0x37 } },
 };
-/* MotionBlur loads (mov al, [rax+0x528] -> xor al, al). */
-static struct vt_site VT_MB[] = {
-    { "motion_blur1", 0x04067792u, 6, { 0x8a,0x80,0x28,0x05,0x00,0x00 }, { 0x30,0xc0,0x90,0x90,0x90,0x90 } },
-    { "motion_blur2", 0x064bbf36u, 6, { 0x8a,0x80,0x28,0x05,0x00,0x00 }, { 0x30,0xc0,0x90,0x90,0x90,0x90 } },
+/* 60 Hz constants of the sceVideoOutSetFlipRate divider: mov eax, 60 -> 120 and
+ * cmp esi, 61 -> 121 (3 places). Only applied once HDMI 120 Hz is active. */
+static struct vt_site VT_HZ[] = {
+    { "hz1_div", 0x044a326du, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
+    { "hz1_cmp", 0x044a3286u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
+    { "hz2_div", 0x0851c81du, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
+    { "hz2_cmp", 0x0851c836u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
+    { "hz3_div", 0x0852228bu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
+    { "hz3_cmp", 0x085222a5u, 4, { 0x83,0xfe,0x3d,0x44 }, { 0x83,0xfe,0x79,0x44 } },
 };
 #define VT_N(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -227,7 +238,6 @@ static struct vt_site VT_MB[] = {
 #define VT_G_REQUESTED_FRAMELOCK 0x0e7bbb08u /* uint8: 0xff = auto */
 #define VT_G_MIN_FRAME_SEC       0x0abab49cu /* float: fwTimer min dt */
 #define VT_G_TARGET_FRAME_SEC    0x0abab4a0u /* float: fwTimer floor dt */
-#define VT_G_MOTION_BLUR         0x0c62c3ecu /* uint8: MotionBlur */
 
 /* ViceTuner's compute_resolution for 4K output: closest scale to pct whose width
  * and height are divisible by 4, with the game's single-precision math. */
@@ -289,12 +299,6 @@ static int vt_apply_all(uint32_t pid, uint64_t base) {
         logmsg("INFO", "res_pct=%u: internal resolution %ux%u (scale %.5f)", g_res_pct, w, h, (double)sc);
         n += vt_log("res_pct", vt_apply(pid, base, "res_pct", VT_RES, VT_N(VT_RES)));
     }
-    if (g_vt_mb_off) {
-        int r = vt_apply(pid, base, "vt_motion_blur_off", VT_MB, VT_N(VT_MB));
-        uint8_t zero = 0;
-        if (r) proc_write(pid, base + VT_G_MOTION_BLUR, &zero, 1);
-        n += vt_log("vt_motion_blur_off", r);
-    }
     if (g_fps) {
         put32(VT_FPS[0].patch + 1, g_fps);
         put32(VT_FPS[1].patch + 1, g_fps);
@@ -316,6 +320,209 @@ static int vt_apply_all(uint32_t pid, uint64_t base) {
         n += vt_log("fps", r);
     }
     return n;
+}
+
+/* ----------------------------------------------------- 120 Hz (ViceTuner) */
+
+#define HZ_CAVE_RVA    0x08f69500u /* .text tail padding (reserved in tools/build.py) */
+#define HZ_CAVE_START  0x08f68000u
+#define HZ_CAVE_END    0x08f6a000u
+#define HZ_SYM_RVA     0x0a3eda00u /* 24 B in RELRO padding: open / is_supported / configure */
+#define HZ_STATUS_RVA  0x0dc86600u /* .bss: 0 pending, 1 = 120 Hz active, 2 = 60 Hz fallback */
+#define HZ_GOT_RVA     0x0a3eaa00u /* sceVideoOutOpen GOT slot */
+#define HZ_GOT_START   0x09ecc000u
+#define HZ_GOT_END     0x0a3ed000u
+
+/* ViceTuner's wrapper:
+ *   h = sceVideoOutOpen(...);
+ *   if (h >= 0) {
+ *       if (sceVideoOutIsOutputSupported(h, 15, 0, 0, 0) > 0 &&
+ *           sceVideoOutConfigureOutput(h, 15, 0, 0, 0) >= 0) status = 1;
+ *       else if (status == 0) status = 2;
+ *   }
+ *   return h; */
+static const uint8_t HZ_CAVE[111] = {
+    0x53,0x41,0x54,0x48,0x83,0xec,0x08, 0x4c,0x8d,0x25,0xf2,0x44,0x48,0x01, 0x41,0xff,0x14,0x24,
+    0x89,0xc3, 0x85,0xdb, 0x78,0x4d, 0x89,0xdf, 0xbe,0x0f,0x00,0x00,0x00,
+    0x31,0xd2,0x31,0xc9,0x45,0x31,0xc0, 0x41,0xff,0x54,0x24,0x08, 0x85,0xc0, 0x7e,0x23,
+    0x89,0xdf, 0xbe,0x0f,0x00,0x00,0x00, 0x31,0xd2,0x31,0xc9,0x45,0x31,0xc0, 0x41,0xff,0x54,0x24,0x10,
+    0x85,0xc0, 0x78,0x0c, 0xc7,0x05,0xb0,0xd0,0xd1,0x04,0x01,0x00,0x00,0x00, 0xeb,0x13,
+    0x83,0x3d,0xa7,0xd0,0xd1,0x04,0x00, 0x75,0x0a, 0xc7,0x05,0x9b,0xd0,0xd1,0x04,0x02,0x00,0x00,0x00,
+    0x89,0xd8, 0x48,0x83,0xc4,0x08, 0x41,0x5c,0x5b,0xc3
+};
+
+static void hz_build_cave(uint8_t out[sizeof(HZ_CAVE)], uint32_t rva) {
+    memcpy(out, HZ_CAVE, sizeof(HZ_CAVE));
+    put32(out + 10,   (uint32_t)((int32_t)HZ_SYM_RVA    - (int32_t)(rva + 14u)));
+    put32(out + 0x48, (uint32_t)((int32_t)HZ_STATUS_RVA - (int32_t)(rva + 0x50u)));
+    put32(out + 0x54, (uint32_t)((int32_t)HZ_STATUS_RVA - (int32_t)(rva + 0x59u)));
+    put32(out + 0x5d, (uint32_t)((int32_t)HZ_STATUS_RVA - (int32_t)(rva + 0x65u)));
+}
+
+static int xp_kill(uint32_t pid, int sig) {
+#ifndef HOST_TEST
+    return kill((pid_t)pid, sig);
+#else
+    (void)pid; (void)sig;
+    return 0;
+#endif
+}
+
+#ifndef HOST_TEST
+static int vo_syms(uint32_t pid, uint64_t s[3]) {
+    uint32_t h = 0;
+    if (kernel_dynlib_handle((pid_t)pid, "libSceVideoOut.sprx", &h) || !h) return -1;
+    s[0] = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "sceVideoOutOpen");
+    s[1] = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "sceVideoOutIsOutputSupported");
+    s[2] = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "sceVideoOutConfigureOutput");
+    return (s[0] && s[1] && s[2]) ? 0 : -1;
+}
+#else
+int vo_syms(uint32_t pid, uint64_t s[3]);
+#endif
+
+/* 1 = matches want, 0 = clean (all 00 or all CC), -1 = foreign bytes */
+static int clean_or_match(const uint8_t *cur, const uint8_t *want, uint32_t n) {
+    if (!memcmp(cur, want, n)) return 1;
+    return (all_byte(cur, n, 0) || all_byte(cur, n, 0xcc)) ? 0 : -1;
+}
+
+/* Does [rva, rva+n) overlap a line of an XML patch? */
+static int hz_hits_xml(uint32_t rva, uint32_t n) {
+    for (uint32_t g = 0; g < XP_GROUP_COUNT; g++)
+        for (uint32_t i = 0; i < XP_GROUPS[g].count; i++) {
+            const struct xp_line *l = &XP_GROUPS[g].lines[i];
+            if (rva < l->rva + l->len && l->rva < rva + n) return 1;
+        }
+    return 0;
+}
+
+/* ViceTuner's cave first, else a clean spot in the .text tail that no XML patch uses. */
+static int hz_find_cave(uint32_t pid, uint64_t base, uint32_t *rva, uint8_t want[sizeof(HZ_CAVE)], int *st) {
+    uint8_t cur[sizeof(HZ_CAVE)];
+    uint32_t r = HZ_CAVE_RVA;
+    for (int first = 1; r + sizeof(cur) <= HZ_CAVE_END; r = first ? HZ_CAVE_START : r + 16u, first = 0) {
+        if (!first && (r == HZ_CAVE_RVA || hz_hits_xml(r, sizeof(cur)))) continue;
+        if (proc_read(pid, base + r, cur, sizeof(cur))) continue;
+        hz_build_cave(want, r);
+        if ((*st = clean_or_match(cur, want, sizeof(cur))) >= 0) { *rva = r; return 0; }
+    }
+    return -1;
+}
+
+static int hz_patch_got(uint32_t pid, uint64_t base, uint64_t fn_open, uint64_t cave_va) {
+    uint64_t v = 0, rb = 0, page[512];
+    int n = 0;
+    if (!proc_read(pid, base + HZ_GOT_RVA, (uint8_t *)&v, 8)) {
+        if (v == cave_va) return 1;
+        if (v == fn_open)
+            return (!proc_write(pid, base + HZ_GOT_RVA, (const uint8_t *)&cave_va, 8) &&
+                    !proc_read(pid, base + HZ_GOT_RVA, (uint8_t *)&rb, 8) && rb == cave_va) ? 1 : -1;
+    }
+    for (uint32_t off = HZ_GOT_START; off < HZ_GOT_END; off += sizeof(page)) {
+        if (proc_read(pid, base + off, (uint8_t *)page, sizeof(page))) continue;
+        for (unsigned i = 0; i < 512; i++) {
+            uint64_t a = base + off + i * 8u;
+            if (page[i] == cave_va) n++;
+            else if (page[i] == fn_open && !proc_write(pid, a, (const uint8_t *)&cave_va, 8) &&
+                     !proc_read(pid, a, (uint8_t *)&rb, 8) && rb == cave_va) n++;
+        }
+    }
+    return n;
+}
+
+/* Put the wrapper on sceVideoOutOpen. Runs while the game is frozen at launch;
+ * thaws it while ld-elf loads libSceVideoOut and fills the GOT. */
+static int hz_install(uint32_t pid, uint64_t base, int *frozen) {
+    uint64_t syms[3] = { 0, 0, 0 }, slot = 0;
+    uint8_t cur_syms[24], want[sizeof(HZ_CAVE)], cur[sizeof(HZ_CAVE)], zero4[4] = { 0, 0, 0, 0 };
+    unsigned tries, ready = 0;
+    int thawed = 0, have = 0, sym_st = -1, cave_st = -1;
+    uint32_t cave_rva = HZ_CAVE_RVA;
+
+    for (tries = 0; tries < 800u; tries++) {           /* 800 x 5 ms */
+        if (vo_syms(pid, syms) == 0) {
+            have = 1;
+            if (!ready) ready = tries + 1u;
+            if ((!proc_read(pid, base + HZ_GOT_RVA, (uint8_t *)&slot, 8) && slot) || tries + 1u - ready >= 60u)
+                break;
+        }
+        if (*frozen) { xp_kill(pid, SIGCONT); *frozen = 0; thawed = 1; }
+        if (xp_kill(pid, 0)) return 0;
+        usleep(5000);
+    }
+    if (thawed && !xp_kill(pid, SIGSTOP)) *frozen = 1;
+    if (!have) { logmsg("WARN", "refresh_hz: libSceVideoOut not ready after 4 s: 60 Hz"); return 0; }
+
+    if (proc_read(pid, base + HZ_SYM_RVA, cur_syms, 24) ||
+        (sym_st = clean_or_match(cur_syms, (const uint8_t *)syms, 24)) < 0) {
+        logmsg("WARN", "refresh_hz: RELRO padding 0x%08x not free: 60 Hz", HZ_SYM_RVA);
+        return 0;
+    }
+    if (hz_find_cave(pid, base, &cave_rva, want, &cave_st)) {
+        logmsg("WARN", "refresh_hz: no free cave for the wrapper: 60 Hz");
+        return 0;
+    }
+    if (!sym_st && (proc_write(pid, base + HZ_SYM_RVA, (const uint8_t *)syms, 24) ||
+                    proc_read(pid, base + HZ_SYM_RVA, cur_syms, 24) || memcmp(cur_syms, syms, 24))) {
+        logmsg("WARN", "refresh_hz: symbol table write failed: 60 Hz");
+        return 0;
+    }
+    if (!cave_st && (proc_write(pid, base + cave_rva, want, sizeof(want)) ||
+                     proc_read(pid, base + cave_rva, cur, sizeof(cur)) || memcmp(cur, want, sizeof(want)))) {
+        logmsg("WARN", "refresh_hz: cave write failed at 0x%08x: 60 Hz", cave_rva);
+        return 0;
+    }
+    if (!sym_st || !cave_st) proc_write(pid, base + HZ_STATUS_RVA, zero4, 4);
+    if (hz_patch_got(pid, base, syms[0], base + cave_rva) <= 0) {
+        logmsg("WARN", "refresh_hz: sceVideoOutOpen GOT slot not found: 60 Hz");
+        return 0;
+    }
+    logmsg("OK", "refresh_hz: sceVideoOutOpen wrapper at 0x%08x", cave_rva);
+    return 1;
+}
+
+static struct { int pending; unsigned long deadline; } hz;
+
+static int hz_apply(uint32_t pid, uint64_t base) {
+    uint8_t lock = 0xffu;
+    int r = vt_apply(pid, base, "refresh_hz", VT_HZ, VT_N(VT_HZ));
+    if (r) proc_write(pid, base + VT_G_REQUESTED_FRAMELOCK, &lock, 1); /* SetFlipRate recalculates */
+    return vt_log("refresh_hz", r);
+}
+
+/* At launch, game frozen. */
+static void hz_boot(uint32_t pid, uint64_t base, int *frozen) {
+    uint32_t st = 0, cur_us = 0;
+    hz.pending = 0;
+    if (g_refresh_hz != 120) return;
+    proc_read(pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4);
+    proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&cur_us, 4);
+    if (st == 1u) { hz_apply(pid, base); return; }
+    if (st == 2u) { logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz"); return; }
+    if (cur_us != 0) {
+        logmsg("WARN", "refresh_hz: game was already running; start this ELF before the game for 120 Hz");
+        return;
+    }
+    if (hz_install(pid, base, frozen) > 0) { hz.pending = 1; hz.deadline = elapsed_ms() + 15000ul; }
+}
+
+/* After launch: wait for sceVideoOutOpen to report the result. */
+static void hz_tick(uint32_t pid, uint64_t base, unsigned long now) {
+    uint32_t st = 0;
+    if (!hz.pending) return;
+    proc_read(pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4);
+    if (st == 1u) {
+        hz.pending = 0;
+        logmsg("OK", "refresh_hz: HDMI 120 Hz active");
+        if (hz_apply(pid, base)) notify_raw("GTAVI XML Patch | 120 Hz on");
+    } else if (st == 2u) {
+        hz.pending = 0;
+        logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz");
+    } else if ((long)(now - hz.deadline) >= 0) {
+        hz.pending = 0;
+        logmsg("WARN", "refresh_hz: no sceVideoOutOpen within 15 s: 60 Hz");
+    }
 }
 
 /* ------------------------------------------------------------ Markov weather */
@@ -463,7 +670,7 @@ static uint32_t find_gtavi(void) {
 int main(void) {
     uint32_t pid = 0;
     uint64_t base = 0;
-    int done = 0, replaced = 0;
+    int replaced = 0;
     unsigned long last_scan = 0;
 
     ps5_sys_init_clock();
@@ -486,27 +693,35 @@ int main(void) {
 
     while (g_running) {
         unsigned long now = elapsed_ms();
-        if (now - last_scan >= (pid ? 500ul : 1000ul)) {
+        /* 50 ms while waiting for the game when 120 Hz is on: the hook must be in before sceVideoOutOpen */
+        if (now - last_scan >= (pid ? 500ul : (g_refresh_hz == 120 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
             if (p != pid) {
                 if (pid) logmsg("INFO", "GTA VI pid %u exited", pid);
-                pid = 0; base = 0; done = 0;
-                if (p && eboot_base(p, &base) == 0 && base) {
-                    pid = p;
+                pid = 0; base = 0; hz.pending = 0;
+                if (p) {
+                    int frozen = 0;
                     if (config_load() != 0) { config_defaults(); config_save(); }
-                    logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx", pid, (unsigned long long)base);
+                    if (g_refresh_hz == 120 && !xp_kill(p, SIGSTOP)) frozen = 1;
+                    if (eboot_base(p, &base) == 0 && base) {
+                        pid = p;
+                        logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
+                               frozen ? " (frozen for 120 Hz)" : "");
+                        hz_boot(pid, base, &frozen);
+                        int n = apply_all(pid, base) + vt_apply_all(pid, base);
+                        logmsg("INFO", "patch pass complete: %d patch(es) active", n);
+                        notify_raw("GTAVI XML Patch | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
+                    }
+                    if (frozen) xp_kill(p, SIGCONT);
                 }
             }
         }
-        if (pid && !done) {
-            int n = apply_all(pid, base) + vt_apply_all(pid, base);
-            logmsg("INFO", "patch pass complete: %d patch(es) active", n);
-            notify_raw("GTAVI XML Patch | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
-            done = 1;
+        if (pid) {
+            hz_tick(pid, base, now);
+            wx_tick(pid, base, now);
         }
-        if (pid && done) wx_tick(pid, base, now);
-        usleep(200000);
+        usleep(pid ? 200000 : 20000);
     }
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();
