@@ -1,7 +1,5 @@
 # GTAVI XML Patch payload (prospero-clang, ps5-payload-sdk).
 # patches.h is generated: python3 tools/gen_payload.py
-# vt/ is ViceTuner v1.32 (HSgod). vt/fg_runtime_blob.h and vt/fg_shader_blob.h are committed;
-# they were generated with the rules of ViceTuner's own src/Makefile (fg_runtime.c, fg_blend.s).
 ifeq ($(PS5_PAYLOAD_SDK),)
     ifneq ($(MAKECMDGOALS),clean)
         $(error PS5_PAYLOAD_SDK is undefined)
@@ -11,11 +9,11 @@ else
 endif
 
 ELF := GTAVI_XML_Patch.elf
-CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore -Ivt
+CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore
 LIBS := -lSceSystemService -lSceUserService
-SRCS := main.c core/ps5_sys.c core/ptwalk.c vt/vt_thread.c
+SRCS := main.c core/ps5_sys.c core/ptwalk.c
 OBJS := $(SRCS:.c=.o)
-HDRS := patches.h core/ps5_sys.h core/proc_io.h core/ptwalk.h vt/gtavi-unlockfps.c vt/fg_runtime.h vt/fg_runtime_blob.h vt/fg_shader_blob.h
+HDRS := patches.h core/ps5_sys.h core/proc_io.h core/ptwalk.h
 
 all: $(ELF)
 

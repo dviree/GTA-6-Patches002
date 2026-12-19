@@ -1,6 +1,5 @@
-/* Host test of payload/main.c (built with -DHOST_TEST) (config, patch apply, Markov weather) on fake memory.
+/* Host test of payload/main.c (config, patch apply, Markov weather) on fake memory.
  * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host && /tmp/xp_host   (must print FAILS: 0) */
-#define HOST_TEST 1
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -22,8 +21,6 @@ int lock_instance(const char*a,uint16_t p,int*r){(void)a;(void)p;*r=0;return 0;}
 int eboot_base(uint32_t p,uint64_t*b){(void)p;*b=0;return 0;}
 #include "core/ps5_sys.h"
 int list_eboot_procs(struct eboot_proc o[MAX_EBOOTS],unsigned*c){(void)o;*c=0;return 0;}
-int xp_vt_start(void){return -1;}
-uint32_t xp_vt_done_pid(void){return 0;}
 #include "../payload/main.c"
 #undef main
 
@@ -43,7 +40,8 @@ int main(void){
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
   memset(g_on,0,sizeof g_on); g_markov=0;
-  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10, "config: saved defaults load back (markov on, 10 min)");
+  g_fps=0; g_res_pct=0; g_vt_mb_off=0;
+  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_vt_mb_off==1, "config: saved defaults load back (markov on, 10 min)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==11, "config: 11 patches on by default");
   int n=apply_all(1,0);
@@ -51,6 +49,21 @@ int main(void){
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
   CHECK(apply_all(1,0)==11, "apply: second pass reports already-applied");
+  /* ViceTuner FPS patches */
+  for(unsigned i=0;i<VT_N(VT_FPS);i++) memcpy(MEM+VT_FPS[i].rva, VT_FPS[i].stock, VT_FPS[i].len);
+  for(unsigned i=0;i<VT_N(VT_RES);i++) memcpy(MEM+VT_RES[i].rva, VT_RES[i].stock, VT_RES[i].len);
+  for(unsigned i=0;i<VT_N(VT_MB);i++) memcpy(MEM+VT_MB[i].rva, VT_MB[i].stock, VT_MB[i].len);
+  *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=33333; MEM[VT_G_MOTION_BLUR]=1;
+  CHECK(g_fps==60 && g_res_pct==55 && g_vt_mb_off==1, "vt: defaults fps 60, res 55, motion blur off");
+  CHECK(vt_apply_all(1,0)==3, "vt: 3 groups applied on stock bytes");
+  CHECK(!memcmp(MEM+0x3f73e51,"\xb8\x3c\x00\x00\x00\x90",6) && !memcmp(MEM+0x40d2be1,"\xb8\x3c\x00\x00\x00\x66\x90",7), "vt: fps writers = mov eax, 60");
+  uint32_t w=0,h=0; float sc=vt_scale(55,&w,&h); uint32_t bits; memcpy(&bits,&sc,4);
+  CHECK(w==2112 && h==1188 && *(uint32_t*)(MEM+0x62eadc1)==bits && *(uint32_t*)(MEM+0x62e6bc6)==bits, "vt: res 55 -> 2112x1188, scale in TAA2U and PSSR");
+  CHECK(!memcmp(MEM+0x4067792,"\x30\xc0\x90\x90\x90\x90",6) && !memcmp(MEM+0x64bbf36,"\x30\xc0\x90\x90\x90\x90",6) && MEM[VT_G_MOTION_BLUR]==0, "vt: motion blur sites + global");
+  CHECK(*(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)==16666 && MEM[VT_G_REQUESTED_FRAMELOCK]==0xff && *(uint32_t*)(MEM+VT_G_MIN_FRAME_SEC)==0x39aec33eu, "vt: live frametime 16666 us + fwTimer floor");
+  CHECK(vt_apply_all(1,0)==3, "vt: second pass reports already-applied");
+  memcpy(MEM+0x3f73e51,"\xb8\x78\x00\x00\x00\x90",6);
+  CHECK(vt_apply(1,0,"fps",VT_FPS,VT_N(VT_FPS))==0 && MEM[0x40d2be2]==0x3c, "vt: foreign bytes (ViceTuner 120) -> fps skipped");
   /* exclusive + weather_fix vs markov */
   g_on[group_index("sky_and_side_lighting_fix")]=1; g_on[group_index("no_dark_edges")]=1; g_on[group_index("weather_fix")]=1;
   apply_all(1,0);
@@ -86,13 +99,5 @@ int main(void){
   memset(&wx,0,sizeof wx); memcpy(MEM+0x151bf25,"\xe9\x46\xf6\xa4\x07\xcc\xcc",7);
   wx_tick(2,0,1000);
   CHECK(wx.hooked==-1, "markov: hook not stock (ViceTuner) -> markov off, nothing written");
-  /* ViceTuner done detection from its log */
-  { const char *lp="/tmp/xp_vt_test.log"; FILE *f=fopen(lp,"w");
-    fprintf(f,"[OK] found PPSA38500 pid 77, verifying eboot...\n[OK] boot patches applied in 900 ms\n[OK] found PPSA38500 pid 88, verifying eboot...\n"); fclose(f);
-    VT_LOGS[0]=lp; VT_LOGS[1]=NULL;
-    CHECK(vt_done_for(77), "vicetuner: done for a pid whose boot patches are logged");
-    CHECK(!vt_done_for(88), "vicetuner: not done while its boot patches are not logged yet");
-    CHECK(!vt_done_for(99), "vicetuner: not done for a pid it has not seen");
-    remove(lp); }
   printf("FAILS: %d\n",fails); return fails;
 }
