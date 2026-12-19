@@ -65,6 +65,15 @@ These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for
 
 ---
 
+
+## ELF payload (GTAVI_XML_Patch.elf)
+The same patches as the XML, as a PS5 payload, plus **Markov weather**: every few minutes the weather moves to the next cycle (Sunny, Rain, Fog, Storm) by a Markov chain, so it changes in natural steps. It uses the same game hook as ViceTuner's weather fix and respects mission weather.
+
+- Load `GTAVI_XML_Patch.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
+- Config: `/data/gtavi_xml/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/gtavi_xml/xmlpatch.log`.
+- On by default: `weather_markov` (every `weather_interval_min=10` minutes), Sky fix, Remove Regional Censorship, Autosave, Close game fix, Skip intro logos. Everything else is off until you turn it on.
+- Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone). Max Strength / Max Cardio collide with ViceTuner's caves.
+
 ## Building
 
 The code-cave patches are built into `src/PPSA38500.xml` by `python3 tools/build.py` (needs GNU binutils and `pip install capstone`): Remove Regional Censorship, Autosave, Max Strength, Max Cardio and Max Focus from `asm/`, and Max Relationship and Max Criminal Profile by relocating their original machine code from `blobs/`. The cave and hook addresses are set in that script. `python3 tests/emulate.py src/PPSA38500.xml` runs them in an x86-64 emulator (needs `pip install unicorn`).

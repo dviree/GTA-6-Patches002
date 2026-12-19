@@ -1,6 +1,8 @@
 Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](https://github.com/illusionyy/ps-patch-system).
 
 ## Download
+**`GTAVI_XML_Patch.elf`** (new): the same patches as a PS5 payload plus Markov weather (the weather changes every few minutes in natural steps). Config in `/data/gtavi_xml/config.txt`. Use the ELF or the XML, not both.
+
 **`PPSA38500.xml`** below. Copy it to `/data/user/patches/xml_prospero/` (or merge its `<Metadata>` entries into an existing `PPSA38500.xml`), turn on the patches you want in PS Patch System and start the game.
 
 ## Patches
