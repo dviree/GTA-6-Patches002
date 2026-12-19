@@ -1,5 +1,6 @@
-/* Host test of payload/main.c (config, patch apply, Markov weather) on fake memory.
+/* Host test of payload/main.c (built with -DHOST_TEST) (config, patch apply, Markov weather) on fake memory.
  * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host && /tmp/xp_host   (must print FAILS: 0) */
+#define HOST_TEST 1
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +22,8 @@ int lock_instance(const char*a,uint16_t p,int*r){(void)a;(void)p;*r=0;return 0;}
 int eboot_base(uint32_t p,uint64_t*b){(void)p;*b=0;return 0;}
 #include "core/ps5_sys.h"
 int list_eboot_procs(struct eboot_proc o[MAX_EBOOTS],unsigned*c){(void)o;*c=0;return 0;}
+int xp_vt_start(void){return -1;}
+uint32_t xp_vt_done_pid(void){return 0;}
 #include "../payload/main.c"
 #undef main
 
@@ -83,5 +86,13 @@ int main(void){
   memset(&wx,0,sizeof wx); memcpy(MEM+0x151bf25,"\xe9\x46\xf6\xa4\x07\xcc\xcc",7);
   wx_tick(2,0,1000);
   CHECK(wx.hooked==-1, "markov: hook not stock (ViceTuner) -> markov off, nothing written");
+  /* ViceTuner done detection from its log */
+  { const char *lp="/tmp/xp_vt_test.log"; FILE *f=fopen(lp,"w");
+    fprintf(f,"[OK] found PPSA38500 pid 77, verifying eboot...\n[OK] boot patches applied in 900 ms\n[OK] found PPSA38500 pid 88, verifying eboot...\n"); fclose(f);
+    VT_LOGS[0]=lp; VT_LOGS[1]=NULL;
+    CHECK(vt_done_for(77), "vicetuner: done for a pid whose boot patches are logged");
+    CHECK(!vt_done_for(88), "vicetuner: not done while its boot patches are not logged yet");
+    CHECK(!vt_done_for(99), "vicetuner: not done for a pid it has not seen");
+    remove(lp); }
   printf("FAILS: %d\n",fails); return fails;
 }

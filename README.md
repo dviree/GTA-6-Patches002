@@ -72,6 +72,7 @@ The same patches as the XML, as a PS5 payload, plus **Markov weather**: every fe
 - Load `GTAVI_XML_Patch.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
 - Config: `/data/gtavi_xml/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/gtavi_xml/xmlpatch.log`.
 - On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Max Focus, Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile. Everything else is off until you turn it on.
+- **ViceTuner v1.32 (HSgod) is built in** (`vicetuner=1`): FPS unlock with the `vt_*` keys in the config (default fps 60, res_pct 55, refresh_hz 120, motion_blur 0), written to `/data/gtavi-unlockfps/fps.txt`. The XML patches wait until ViceTuner has finished its boot patches. Don't start the separate ViceTuner ELF as well.
 - Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone).
 
 ## Building
