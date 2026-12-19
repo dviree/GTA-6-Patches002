@@ -72,7 +72,7 @@ The same patches as the XML, as a PS5 payload, plus **Markov weather**: every fe
 - Load `GTAVI_XML_Patch.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
 - Config: `/data/gtavi_xml/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/gtavi_xml/xmlpatch.log`.
 - On by default: `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Mandy replaces Lucia, No clothing, First person, Skip intro logos, Max Relationship, Max Criminal Profile, Sky fix. Everything else is off until you turn it on.
-- Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone). Max Strength / Max Cardio collide with ViceTuner's caves.
+- Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone).
 
 ## Building
 

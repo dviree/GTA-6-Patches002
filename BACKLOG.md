@@ -30,7 +30,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 ## ViceTuner + XML (confirmed by the user on hardware, 2026-12-14)
 - Weather works with ViceTuner weather_fix=Storm once Weather fix 3.3, Weather fix Classic, Max Cardio and Max Strength are OFF in the XML.
 - Reason: ViceTuner 2.3.x hooks 0x0191bf25 (same as Weather fix 3.3) and uses caves at XML 0x0936B400-0x0936B62F (Max Strength 0x0936b480, Max Cardio 0x0936b560 overlap; weather cave 0x0936b570, pad cave 0x0936b600).
-- Open: move Max Strength/Cardio out of that range if the user wants them with ViceTuner. Free gap 0x0936b992-0x0936ba9f (VI-Patch map) fits one of them.
+- Done 2026-12-19: Max Strength -> 0x0936ae80, Max Cardio -> 0x0936af60 (old NPC clothing cave). Untested on hardware.
 
 ## Pouya moved (2026-12-19)
 - New repo: https://github.com/Pouyapn/GTAVI_CustomPatch (docs + release ELF only, no source). Old Pouyatalebian/GTAVI_CustomPatch is gone.

@@ -38,5 +38,6 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 - The code caves don't overlap VI-Patch (XML or payload, per its `caves.map`), Eizovoid's or ViralDoom's collections or the HEN Cheats Collection, but **do** collide with deFIATer's Miami Complete Edition pack. Don't merge with that one.
 
 ## Notes
+- Max Strength and Max Cardio sit outside ViceTuner's code caves (`0x0936B400`-`0x0936B62F`), so they work next to ViceTuner. Turn off **Weather fix** when ViceTuner's Weather Fix is on (same hook).
 - Every patch uses `AppVer="mask"`, so PS Patch System applies it to any game version.
 - The XML is built from `asm/` by `tools/build.py`, and the code caves pass an x86-64 emulator test (`tests/emulate.py`), but have **not been tested on a PS5**. Try one patch at a time on a spare save first.
