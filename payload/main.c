@@ -42,10 +42,12 @@ static void on_sig(int sig) { (void)sig; g_running = 0; }
 static uint8_t  g_on[XP_GROUP_COUNT];
 static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
 
-/* Default on: fixes. Everything else off; turn it on in config.txt. */
+/* Default on: the user's set (diagnostics/vicetuner/PPSA38500.xml, runs next to
+ * ViceTuner) plus Sky fix. Close game fix is left to ViceTuner. */
 static const char *const DEFAULT_ON[] = {
-    "sky_and_side_lighting_fix", "remove_regional_censorship", "autosave_every_5_minutes",
-    "close_game_fix", "skip_intro_logos", NULL
+    "remove_regional_censorship", "autosave_every_5_minutes", "mandy_replaces_lucia",
+    "no_clothing", "first_person", "skip_intro_logos", "max_relationship",
+    "max_criminal_profile", "sky_and_side_lighting_fix", NULL
 };
 
 /* Pairs that must not be on together (shared bytes or shared hook). */
