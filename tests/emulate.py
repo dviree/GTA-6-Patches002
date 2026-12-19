@@ -230,12 +230,12 @@ check(all(v==[100,100] for v in vals.values()), 'chain: strength hook returns in
 check(uc.reg_read(UC_X86_REG_RSP)==0x7f080008-0x10 and out['rdx']==init['rsi'] and out['rax']==0x1122334455667788, 'chain: both replays applied (sub rsp,0x10 / mov rdx,rsi, then cardio loads)')
 
 # ---------------- Smooth steering ----------------
-print('== Smooth steering and throttle')
+print('== Smooth steering')
 def f2i(v): return struct.unpack('<I',struct.pack('<f',v))[0]
 def i2f(v): return struct.unpack('<f',struct.pack('<I',v&0xffffffff))[0]
-def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25, r2=0.5, thr_off=0):
+def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25):
     uc=new_uc(); map_pages(uc,[0x8812d3e,0xe463630,0xebc5f00,0xe0dbcb0,0xe0ece4c])
-    for a,b in entry('Smooth steering and throttle'):
+    for a,b in entry('Smooth steering'):
         if a>=0x09360000:
             # Unicorn has no 256-bit AVX: run the ymm14/ymm15 save/restore as the same-length 128-bit forms (VEX.L 1 -> 0).
             for old in (b'\xc5\x7e\x7f',b'\xc5\x7e\x6f'): b=b.replace(old,old[:1]+b'\x7a'+old[2:])
@@ -246,8 +246,6 @@ def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25, r2=0.5, thr_off=
     q(uc,B+0x478,0x1000); q(uc,B+0x470,B)
     COMP=B+5*0x1000; d(uc,COMP+0x10,0x20 if vehicle else 0); q(uc,COMP+0x8a8,VEH); q(uc,COMP+0x8f8,VEH); uc.mem_write(VEH+0x30,b'\x02')
     d(uc,0xebc5f04,off)                                            # state: +4 = "off"
-    d(uc,0xebc5f10,thr_off)                                        # state: +0x10 = throttle off
-    d(uc,rbx+0x4c,f2i(r2))                                         # R2 after the deadzone
     init,xm=seed(uc,0x7f080008,0x293)
     uc.reg_write(UC_X86_REG_RBX,rbx); init['rbx']=rbx
     uc.reg_write(UC_X86_REG_XMM8,f2i(x)|(f2i(y)<<32))
@@ -257,7 +255,6 @@ def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25, r2=0.5, thr_off=
     out={k:uc.reg_read(GPR[k]) for k in GPR}
     keep=all(out[k]==init[k] for k in GPR) and uc.reg_read(UC_X86_REG_RSP)==0x7f080008 and (uc.reg_read(UC_X86_REG_EFLAGS)&0x8d5)==(0x293&0x8d5) \
          and uc.reg_read(UC_X86_REG_XMM14)==x14 and uc.reg_read(UC_X86_REG_XMM15)==x15
-    steering.r2=i2f(rd(uc,rbx+0x4c))
     return i2f(rd(uc,rbx+0x38)),i2f(rd(uc,rbx+0x3c)),rd(uc,0xebc5f08),keep
 want=0.3*(0.4+0.6*0.3*0.3)
 sx,sy,fr,keep=steering()
@@ -266,10 +263,5 @@ for lbl,kw in (('on foot',dict(vehicle=False)),('switched off in the state block
     sx,sy,fr,keep=steering(**kw)
     check(abs(sx-0.3)<1e-6 and abs(sy-0.25)<1e-6 and fr==0 and keep, 'steering: %s -> plain store of the stick, nothing changed, all state kept'%lbl)
 sx,sy,fr,keep=steering(x=-1.0); check(abs(sx+1.0)<1e-6 and keep, 'steering: full lock stays -1.0')
-wr2=0.5*(0.35+0.65*0.5*0.5)
-sx,sy,fr,keep=steering(); check(abs(steering.r2-wr2)<1e-5 and keep, 'throttle: in a vehicle R2 0.50 -> %.4f (curve r2*(0.35+0.65*r2^2))'%steering.r2)
-sx,sy,fr,keep=steering(r2=1.0); check(abs(steering.r2-1.0)<1e-6 and keep, 'throttle: full throttle stays 1.0')
-sx,sy,fr,keep=steering(vehicle=False); check(abs(steering.r2-0.5)<1e-6 and keep, 'throttle: on foot -> R2 untouched')
-sx,sy,fr,keep=steering(thr_off=1); check(abs(steering.r2-0.5)<1e-6 and abs(sx-0.3*(0.4+0.6*0.09))<1e-5 and keep, 'throttle: state +0x10 set -> R2 untouched, steering still curved')
 print('FAILS:',fails)
 sys.exit(1 if fails else 0)

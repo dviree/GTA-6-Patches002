@@ -40,7 +40,7 @@ PATCHES = [
          hook=0x023FB087, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB08E)),
     dict(name='Max Cardio', src='statcheat.s', defs=['CARDIO'], cave=0x0936AF60,
          hook=0x023FB08E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB095)),
-    dict(name='Smooth steering and throttle', blob='smooth-steering-throttle.json', cave=0x09369380,
+    dict(name='Smooth steering', blob='smooth-steering.json', cave=0x09369380,
          hook=0x08812D39, hook_len=5, abs2rip=True),
     dict(name='Max Focus', src='statcheat.s', defs=['FOCUS'], cave=0x0936B630,
          hook=0x023FB09E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB0A5)),
