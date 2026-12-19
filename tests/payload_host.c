@@ -45,12 +45,12 @@ int main(void){
   g_fps=0; g_res_pct=0; g_refresh_hz=0;
   CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_refresh_hz==120, "config: saved defaults load back (markov on, 10 min)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
-  CHECK(on==11, "config: 11 patches on by default");
+  CHECK(on==12, "config: 12 patches on by default");
   int n=apply_all(1,0);
-  CHECK(n==11, "apply: 11 patches applied on clean memory");
+  CHECK(n==12, "apply: 12 patches applied on clean memory");
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
-  CHECK(apply_all(1,0)==11, "apply: second pass reports already-applied");
+  CHECK(apply_all(1,0)==12, "apply: second pass reports already-applied");
   /* ViceTuner FPS patches */
   for(unsigned i=0;i<VT_N(VT_FPS);i++) memcpy(MEM+VT_FPS[i].rva, VT_FPS[i].stock, VT_FPS[i].len);
   for(unsigned i=0;i<VT_N(VT_RES);i++) memcpy(MEM+VT_RES[i].rva, VT_RES[i].stock, VT_RES[i].len);
