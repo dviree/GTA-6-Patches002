@@ -16,7 +16,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | Mandy replaces Lucia | 1.1 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | No clothing (D-pad Down + R3) | 2.2 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | First person (R3 + D-pad Right) | 1.0 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
-| Smooth steering | 1.0 | Diner0l ([GTA6-Car-Smooth-Control](https://github.com/Diner0l/GTA6-Car-Smooth-Control), MIT) |
+| Smooth steering and throttle (R2 curve too) | 1.0 | Diner0l ([GTA6-Car-Smooth-Control](https://github.com/Diner0l/GTA6-Car-Smooth-Control), MIT) |
 | Max Strength | 1.3 | GeeOhGee, TeeKay87 ([HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection)), ported and hardened |
 | Max Cardio | 1.1 | GeeOhGee, TeeKay87, ported and hardened |
 | Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |

@@ -59,7 +59,7 @@ static const char *const DEFAULT_ON[] = {
     "remove_regional_censorship", "autosave_every_5_minutes",
     "max_focus", "close_game_fix", "skip_intro_logos",
     "no_dark_edges", "no_motion_blur", "no_depth_of_field", "no_vignette",
-    "max_relationship", "max_criminal_profile", "smooth_steering", NULL
+    "max_relationship", "max_criminal_profile", "smooth_steering_and_throttle", NULL
 };
 
 /* Pairs that must not be on together (shared bytes or shared hook). */
