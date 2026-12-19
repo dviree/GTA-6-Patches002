@@ -24,6 +24,7 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 - **Weather fix Classic** *(by ZiZc3)*: the first Weather fix from VI-Patch 1.4. Rain, storms, fog and all seasons come back, without following the story chapters. Use this **or** Weather fix, not both.
 - **Full weather fix (181 days)** *(v1.2.1, by [Pouyatalebian](https://github.com/Pouyatalebian/GTAVI_CustomPatch), cycle by ZiZc3)*: Pouya's weather fix from GTAVI CustomPatch, as plain byte patches: Weather fix Classic's 181-day cycle plus `GetForecastForDate` turned into `xor eax,eax; ret`, so the weather no longer gets stuck and the forecast gives no errors. Use only one of the three weather fixes.
+- **Sky and side-lighting fix** *(v1.2.1, by [Pouyatalebian](https://github.com/Pouyatalebian/GTAVI_CustomPatch))*: Pouya's sky fix, on in his Recommended settings together with Full weather fix. The 5 sky and side-shadow loads read safe `.rodata` constants (1.0 ×4 / 0.0 ×4) instead. Patches the same 5 instructions as No Dark Edges, so use one or the other.
 
 - **Remove Regional Censorship**: clears the regional `NoDrugs` (`C001`) flag on the ANZ build, so the game no longer treats drug items as censored. Don't combine with VI-Patch's *Uncensored* patch (same address).
 
@@ -34,6 +35,7 @@ GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch Sy
 
 - **No clothing** *(v2.2, by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: hold **D-pad Down** and press **R3** to take the clothes off; do it again to put them back on. Works on Jason, Lucia, Mandy and Vicky, and story scripts no longer re-dress Lucia while undressed. The same patch is in deFIATer's Miami pack at relocated addresses; this is VI-Patch's original layout, which fits the other patches here.
 - **First person** *(v1.0, by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: press **R3 + D-pad Right** to switch between first and third person. VI-Patch's original code and addresses, unchanged.
+- **Smooth steering** *(v1.0, by [Diner0l](https://github.com/Diner0l/GTA6-Car-Smooth-Control), MIT)*: in a vehicle the left stick steers gently around the centre and harder towards the edge (curve `x·(0.4 + 0.6·x²)`); full lock is unchanged and nothing changes on foot. The original code, moved to `0x09369380` (its own spot collides with Max Criminal Profile), with its four absolute addresses rewritten as rip-relative `lea`s. It keeps 0x14 bytes of state at `0x0ebc5f00`.
 
 - **Max Strength** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Strength to 100 for Jason and Lucia.
 
@@ -63,6 +65,16 @@ These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for
 > All code caves sit in the page padding after `eboot.bin`'s code (`0x093692dc`–`0x0936c000`) and don't overlap anything in [VI-Patch](https://github.com/ZiZc3/VI-Patch) (XML or payload, per its `caves.map`), [Eizovoid's](https://github.com/Eizovoid/gta-vi-ps5-patches) or [ViralDoom's](https://github.com/ViralDoom/gta-vi-ps5-patches) collections or the HEN Cheats Collection. They do collide with deFIATer's Miami Complete Edition pack, so don't merge with that one.
 
 ---
+
+
+## ELF payload (GTAVI_XML_Patch.elf)
+The same patches as the XML, as a PS5 payload, plus **Markov weather**: every few minutes the weather moves to the next cycle (Sunny, Rain, Fog, Storm) by a Markov chain, so it changes in natural steps. It uses the same game hook as ViceTuner's weather fix and respects mission weather.
+
+- Load `GTAVI_XML_Patch.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
+- Config: `/data/gtavi_xml/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/gtavi_xml/xmlpatch.log`.
+- On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Max Focus, Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile, Smooth steering. Everything else is off until you turn it on.
+- FPS patches taken from ViceTuner v1.32 (HSgod), as plain byte patches (no ViceTuner code runs): `fps=60` (frame cap, 30-60), `res_pct=55` (internal resolution in % of 4K, 25-66, PS5 Pro too) and `refresh_hz=120` (HDMI 120 Hz if the TV supports it). `0` turns each off. For 120 Hz, load the ELF before you start the game: it freezes the game for a moment at launch to put ViceTuner's sceVideoOutOpen wrapper in place. Don't run ViceTuner at the same time: the ELF skips a site whose bytes are not stock.
+- Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone).
 
 ## Building
 

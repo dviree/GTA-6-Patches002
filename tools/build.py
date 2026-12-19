@@ -25,6 +25,8 @@ XML = os.path.join(ROOT, 'src', 'PPSA38500.xml')
 # The free code area: the page padding after eboot.bin's .text segment
 # (VI-Patch caves.map: 0x8F692DC..0x8F6C000, +0x400000).
 CAVE_AREA = (0x093692DC, 0x0936C000)
+# Used at runtime by the ELF payload (payload/main.c): ViceTuner's 120 Hz wrapper.
+RESERVED = [(0x09369500, 0x0936956F, 'ELF 120 Hz cave')]
 
 PATCHES = [
     dict(name='Remove Regional Censorship', src='censorship.s', cave=0x0936AAF0,
@@ -34,10 +36,12 @@ PATCHES = [
          syms=dict(G_STATE=0x0C442F20, G_TIME=0x0EB99610, B1=0x0C443071, B2=0x0C742D72,
                    D1=0x0C45D778, D2=0x0C759740, P=0x0EB6F510, F_SLOT=0x06975940,
                    F_SAVE=0x06974EF0, RESUME=0x06974F76)),
-    dict(name='Max Strength', src='statcheat.s', defs=['STRENGTH'], cave=0x0936B480,
+    dict(name='Max Strength', src='statcheat.s', defs=['STRENGTH'], cave=0x0936AE80,
          hook=0x023FB087, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB08E)),
-    dict(name='Max Cardio', src='statcheat.s', defs=['CARDIO'], cave=0x0936B560,
+    dict(name='Max Cardio', src='statcheat.s', defs=['CARDIO'], cave=0x0936AF60,
          hook=0x023FB08E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB095)),
+    dict(name='Smooth steering', blob='smooth-steering.json', cave=0x09369380,
+         hook=0x08812D39, hook_len=5, abs2rip=True),
     dict(name='Max Focus', src='statcheat.s', defs=['FOCUS'], cave=0x0936B630,
          hook=0x023FB09E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB0A5)),
     dict(name='Max Relationship', blob='max-relationship.json', cave=0x0936AD20,
@@ -50,7 +54,8 @@ PATCHES = [
 
 # Patches that may share bytes because they cannot be used together.
 EXCLUSIVE = [{'Weather fix', 'Weather fix Classic'},
-             {'Weather fix Classic', 'Full weather fix (181 days)'}]
+             {'Weather fix Classic', 'Full weather fix (181 days)'},
+             {'Sky and side-lighting fix', 'No Dark Edges'}]
 
 
 def run(*cmd):
@@ -168,6 +173,10 @@ def build():
             print(f'{p["name"]:28} cave {p["cave"]:#010x}-{end:#010x} ({len(code)} B)  hook {p["hook"]:#010x}')
     ET.fromstring(text.encode('utf-8'))
     r = ranges(text)
+    for s, e, n in r:
+        for s2, e2, n2 in RESERVED:
+            if s < e2 and s2 < e:
+                sys.exit(f'overlap: {n} {s:#x}-{e:#x} and {n2} {s2:#x}-{e2:#x}')
     for i, (s, e, n) in enumerate(r):
         for s2, e2, n2 in r[i + 1:]:
             if s < e2 and s2 < e and n != n2 and {n, n2} not in EXCLUSIVE:

@@ -229,5 +229,39 @@ vals,out,init,uc,st=cardio(['Max Strength','Max Cardio'],0x23fb087,0x23fb095)
 check(all(v==[100,100] for v in vals.values()), 'chain: strength hook returns into the cardio hook; all 5 stats x 2 set to 100')
 check(uc.reg_read(UC_X86_REG_RSP)==0x7f080008-0x10 and out['rdx']==init['rsi'] and out['rax']==0x1122334455667788, 'chain: both replays applied (sub rsp,0x10 / mov rdx,rsi, then cardio loads)')
 
+# ---------------- Smooth steering ----------------
+print('== Smooth steering')
+def f2i(v): return struct.unpack('<I',struct.pack('<f',v))[0]
+def i2f(v): return struct.unpack('<f',struct.pack('<I',v&0xffffffff))[0]
+def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25):
+    uc=new_uc(); map_pages(uc,[0x8812d3e,0xe463630,0xebc5f00,0xe0dbcb0,0xe0ece4c])
+    for a,b in entry('Smooth steering'):
+        if a>=0x09360000:
+            # Unicorn has no 256-bit AVX: run the ymm14/ymm15 save/restore as the same-length 128-bit forms (VEX.L 1 -> 0).
+            for old in (b'\xc5\x7e\x7f',b'\xc5\x7e\x6f'): b=b.replace(old,old[:1]+b'\x7a'+old[2:])
+            uc.mem_write(a,b)
+    PL=0x20001000; B=0x20008000; VEH=0x20004000; TAB=0x20003000
+    q(uc,0xe0dbcb0,PL); d(uc,PL+0x9c,0x60001)                      # player in the right state, index 1
+    d(uc,0xe0ece4c,2); q(uc,0xe0ece58,TAB); uc.mem_write(TAB+0x49*2,struct.pack('<H',5)); q(uc,0xe0ece68,B)
+    q(uc,B+0x478,0x1000); q(uc,B+0x470,B)
+    COMP=B+5*0x1000; d(uc,COMP+0x10,0x20 if vehicle else 0); q(uc,COMP+0x8a8,VEH); q(uc,COMP+0x8f8,VEH); uc.mem_write(VEH+0x30,b'\x02')
+    d(uc,0xebc5f04,off)                                            # state: +4 = "off"
+    init,xm=seed(uc,0x7f080008,0x293)
+    uc.reg_write(UC_X86_REG_RBX,rbx); init['rbx']=rbx
+    uc.reg_write(UC_X86_REG_XMM8,f2i(x)|(f2i(y)<<32))
+    x14=uc.reg_read(UC_X86_REG_XMM14); x15=uc.reg_read(UC_X86_REG_XMM15)
+    uc.mem_map(0xe463000,0x1000) if False else None
+    uc.emu_start(0x9369380,0x8812d3e,count=2000)
+    out={k:uc.reg_read(GPR[k]) for k in GPR}
+    keep=all(out[k]==init[k] for k in GPR) and uc.reg_read(UC_X86_REG_RSP)==0x7f080008 and (uc.reg_read(UC_X86_REG_EFLAGS)&0x8d5)==(0x293&0x8d5) \
+         and uc.reg_read(UC_X86_REG_XMM14)==x14 and uc.reg_read(UC_X86_REG_XMM15)==x15
+    return i2f(rd(uc,rbx+0x38)),i2f(rd(uc,rbx+0x3c)),rd(uc,0xebc5f08),keep
+want=0.3*(0.4+0.6*0.3*0.3)
+sx,sy,fr,keep=steering()
+check(abs(sx-want)<1e-5 and abs(sy-0.25)<1e-6 and fr==1 and keep, 'steering: in a vehicle x 0.30 -> %.4f (curve x*(0.4+0.6*x^2)), y untouched, frame counter 1, all state kept'%sx)
+for lbl,kw in (('on foot',dict(vehicle=False)),('switched off in the state block',dict(off=1)),('another pad',dict(rbx=0xe463630+0x5c0))):
+    sx,sy,fr,keep=steering(**kw)
+    check(abs(sx-0.3)<1e-6 and abs(sy-0.25)<1e-6 and fr==0 and keep, 'steering: %s -> plain store of the stick, nothing changed, all state kept'%lbl)
+sx,sy,fr,keep=steering(x=-1.0); check(abs(sx+1.0)<1e-6 and keep, 'steering: full lock stays -1.0')
 print('FAILS:',fails)
 sys.exit(1 if fails else 0)
