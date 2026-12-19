@@ -31,11 +31,11 @@ Removed on request: 60 FPS, 1080p, PS5 preset on PS5 Pro with PSSR, Infinite Sta
 Own state: Smooth steering 0x0ebc5f00 (0x14 B), NPC list at 0x0ebc7d00 (+0xA8), Mandy state 0x0ebc7ec0, Weather 0x0ebc7f00. Game globals: pad table 0x0e463630 (+0x30 now, +0x34 previous), player 0x0e0dbcb0, ped pool 0x0e0ece80, stat character table 0x0b543d30, stat setter 0x01e4aa80, lock/unlock thunks 0x401050 / 0x401000.
 
 ## Releases
-v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited from here. Current release: v1.0.2.
+v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited from here. Current release: v1.0.4 (XML + GTAVI_XML_Patch.elf, 2026-12-19).
 
 ## ELF payload (payload/, branch only)
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
-- Branch ahead of main: Sky fix, Strength/Cardio caves moved, ELF payload with Markov + ViceTuner FPS patches (60 FPS, 55 %, 120 Hz). Nothing hardware-confirmed except "ELF works with max_strength/max_cardio=0" (crashed only next to separate ViceTuner 1.32).
-- Next: user tests the ELF without ViceTuner running. Ask before merge/release.
+- v1.0.4 released (PR #6 merged). Hardware log 2026-12-19: all 16 ELF patches APPLIED, HDMI 120 Hz active, Markov weather requests accepted (try 1/3), Smooth steering applied; game runs with max_strength/max_cardio on when ViceTuner is not running.
+- Open offers: version guard in the ELF (before any game update), No Camera Shake, No Bloom. Ask before merge/release.
