@@ -42,8 +42,8 @@ int main(void){
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
   memset(g_on,0,sizeof g_on); g_markov=0;
-  g_fps=0; g_res_pct=0; g_refresh_hz=0;
-  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_refresh_hz==120, "config: saved defaults load back (markov on, 10 min)");
+  g_fps=0; g_res_pct=0; g_refresh_hz=60;
+  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==12, "config: 12 patches on by default");
   int n=apply_all(1,0);
@@ -55,7 +55,9 @@ int main(void){
   for(unsigned i=0;i<VT_N(VT_FPS);i++) memcpy(MEM+VT_FPS[i].rva, VT_FPS[i].stock, VT_FPS[i].len);
   for(unsigned i=0;i<VT_N(VT_RES);i++) memcpy(MEM+VT_RES[i].rva, VT_RES[i].stock, VT_RES[i].len);
   *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=33333;
-  CHECK(g_fps==60 && g_res_pct==55 && g_refresh_hz==120, "vt: defaults fps 60, res 55, 120 Hz");
+  CHECK(g_fps==60 && g_res_pct==55 && g_refresh_hz==HZ_AUTO, "vt: defaults fps 60, res 55, refresh auto");
+  { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
+    CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
   CHECK(vt_apply_all(1,0)==2, "vt: fps + res applied on stock bytes");
   CHECK(!memcmp(MEM+0x3f73e51,"\xb8\x3c\x00\x00\x00\x90",6) && !memcmp(MEM+0x40d2be1,"\xb8\x3c\x00\x00\x00\x66\x90",7), "vt: fps writers = mov eax, 60");
   uint32_t w=0,h=0; float sc=vt_scale(55,&w,&h); uint32_t bits; memcpy(&bits,&sc,4);
@@ -64,6 +66,11 @@ int main(void){
   CHECK(vt_apply_all(1,0)==2, "vt: second pass reports already-applied");
   memcpy(MEM+0x3f73e51,"\xb8\x78\x00\x00\x00\x90",6);
   CHECK(vt_apply(1,0,"fps",VT_FPS,VT_N(VT_FPS))==0 && MEM[0x40d2be2]==0x3c, "vt: foreign bytes (ViceTuner 120) -> fps skipped");
+  /* refresh_hz parsing: 120 / auto / 0 / 60 */
+  { const char *in[]={"refresh_hz=120\n","refresh_hz=auto\n","refresh_hz=0\n","refresh_hz=60\n"}; uint32_t want[]={120,HZ_AUTO,60,60}; int good=1;
+    for(int i=0;i<4;i++){ FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs(in[i],cf); fclose(cf); config_load(); if(g_refresh_hz!=want[i]) good=0; }
+    CHECK(good, "config: refresh_hz 120 -> 120, auto -> auto, 0/60 -> off");
+    config_defaults(); config_save(); }
   /* 120 Hz */
   for(unsigned i=0;i<VT_N(VT_HZ);i++) memcpy(MEM+VT_HZ[i].rva, VT_HZ[i].stock, VT_HZ[i].len);
   *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=16666; int fr=1;

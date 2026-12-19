@@ -10,7 +10,7 @@
  *   script weather, and re-asserts the cycle (3 tries, 15 s apart) if the game
  *   overrides it.
  * - FPS patches taken from ViceTuner v1.32 (HSgod): FPS cap (fps=60), internal
- *   resolution (res_pct=55, TAA2U/PSSR scale) and 120 Hz output (refresh_hz=120).
+ *   resolution (res_pct=55, TAA2U/PSSR scale) and 120 Hz output (refresh_hz=auto: 120 Hz when the TV supports it).
  *   Byte patches with a stock-byte check; no ViceTuner program runs. For 120 Hz
  *   the game is frozen for a moment at launch while ViceTuner's 111-byte
  *   sceVideoOutOpen wrapper is put in place; once HDMI 120 Hz is negotiated the
@@ -52,7 +52,9 @@ static void on_sig(int sig) { (void)sig; g_running = 0; }
 static uint8_t  g_on[XP_GROUP_COUNT];
 static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
 /* ViceTuner FPS patches: the user's ViceTuner settings (fps 60, res 55 %, 120 Hz). */
-static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = 120;
+/* refresh_hz: HZ_AUTO (default) and 120 both try HDMI 120 Hz and fall back to 60 Hz, as in ViceTuner; 60 = off. */
+#define HZ_AUTO 0u
+static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -84,7 +86,7 @@ static void config_defaults(void) {
         if (g >= 0) g_on[g] = 1;
     }
     g_markov = 1; g_interval_min = 10; g_seed = 0;
-    g_fps = 60; g_res_pct = 55; g_refresh_hz = 120;
+    g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
 }
 
 static int config_save(void) {
@@ -100,8 +102,9 @@ static int config_save(void) {
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
-               "# refresh_hz: 120 = HDMI 120 Hz if the TV supports it (start this ELF before the game), 0 = off\nrefresh_hz=%u\n\n",
-            g_fps, g_res_pct, g_refresh_hz);
+               "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
+               "# 120 = the same; 60 = off\nrefresh_hz=%s\n\n",
+            g_fps, g_res_pct, g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
@@ -126,7 +129,12 @@ static int config_load(void) {
         else if (!strcmp(p, "weather_seed")) { g_seed = v; missing--; }
         else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
         else if (!strcmp(p, "res_pct")) { g_res_pct = v == 0 ? 0 : (v < 25 ? 25 : (v > 66 ? 66 : v)); missing--; }
-        else if (!strcmp(p, "refresh_hz")) { g_refresh_hz = v == 120 ? 120 : 0; missing--; }
+        else if (!strcmp(p, "refresh_hz")) {
+            const char *q = eq + 1;
+            while (*q == ' ' || *q == '\t') q++;
+            g_refresh_hz = !strncmp(q, "auto", 4) ? HZ_AUTO : v == 120 ? 120 : 60; /* 0 / 60 = off */
+            missing--;
+        }
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
@@ -495,7 +503,7 @@ static int hz_apply(uint32_t pid, uint64_t base) {
 static void hz_boot(uint32_t pid, uint64_t base, int *frozen) {
     uint32_t st = 0, cur_us = 0;
     hz.pending = 0;
-    if (g_refresh_hz != 120) return;
+    if (g_refresh_hz == 60) return;
     proc_read(pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4);
     proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&cur_us, 4);
     if (st == 1u) { hz_apply(pid, base); return; }
@@ -694,7 +702,7 @@ int main(void) {
     while (g_running) {
         unsigned long now = elapsed_ms();
         /* 50 ms while waiting for the game when 120 Hz is on: the hook must be in before sceVideoOutOpen */
-        if (now - last_scan >= (pid ? 500ul : (g_refresh_hz == 120 ? 50ul : 1000ul))) {
+        if (now - last_scan >= (pid ? 500ul : (g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
             if (p != pid) {
@@ -703,7 +711,7 @@ int main(void) {
                 if (p) {
                     int frozen = 0;
                     if (config_load() != 0) { config_defaults(); config_save(); }
-                    if (g_refresh_hz == 120 && !xp_kill(p, SIGSTOP)) frozen = 1;
+                    if (g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
                     if (eboot_base(p, &base) == 0 && base) {
                         pid = p;
                         logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
