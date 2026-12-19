@@ -42,14 +42,14 @@ int main(void){
   memset(g_on,0,sizeof g_on); g_markov=0;
   CHECK(config_load()==0 && g_markov==1 && g_interval_min==10, "config: saved defaults load back (markov on, 10 min)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
-  CHECK(on==9, "config: 9 patches on by default");
+  CHECK(on==14, "config: 14 patches on by default");
   int n=apply_all(1,0);
-  CHECK(n==9, "apply: 9 patches applied on clean memory");
+  CHECK(n==14, "apply: 14 patches applied on clean memory");
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
-  CHECK(apply_all(1,0)==9, "apply: second pass reports already-applied");
+  CHECK(apply_all(1,0)==14, "apply: second pass reports already-applied");
   /* exclusive + weather_fix vs markov */
-  g_on[group_index("no_dark_edges")]=1; g_on[group_index("weather_fix")]=1;
+  g_on[group_index("sky_and_side_lighting_fix")]=1; g_on[group_index("no_dark_edges")]=1; g_on[group_index("weather_fix")]=1;
   apply_all(1,0);
   int nd=group_index("no_dark_edges"), wf=group_index("weather_fix");
   CHECK(memcmp(MEM+XP_GROUPS[nd].lines[0].rva, XP_GROUPS[nd].lines[0].data, XP_GROUPS[nd].lines[0].len)!=0, "exclusive: no_dark_edges skipped while sky fix is on");

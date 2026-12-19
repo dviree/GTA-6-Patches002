@@ -42,12 +42,12 @@ static void on_sig(int sig) { (void)sig; g_running = 0; }
 static uint8_t  g_on[XP_GROUP_COUNT];
 static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
 
-/* Default on: the user's set (diagnostics/vicetuner/PPSA38500.xml, runs next to
- * ViceTuner) plus Sky fix. Close game fix is left to ViceTuner. */
+/* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
-    "remove_regional_censorship", "autosave_every_5_minutes", "mandy_replaces_lucia",
-    "no_clothing", "first_person", "skip_intro_logos", "max_relationship",
-    "max_criminal_profile", "sky_and_side_lighting_fix", NULL
+    "full_weather_fix_181_days", "remove_regional_censorship", "autosave_every_5_minutes",
+    "max_strength", "max_cardio", "max_focus", "close_game_fix", "skip_intro_logos",
+    "no_dark_edges", "no_motion_blur", "no_depth_of_field", "no_vignette",
+    "max_relationship", "max_criminal_profile", NULL
 };
 
 /* Pairs that must not be on together (shared bytes or shared hook). */
