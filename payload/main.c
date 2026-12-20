@@ -66,8 +66,8 @@ static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
 /* refresh_hz: HZ_AUTO (default) and 120 both try HDMI 120 Hz and fall back to 60 Hz, as in ViceTuner; 60 = off. */
 #define HZ_AUTO 0u
 static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
-/* Real Snow: on, level 2 (normal) */
-static uint32_t g_snow = 1, g_snow_lv = 2;
+/* Real Snow: on, level 3 (heavy) */
+static uint32_t g_snow = 1, g_snow_lv = 3;
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
 
@@ -102,7 +102,7 @@ static void config_defaults(void) {
     }
     g_markov = 1; g_interval_min = 10; g_seed = 0;
     g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
-    g_snow = 1; g_snow_lv = 2;
+    g_snow = 1; g_snow_lv = 3;
     g_auto_update = 1;
 }
 

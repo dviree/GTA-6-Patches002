@@ -37,7 +37,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 - v1.2.1 rebuild (sha256 107c8d82...ef43): web_auto_open hotfix, Safe-Skip singleton, notification tag. Same 49 patches/keys; weather and sky bytes identical to our XML. Nothing to port.
 
 ## Real Snow + Crash Guard (2026-12-20, branch, not tested on hardware)
-- payload/snow.h: Pouya v1.6.0-test WeatherDirector snow, RE with angr (pouya ELF fns 0xbfc5 director, 0xef9e SnowVeh, 0xfb18, 0xfcb5). Default on, level 2. Starts 20 s after attach, ticks every 500 ms, config re-read every 5 s.
+- payload/snow.h: Pouya v1.6.0-test WeatherDirector snow, RE with angr (pouya ELF fns 0xbfc5 director, 0xef9e SnowVeh, 0xfb18, 0xfcb5). Default on, level 3 (user asked 2026-12-20). Starts 20 s after attach, ticks every 500 ms, config re-read every 5 s.
 - Crash Guard: guard file armed at attach when snow is on, cleared after 60 s; leftover guard -> weather_snow=0 + config save. A normal quit within 60 s also counts as a crash (same as Pouya).
 - Wait for the hardware log: "snow: ON", "ground stage 3", no crash.
 

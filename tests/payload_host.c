@@ -180,7 +180,7 @@ int main(void){
   /* config keys */
   { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_snow=0\nsnow_intensity=9\n",cf); fclose(cf); config_load();
     CHECK(g_snow==0 && g_snow_lv==2, "config: weather_snow=0 read, bad snow_intensity -> 2");
-    config_defaults(); CHECK(g_snow==1 && g_snow_lv==2, "config: snow on, level 2 by default"); config_save(); }
+    config_defaults(); CHECK(g_snow==1 && g_snow_lv==3, "config: snow on, level 3 by default"); config_save(); }
   /* crash guard */
   { remove(XP_GUARD_PATH); g_snow=1; guard_check_and_arm(1000);
     FILE *gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf && g_guard_armed && g_snow==1, "guard: armed at attach, snow stays on"); if(gf) fclose(gf);
