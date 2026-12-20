@@ -751,7 +751,7 @@ static void guard_check_and_arm(unsigned long now) {
         }
     }
     g_guard_armed = 0;
-    if (!g_snow) return;
+    if (!g_snow) { logmsg("INFO", "snow: weather_snow=0 in config.txt (off)"); return; }
     f = fopen(XP_GUARD_PATH, "w");
     if (!f) { logmsg("WARN", "CrashGuard: cannot write %s", XP_GUARD_PATH); return; }
     fprintf(f, "applying\n");
