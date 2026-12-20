@@ -10,9 +10,14 @@
 #ifndef XP_CONFIG_PATH
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #endif
+#define XP_GUARD_PATH "/tmp/xp_host_applying.guard"
 static uint8_t *MEM; static uint64_t MBASE=0, MSIZE=0x10000000;
-int proc_read(uint32_t pid, uint64_t a, uint8_t *o, uint32_t n){(void)pid; if(a<MBASE||a+n>MBASE+MSIZE) return -1; memcpy(o,MEM+(a-MBASE),n); return 0;}
-int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid; if(a<MBASE||a+n>MBASE+MSIZE) return -1; memcpy(MEM+(a-MBASE),d,n); return 0;}
+/* plus a high region (heap above 4 GiB, as the game's snow tables) */
+static uint8_t HI[0x10000];
+#define HIB 0x100000000ull
+static uint8_t *xp_at(uint64_t a, uint32_t n){ if(a>=MBASE&&a+n<=MBASE+MSIZE) return MEM+(a-MBASE); if(a>=HIB&&a+n<=HIB+sizeof HI) return HI+(a-HIB); return NULL; }
+int proc_read(uint32_t pid, uint64_t a, uint8_t *o, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(o,m,n); return 0;}
+int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(m,d,n); return 0;}
 int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){return proc_write(p,a,d,n);}
 void logmsg(const char *l,const char *f,...){va_list ap;va_start(ap,f);printf("[%s] ",l);vprintf(f,ap);printf("\n");va_end(ap);}
 int region_clean_or_matches(const uint8_t*a,const uint8_t*b,size_t n){(void)a;(void)b;(void)n;return 0;}
@@ -122,5 +127,64 @@ int main(void){
   memset(&wx,0,sizeof wx); memcpy(MEM+0x151bf25,"\xe9\x46\xf6\xa4\x07\xcc\xcc",7);
   wx_tick(2,0,1000);
   CHECK(wx.hooked==-1, "markov: hook not stock (ViceTuner) -> markov off, nothing written");
+  /* ---- Real Snow ---- */
+  #define F32(a) (*(float*)(MEM+(a)))
+  #define U32(a) (*(uint32_t*)(MEM+(a)))
+  #define U64(a) (*(uint64_t*)(MEM+(a)))
+  #define HF(a) (*(float*)(HI+((a)-HIB)))
+  { uint64_t tbl=0x0f000000, r=0x0f100000, gt=0x0f100100, t2=0x0f200000, sm=0x0f300000, pp=0x0f300800, tex=0x0f400000, wt=0x0f500000;
+    uint64_t q=HIB+0x1000, capa=HIB+0x100+272+24;
+    F32(SN_COVER)=-0.01f; *(int32_t*)(MEM+SN_PIDX)=-1; F32(SN_INT)=0; F32(SN_AC)=0;
+    U32(SN_PCNT)=2; U64(SN_PTBL)=tbl;
+    U32(tbl)=SN_H_ALT; MEM[tbl+4]=1; U32(tbl+0x240)=SN_H_SNOW; MEM[tbl+0x244]=1;
+    U64(tbl+0x240+0x60)=r; *(uint16_t*)(MEM+tbl+0x240+0x68)=1; F32(r+16)=5.0f; F32(r+20)=6.0f;
+    U64(tbl+0x240+0x1f0)=gt; *(uint16_t*)(MEM+tbl+0x240+0x1f8)=1; F32(gt+16)=1.0f;
+    U64(SN_PTBL2)=t2; U64(t2+24)=HIB+0x100; HF(capa)=1.0f; HF(capa+4)=0.77f;
+    U64(SN_MGR)=sm; MEM[sm+0x31f]=0; MEM[sm+0x320]=0; U32(sm+0x220)=1; MEM[sm+0x810]=0; U64(sm+0x840)=1; U64(sm+0x240)=1;
+    U64(sm+0x2b0)=pp; U64(pp+0x18)=q; U64(SN_TEXSRC)=tex; U64(SN_TEXSLOT)=0;
+    uint8_t g0[0x68]; for(int i=0;i<0x68;i++) g0[i]=(uint8_t)(i*7+1);
+    { float f=482.0f; memcpy(g0+12,&f,4); f=0.45f; memcpy(g0+0x18,&f,4); f=1.0f; memcpy(g0+0x4c,&f,4); }
+    memcpy(MEM+SN_GTPL,g0,0x68); memcpy(HI+(q-HIB),g0,0x68);
+    U32(SN_WCNT)=4; U64(SN_WTBL)=wt; U64(SN_WOBJ)=0;
+    *(int32_t*)(MEM+SN_WCUR0)=1; *(int32_t*)(MEM+SN_WCUR1)=-1; *(int32_t*)(MEM+SN_WCUR2)=2;
+    for(int i=0;i<4;i++){ U32(wt+i*56+4)=0x1000+i; U32(wt+i*56+20)=0x2000+i; U64(wt+i*56+40)=0x0f600000+i*0x400; }
+    sn_tick(1,0,1,2);
+    CHECK(F32(SN_COVER)==1.0f && *(int32_t*)(MEM+SN_PIDX)==1 && F32(SN_INT)==28.0f && F32(SN_AC)==1.0f, "snow: snowfall on (cover 1.0, snow type, intensity 28)");
+    CHECK(F32(r+16)==0.55f && F32(r+20)==1.05f && F32(gt+16)==0.2f && HF(capa)==0.25f, "snow: particle tuning level 2");
+    { float c1; uint32_t b=0x3eaaaaabu; memcpy(&c1,&b,4); CHECK(HF(capa+4)==c1, "snow: cap pair (0.25, 0.3333)"); }
+    float want18=1.0f; uint64_t mark=0x3f7d70a400000000ull;
+    CHECK(sn.ground==3 && U32(sm+0x220)==2 && MEM[sm+0x810]==1 && U64(SN_TEXSLOT)==tex && !memcmp(HI+(q-HIB)+4,&mark,8) && !memcmp(HI+(q-HIB)+0x38,&mark,8) && !memcmp(HI+(q-HIB)+0x18,&want18,4), "snow: ground stages 1-3 (mode 2, texture, cover table)");
+    CHECK(U32(wt+56+4)==SN_FX1 && U32(wt+56+20)==SN_FX2 && U32(wt+2*56+4)==SN_FX1 && U32(wt+4)==0x1000 && F32(0x0f600400+296)==0.4f && F32(0x0f600400+300)==0.9f && F32(0x0f600800+296)==0.4f, "snow: weather types 1 and 2 get snow FX and pair (0.4, 0.9)");
+    sn_tick(1,0,1,3);
+    CHECK(F32(SN_INT)==40.0f && F32(r+16)==1.1f && F32(0x0f600400+296)==0.6f, "snow: level 3 -> intensity 40, rate 1.1, pair 0.6");
+    sn_tick(1,0,0,3);
+    CHECK(F32(SN_COVER)==-0.01f && *(int32_t*)(MEM+SN_PIDX)==-1 && F32(SN_INT)==0.0f && F32(SN_AC)==0.0f, "snow off: snowfall values back");
+    CHECK(F32(r+16)==5.0f && F32(r+20)==6.0f && F32(gt+16)==1.0f && HF(capa)==1.0f && HF(capa+4)==0.77f, "snow off: tuning back");
+    CHECK(!memcmp(HI+(q-HIB),g0,0x68) && U64(SN_TEXSLOT)==0 && U32(sm+0x220)==1 && MEM[sm+0x810]==0, "snow off: ground back");
+    CHECK(U32(wt+56+4)==0x1001 && U32(wt+56+20)==0x2001 && U32(wt+2*56+4)==0x1002 && F32(0x0f600400+296)==0.0f && F32(0x0f600800+300)==0.0f, "snow off: weather types back");
+    /* read failure -> nothing written */
+    memset(&sn,0,sizeof sn); U64(SN_PTBL)=0x7f0000000000ull; U64(SN_MGR)=0; U64(SN_WTBL)=0; F32(SN_COVER)=-0.01f;
+    sn_tick(2,0,1,2);
+    CHECK(*(int32_t*)(MEM+SN_PIDX)==-1 && sn.ground==0, "snow: game not loaded (bad pointers) -> no type/ground written");
+    sn_tick(2,0,0,2);
+    /* stale override from an earlier run */
+    memset(&sn,0,sizeof sn); F32(SN_COVER)=1.0f; F32(SN_INT)=28.0f; *(int32_t*)(MEM+SN_PIDX)=1;
+    sn_tick(3,0,0,2);
+    CHECK(F32(SN_COVER)==-0.01f && F32(SN_INT)==0.0f && *(int32_t*)(MEM+SN_PIDX)==-1, "snow: stale snow from an earlier run cleared when off");
+    *(int32_t*)(MEM+SN_WCUR2)=-1; }
+  /* config keys */
+  { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_snow=0\nsnow_intensity=9\n",cf); fclose(cf); config_load();
+    CHECK(g_snow==0 && g_snow_lv==2, "config: weather_snow=0 read, bad snow_intensity -> 2");
+    config_defaults(); CHECK(g_snow==1 && g_snow_lv==2, "config: snow on, level 2 by default"); config_save(); }
+  /* crash guard */
+  { remove(XP_GUARD_PATH); g_snow=1; guard_check_and_arm(1000);
+    FILE *gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf && g_guard_armed && g_snow==1, "guard: armed at attach, snow stays on"); if(gf) fclose(gf);
+    guard_tick(1000+59999); gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf!=NULL, "guard: still there before 60 s"); if(gf) fclose(gf);
+    guard_check_and_arm(2000);
+    CHECK(g_snow==0 && !g_guard_armed, "guard: game died within 60 s -> snow off");
+    config_load(); CHECK(g_snow==0, "guard: weather_snow=0 saved in config");
+    g_snow=1; guard_check_and_arm(5000); guard_tick(65000); gf=fopen(XP_GUARD_PATH,"r");
+    CHECK(!gf && g_snow==1, "guard: cleared after 60 s healthy uptime"); if(gf) fclose(gf);
+    remove(XP_GUARD_PATH); config_defaults(); config_save(); }
   printf("FAILS: %d\n",fails); return fails;
 }

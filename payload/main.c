@@ -15,6 +15,11 @@
  *   the game is frozen for a moment at launch while ViceTuner's 111-byte
  *   sceVideoOutOpen wrapper is put in place; once HDMI 120 Hz is negotiated the
  *   flip-rate dividers are patched. Start the ELF before the game.
+ * - Real Snow (weather_snow=1, snow_intensity 1..3): snowfall, snow on the ground
+ *   and snow weather FX, ported from GTAVI CustomPatch v1.6.0-test (snow.h).
+ * - Crash Guard: a guard file is written when the patches go in and removed after
+ *   60 s of game uptime. If the game died before that, the next start turns
+ *   weather_snow off in the config (as in GTAVI CustomPatch).
  * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian (GPL-3.0). */
 #define _DEFAULT_SOURCE
 #include "core/ps5_sys.h"
@@ -39,6 +44,11 @@
 #define XP_CONFIG_PATH XP_DATA_DIR "/config.txt"
 #endif
 #define XP_LOCK_PORT   47981
+#ifndef XP_GUARD_PATH
+#define XP_GUARD_PATH  XP_DATA_DIR "/applying.guard"
+#endif
+#define XP_GUARD_MS    60000ul
+#define XP_SNOW_DELAY_MS 20000ul
 
 /* Cave area of the XML (RVA): a cave line is only written over 0x00/0xCC. */
 #define XP_CAVE_LO 0x08f692dcu
@@ -55,6 +65,8 @@ static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
 /* refresh_hz: HZ_AUTO (default) and 120 both try HDMI 120 Hz and fall back to 60 Hz, as in ViceTuner; 60 = off. */
 #define HZ_AUTO 0u
 static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
+/* Real Snow: on, level 2 (normal) */
+static uint32_t g_snow = 1, g_snow_lv = 2;
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -87,6 +99,7 @@ static void config_defaults(void) {
     }
     g_markov = 1; g_interval_min = 10; g_seed = 0;
     g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
+    g_snow = 1; g_snow_lv = 2;
 }
 
 static int config_save(void) {
@@ -99,6 +112,10 @@ static int config_save(void) {
     fprintf(f, "# --- Markov weather ---\nweather_markov=%u\nweather_interval_min=%u\n"
                "# 0 = random seed every game start\nweather_seed=%u\n\n# --- XML patches ---\n",
             g_markov, g_interval_min, g_seed);
+    fprintf(f, "# --- Real Snow (from GTAVI CustomPatch v1.6.0-test) ---\n"
+               "# weather_snow: snowfall, snow on the ground and snow weather FX; 1 = on, 0 = off (can be changed while playing)\n"
+               "weather_snow=%u\n# snow_intensity: 1 = light, 2 = normal, 3 = heavy\nsnow_intensity=%u\n\n",
+            g_snow, g_snow_lv);
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
@@ -114,7 +131,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 6;
+    int missing = (int)XP_GROUP_COUNT + 8;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -127,6 +144,8 @@ static int config_load(void) {
         if (!strcmp(p, "weather_markov")) { g_markov = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_interval_min")) { g_interval_min = v < 1 ? 1 : (v > 120 ? 120 : v); missing--; }
         else if (!strcmp(p, "weather_seed")) { g_seed = v; missing--; }
+        else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
         else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
         else if (!strcmp(p, "res_pct")) { g_res_pct = v == 0 ? 0 : (v < 25 ? 25 : (v > 66 ? 66 : v)); missing--; }
         else if (!strcmp(p, "refresh_hz")) {
@@ -675,6 +694,70 @@ static uint32_t find_gtavi(void) {
     return 0;
 }
 
+/* -------------------------------------------------------------- real snow */
+
+#include "snow.h"
+
+static unsigned long g_attach_ms, g_snow_ms, g_cfg_ms;
+
+static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
+    if (now - g_attach_ms < XP_SNOW_DELAY_MS || now - g_snow_ms < 500ul) return;
+    g_snow_ms = now;
+    /* weather_snow and snow_intensity can be changed in the config while playing */
+    if (now - g_cfg_ms >= 5000ul) {
+        char line[128];
+        FILE *f = fopen(XP_CONFIG_PATH, "r");
+        g_cfg_ms = now;
+        while (f && fgets(line, sizeof(line), f)) {
+            if (!strncmp(line, "weather_snow=", 13)) g_snow = strtoul(line + 13, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "snow_intensity=", 15)) {
+                uint32_t v = (uint32_t)strtoul(line + 15, NULL, 10);
+                g_snow_lv = v >= 1 && v <= 3 ? v : 2;
+            }
+        }
+        if (f) fclose(f);
+    }
+    sn_tick(pid, base, (int)g_snow, g_snow_lv);
+}
+
+/* ------------------------------------------------------------- crash guard */
+
+static int g_guard_armed;
+
+/* At attach: a guard left from the last start means the game died within 60 s
+ * of the patches going in -> turn the experimental feature (snow) off. */
+static void guard_check_and_arm(unsigned long now) {
+    FILE *f = fopen(XP_GUARD_PATH, "r");
+    if (f) {
+        fclose(f);
+        remove(XP_GUARD_PATH);
+        if (g_snow) {
+            g_snow = 0;
+            config_save();
+            logmsg("WARN", "CrashGuard 60s: game died within 60 s last time -> weather_snow=0 (set it back to 1 in config.txt to retry)");
+            notify_raw("GTAVI XML Patch | CrashGuard: game crashed last time, snow turned off");
+        } else {
+            logmsg("WARN", "CrashGuard 60s: game died within 60 s last time (snow already off)");
+        }
+    }
+    g_guard_armed = 0;
+    if (!g_snow) return;
+    f = fopen(XP_GUARD_PATH, "w");
+    if (!f) { logmsg("WARN", "CrashGuard: cannot write %s", XP_GUARD_PATH); return; }
+    fprintf(f, "applying\n");
+    fclose(f);
+    g_guard_armed = 1;
+    g_attach_ms = now;
+    logmsg("INFO", "CrashGuard 60s armed");
+}
+
+static void guard_tick(unsigned long now) {
+    if (!g_guard_armed || now - g_attach_ms < XP_GUARD_MS) return;
+    remove(XP_GUARD_PATH);
+    g_guard_armed = 0;
+    logmsg("OK", "CrashGuard 60s: cleared cleanly after 60 s healthy uptime");
+}
+
 int main(void) {
     uint32_t pid = 0;
     uint64_t base = 0;
@@ -714,6 +797,8 @@ int main(void) {
                     if (g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
                     if (eboot_base(p, &base) == 0 && base) {
                         pid = p;
+                        g_attach_ms = now;
+                        guard_check_and_arm(now);
                         logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
                                frozen ? " (frozen for 120 Hz)" : "");
                         hz_boot(pid, base, &frozen);
@@ -728,9 +813,12 @@ int main(void) {
         if (pid) {
             hz_tick(pid, base, now);
             wx_tick(pid, base, now);
+            snow_tick(pid, base, now);
+            guard_tick(now);
         }
         usleep(pid ? 200000 : 20000);
     }
+    if (pid && sn.active) sn_off(pid, base);
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();
     return 0;

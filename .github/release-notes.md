@@ -1,7 +1,7 @@
 Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](https://github.com/illusionyy/ps-patch-system).
 
 ## Download
-**`GTAVI_XML_Patch.elf`** (new): the same patches as a PS5 payload plus Markov weather (the weather changes every few minutes in natural steps). Also has ViceTuner's FPS patches (60 FPS, 55 % internal resolution, 120 Hz) as plain patches, so you don't need ViceTuner next to it (don't run both). Load the ELF **before** you start the game (needed for 120 Hz). Config in `/data/gtavi_xml/config.txt`, log in `/data/gtavi_xml/xmlpatch.log`. Use the ELF or the XML, not both.
+**`GTAVI_XML_Patch.elf`** (new): the same patches as a PS5 payload plus Markov weather (the weather changes every few minutes in natural steps). Also has ViceTuner's FPS patches (60 FPS, 55 % internal resolution, 120 Hz) as plain patches, so you don't need ViceTuner next to it (don't run both). Load the ELF **before** you start the game (needed for 120 Hz). Config in `/data/gtavi_xml/config.txt`, log in `/data/gtavi_xml/xmlpatch.log`. Use the ELF or the XML, not both. New in the ELF: **Real Snow** from Pouya's CustomPatch v1.6.0-test (snowfall, snow on the ground and snow weather FX; `weather_snow=1`, `snow_intensity=1..3`), and a **Crash Guard** that turns snow off if the game crashes within 60 s.
 
 **`PPSA38500.xml`** below. Copy it to `/data/user/patches/xml_prospero/` (or merge its `<Metadata>` entries into an existing `PPSA38500.xml`), turn on the patches you want in PS Patch System and start the game.
 
