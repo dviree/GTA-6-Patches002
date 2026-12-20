@@ -196,6 +196,17 @@ int main(void){
   { memset(&wx,0,sizeof wx); memcpy(MEM+0x151bf25, XP_WX_STOCK, 7); g_markov=1; g_snow_live=1;
     wx_tick(5,0,1000); CHECK(wx.pid==0 && !memcmp(MEM+0x151bf25, XP_WX_STOCK, 7), "markov: paused while snow is on (nothing written)");
     g_snow_live=0; wx_tick(5,0,1000); CHECK(wx.pid==5, "markov: runs again when snow is off"); }
+  /* weather_lock */
+  { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_lock=storm\n",cf); fclose(cf); config_load();
+    CHECK(g_wx_lock==4, "config: weather_lock=storm read");
+    memset(&wx,0,sizeof wx); memcpy(MEM+XP_WX_HOOK_RVA, XP_WX_HOOK, sizeof XP_WX_HOOK); memcpy(MEM+XP_WX_CAVE_RVA, XP_WX_CAVE, sizeof XP_WX_CAVE); g_snow_live=0; g_markov=1;
+    *(uint8_t*)(MEM+0xd796d50)=0; *(int32_t*)(MEM+0xd796d68)=-1; *(int32_t*)(MEM+0xd796d4c)=-1; set_cycle(0x1);
+    wx_tick(7,0,1000); wx_tick(7,0,32000);
+    uint32_t *mb=(uint32_t*)(MEM+XP_WX_MBOX_RVA);
+    CHECK(wx.state==WX_STORM && mb[1]==WX[WX_STORM].set_h, "weather_lock: Storm requested");
+    mb[0]=0; wx_tick(7,0,32000+600000+1000);
+    CHECK(wx.state==WX_STORM, "weather_lock: still Storm after the interval");
+    config_defaults(); config_save(); g_wx_lock=0; }
   /* ---- auto update through Payload Manager (fake manager on port 18084) ---- */
   { const char *js="{\"ok\":true,\"installed\": true,\"slots\":[{\"latest_version\":\"v1.0.5\",\"update_available\" : true,\"updatable\":true}]}";
     char v[32]; pm_str(js,"latest_version",v,sizeof v);

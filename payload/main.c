@@ -64,6 +64,15 @@ static void on_sig(int sig) { (void)sig; g_running = 0; }
 
 static uint8_t  g_on[XP_GROUP_COUNT];
 static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
+/* weather_lock: 0 = off (Markov chooses), 1 Sunny, 2 Rain, 3 Fog, 4 Storm */
+static uint32_t g_wx_lock = 0;
+static const char *const WX_LOCK_NAMES[] = { "off", "sunny", "rain", "fog", "storm" };
+static uint32_t wx_lock_parse(const char *q) {
+    while (*q == ' ' || *q == '\t') q++;
+    for (uint32_t i = 1; i < 5; i++) if (!strncmp(q, WX_LOCK_NAMES[i], strlen(WX_LOCK_NAMES[i]))) return i;
+    uint32_t v = (uint32_t)strtoul(q, NULL, 10);
+    return v <= 4 ? v : 0;
+}
 /* ViceTuner FPS patches: the user's ViceTuner settings (fps 60, res 55 %, 120 Hz). */
 /* refresh_hz: HZ_AUTO (default) and 120 both try HDMI 120 Hz and fall back to 60 Hz, as in ViceTuner; 60 = off. */
 #define HZ_AUTO 0u
@@ -104,7 +113,7 @@ static void config_defaults(void) {
         int g = group_index(DEFAULT_ON[i]);
         if (g >= 0) g_on[g] = 1;
     }
-    g_markov = 1; g_interval_min = 10; g_seed = 0;
+    g_markov = 1; g_interval_min = 10; g_seed = 0; g_wx_lock = 0;
     g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
     g_auto_update = 1;
@@ -118,8 +127,10 @@ static int config_save(void) {
                "# weather_markov uses the same hook as weather_fix: with it on, weather_fix is skipped.\n"
                "# sky_and_side_lighting_fix or no_dark_edges, not both.\n\n");
     fprintf(f, "# --- Markov weather ---\nweather_markov=%u\nweather_interval_min=%u\n"
-               "# 0 = random seed every game start\nweather_seed=%u\n\n# --- XML patches ---\n",
-            g_markov, g_interval_min, g_seed);
+               "# 0 = random seed every game start\nweather_seed=%u\n"
+               "# weather_lock: off = Markov chooses; sunny / rain / fog / storm = always that weather (needs weather_markov=1)\n"
+               "weather_lock=%s\n\n# --- XML patches ---\n",
+            g_markov, g_interval_min, g_seed, WX_LOCK_NAMES[g_wx_lock]);
     fprintf(f, "# --- Real Snow (from GTAVI CustomPatch v1.6.0-test) ---\n"
                "# weather_snow: snowfall, snow on the ground and snow weather FX; 1 = on, 0 = off (can be changed while playing)\n"
                "weather_snow=%u\n# snow_intensity: 1 = light, 2 = normal, 3 = heavy\nsnow_intensity=%u\n\n",
@@ -141,7 +152,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 9;
+    int missing = (int)XP_GROUP_COUNT + 10;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -154,6 +165,7 @@ static int config_load(void) {
         if (!strcmp(p, "weather_markov")) { g_markov = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_interval_min")) { g_interval_min = v < 1 ? 1 : (v > 120 ? 120 : v); missing--; }
         else if (!strcmp(p, "weather_seed")) { g_seed = v; missing--; }
+        else if (!strcmp(p, "weather_lock")) { g_wx_lock = wx_lock_parse(eq + 1); missing--; }
         else if (!strcmp(p, "auto_update")) { g_auto_update = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
@@ -658,7 +670,7 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
         memset(&wx, 0, sizeof(wx));
         wx.pid = pid;
         wx.rng = g_seed ? g_seed : ((uint32_t)now * 2654435761u) | 1u;
-        wx.state = (int)(wx_rand() % WX_N);
+        wx.state = g_wx_lock ? (int)g_wx_lock - 1 : (int)(wx_rand() % WX_N);
         wx.next_switch = now + 30000ul;      /* first weather 30 s after attach */
     }
     if (wx.hooked < 0) return;
@@ -680,7 +692,7 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
             wx.started = 1;
             logmsg("INFO", "weather_markov: start with %s", WX[wx.state].name);
         } else {
-            int nxt = wx_next(wx.state);
+            int nxt = g_wx_lock ? (int)g_wx_lock - 1 : wx_next(wx.state);
             logmsg("INFO", "weather_markov: %s -> %s", WX[wx.state].name, WX[nxt].name);
             wx.state = nxt;
         }
@@ -731,6 +743,14 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
         g_cfg_ms = now;
         while (f && fgets(line, sizeof(line), f)) {
             if (!strncmp(line, "weather_snow=", 13)) g_snow = strtoul(line + 13, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "weather_lock=", 13)) {
+                uint32_t l = wx_lock_parse(line + 13);
+                if (l != g_wx_lock) { /* apply now */
+                    g_wx_lock = l;
+                    if (l && wx.started) { wx.state = (int)l - 1; wx.retries = 0; wx.next_switch = now + (unsigned long)g_interval_min * 60000ul; }
+                    logmsg("INFO", "weather_lock=%s", WX_LOCK_NAMES[l]);
+                }
+            }
             else if (!strncmp(line, "snow_intensity=", 15)) {
                 uint32_t v = (uint32_t)strtoul(line + 15, NULL, 10);
                 g_snow_lv = v >= 1 && v <= 3 ? v : 2;
