@@ -20,6 +20,7 @@
  * - Crash Guard: a guard file is written when the patches go in and removed after
  *   60 s of game uptime. If the game died before that, the next start turns
  *   weather_snow off in the config (as in GTAVI CustomPatch).
+ * - Auto update (auto_update=1) through itsPLK's PS5 Payload Manager Payload API (update.h).
  * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian (GPL-3.0). */
 #define _DEFAULT_SOURCE
 #include "core/ps5_sys.h"
@@ -67,6 +68,8 @@ static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
 static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
 /* Real Snow: on, level 2 (normal) */
 static uint32_t g_snow = 1, g_snow_lv = 2;
+/* auto update through Payload Manager */
+static uint32_t g_auto_update = 1;
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -100,6 +103,7 @@ static void config_defaults(void) {
     g_markov = 1; g_interval_min = 10; g_seed = 0;
     g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 2;
+    g_auto_update = 1;
 }
 
 static int config_save(void) {
@@ -116,6 +120,8 @@ static int config_save(void) {
                "# weather_snow: snowfall, snow on the ground and snow weather FX; 1 = on, 0 = off (can be changed while playing)\n"
                "weather_snow=%u\n# snow_intensity: 1 = light, 2 = normal, 3 = heavy\nsnow_intensity=%u\n\n",
             g_snow, g_snow_lv);
+    fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
+               "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
@@ -131,7 +137,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 8;
+    int missing = (int)XP_GROUP_COUNT + 9;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -144,6 +150,7 @@ static int config_load(void) {
         if (!strcmp(p, "weather_markov")) { g_markov = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_interval_min")) { g_interval_min = v < 1 ? 1 : (v > 120 ? 120 : v); missing--; }
         else if (!strcmp(p, "weather_seed")) { g_seed = v; missing--; }
+        else if (!strcmp(p, "auto_update")) { g_auto_update = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
         else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
@@ -697,6 +704,7 @@ static uint32_t find_gtavi(void) {
 /* -------------------------------------------------------------- real snow */
 
 #include "snow.h"
+#include "update.h"
 
 static unsigned long g_attach_ms, g_snow_ms, g_cfg_ms;
 
@@ -762,7 +770,8 @@ int main(void) {
     uint32_t pid = 0;
     uint64_t base = 0;
     int replaced = 0;
-    unsigned long last_scan = 0;
+    unsigned long last_scan = 0, last_update = 0;
+    int update_checked = 0;
 
     ps5_sys_init_clock();
     ps5_log_open(XP_DATA_DIR, XP_LOG_PATH);
@@ -784,6 +793,13 @@ int main(void) {
 
     while (g_running) {
         unsigned long now = elapsed_ms();
+        /* auto update only while no game is attached: at start, then every 6 hours */
+        if (!pid && g_auto_update && (!update_checked || now - last_update >= XP_UPDATE_EVERY_MS)) {
+            update_checked = 1;
+            last_update = now;
+            if (!find_gtavi() && pm_self_update()) break;
+            now = elapsed_ms();
+        }
         /* 50 ms while waiting for the game when 120 Hz is on: the hook must be in before sceVideoOutOpen */
         if (now - last_scan >= (pid ? 500ul : (g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();

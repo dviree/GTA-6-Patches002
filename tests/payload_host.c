@@ -11,6 +11,11 @@
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #endif
 #define XP_GUARD_PATH "/tmp/xp_host_applying.guard"
+#define XP_PLDMGR_PORT 18084
+#include <sys/wait.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 static uint8_t *MEM; static uint64_t MBASE=0, MSIZE=0x10000000;
 /* plus a high region (heap above 4 GiB, as the game's snow tables) */
 static uint8_t HI[0x10000];
@@ -186,5 +191,29 @@ int main(void){
     g_snow=1; guard_check_and_arm(5000); guard_tick(65000); gf=fopen(XP_GUARD_PATH,"r");
     CHECK(!gf && g_snow==1, "guard: cleared after 60 s healthy uptime"); if(gf) fclose(gf);
     remove(XP_GUARD_PATH); config_defaults(); config_save(); }
+  /* ---- auto update through Payload Manager (fake manager on port 18084) ---- */
+  { const char *js="{\"ok\":true,\"installed\": true,\"slots\":[{\"latest_version\":\"v1.0.5\",\"update_available\" : true,\"updatable\":true}]}";
+    char v[32]; pm_str(js,"latest_version",v,sizeof v);
+    CHECK(pm_true(js,"installed") && pm_true(js,"update_available") && !pm_true(js,"stale") && !strcmp(v,"v1.0.5"), "update: JSON fields parsed (spaces allowed)");
+    CHECK(!pm_true("{\"update_available\":false}","update_available"), "update: false is false");
+    CHECK(pm_self_update()==0, "update: no Payload Manager -> nothing happens");
+    int ls=socket(AF_INET,SOCK_STREAM,0), one=1; setsockopt(ls,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);
+    struct sockaddr_in sa={0}; sa.sin_family=AF_INET; sa.sin_port=htons(18084); sa.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    bind(ls,(struct sockaddr*)&sa,sizeof sa); listen(ls,8);
+    pid_t ch=fork();
+    if(ch==0){ /* fake Payload Manager: info, status, update, launch; checks the header */
+      for(int i=0;i<4;i++){ int c=accept(ls,0,0); char rq[1024]={0}; read(c,rq,sizeof rq-1); const char *body;
+        if(!strstr(rq,"X-PLDMGR-Request: 1")) body="{\"ok\":false,\"error\":\"forbidden\"}";
+        else if(!strncmp(rq,"GET /api/v1/info ",17)) body="{\"ok\":true,\"version\":\"0.6.5\",\"api\":1,\"enabled\":true}";
+        else if(!strncmp(rq,"GET /api/v1/status?id=gtavi-xml-patch ",38)) body=js;
+        else if(!strncmp(rq,"POST /api/v1/update?id=gtavi-xml-patch ",39)) body="{\"ok\":true,\"updated\":true,\"previous_version\":\"v1.0.4\",\"version\":\"v1.0.5\"}";
+        else if(!strncmp(rq,"POST /api/v1/launch?id=gtavi-xml-patch ",39)) body="{\"ok\":true,\"version\":\"v1.0.5\"}";
+        else body="{\"ok\":false,\"error\":\"not_found\"}";
+        char out[2048]; int n=snprintf(out,sizeof out,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(body),body);
+        write(c,out,n); close(c); }
+      _exit(0); }
+    close(ls);
+    CHECK(pm_self_update()==1, "update: info -> status -> update -> launch, new copy started");
+    waitpid(ch,0,0); }
   printf("FAILS: %d\n",fails); return fails;
 }

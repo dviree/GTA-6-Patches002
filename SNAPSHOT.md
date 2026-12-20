@@ -39,5 +39,5 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 ## RESUME HERE
 - v1.0.4 released (PR #6 merged). Hardware log 2026-12-19: all 16 ELF patches APPLIED, HDMI 120 Hz active, Markov weather requests accepted (try 1/3), Smooth steering applied; game runs with max_strength/max_cardio on when ViceTuner is not running.
 - Real Snow (payload/snow.h, ported from Pouya v1.6.0-test by reverse engineering: snowfall, ground SnowManager stages 1-3, weather-type FX) + Crash Guard (/data/gtavi_xml/applying.guard, 60 s) added on the branch. Host-tested only; NOT tested on hardware, not released.
-- User asked for a separate repo: payload manager with an API that can auto-update. Offered via the new-repository form; waiting for the user to create it.
+- User asked for a separate repo: source for itsPLK's PS5 Payload Manager + Payload API auto update. ELF side done (payload/update.h, catalog id gtavi-xml-patch, auto_update=1). Source repo content drafted in scratchpad/srcrepo (payloads.json, build_source.py, hourly workflow + Pages); new-repo form offered (must be PUBLIC), push it once the user names the repo.
 - Open offers: version guard in the ELF (before any game update), No Camera Shake, No Bloom. Ask before merge/release.
