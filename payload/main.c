@@ -37,7 +37,9 @@
 #include <ps5/kernel.h>
 #endif
 
-#define XP_VERSION     "1.0.0"
+#ifndef XP_VERSION
+#define XP_VERSION     "dev" /* set by the release build: make XP_VERSION=1.0.5 */
+#endif
 #define XP_TITLE       "PPSA38500"
 #define XP_DATA_DIR    "/data/gtavi_xml"
 #define XP_LOG_PATH    XP_DATA_DIR "/xmlpatch.log"
