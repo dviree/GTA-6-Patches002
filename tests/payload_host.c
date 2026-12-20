@@ -154,16 +154,14 @@ int main(void){
     *(int32_t*)(MEM+SN_WCUR0)=1; *(int32_t*)(MEM+SN_WCUR1)=-1; *(int32_t*)(MEM+SN_WCUR2)=2;
     for(int i=0;i<4;i++){ U32(wt+i*56+4)=0x1000+i; U32(wt+i*56+20)=0x2000+i; U64(wt+i*56+40)=0x0f600000+i*0x400; }
     U32(SN_PCNT)=0; sn_tick(1,0,1,2,0); U32(SN_PCNT)=2;
-    CHECK(F32(SN_AC)==0.0f && *(int32_t*)(MEM+SN_PIDX)==-1, "snow: game not loaded yet -> no snow type");
-    sn_tick(1,0,1,2,0);
+    CHECK(*(int32_t*)(MEM+SN_PIDX)==-1, "snow: game not loaded yet -> no snow type");
+    memset(&sn,0,sizeof sn); sn_tick(1,0,1,2,0);
     CHECK(F32(SN_COVER)==1.0f && *(int32_t*)(MEM+SN_PIDX)==1 && F32(SN_INT)==28.0f && F32(SN_AC)==1.0f, "snow: snowfall on (cover 1.0, snow type, intensity 28)");
     CHECK(F32(r+16)==0.55f && F32(r+20)==1.05f && F32(gt+16)==0.2f && HF(capa)==0.25f, "snow: particle tuning level 2");
     { float c1; uint32_t b=0x3eaaaaabu; memcpy(&c1,&b,4); CHECK(HF(capa+4)==c1, "snow: cap pair (0.25, 0.3333)"); }
     float want18=1.0f; uint64_t mark=0x3f7d70a400000000ull;
     CHECK(sn.ground==3 && U32(sm+0x220)==2 && MEM[sm+0x810]==1 && U64(SN_TEXSLOT)==tex && !memcmp(HI+(q-HIB)+4,&mark,8) && !memcmp(HI+(q-HIB)+0x38,&mark,8) && !memcmp(HI+(q-HIB)+0x18,&want18,4), "snow: ground stages 1-3 (mode 2, texture, cover table)");
     CHECK(U32(wt+56+4)==SN_FX1 && U32(wt+56+20)==SN_FX2 && U32(wt+2*56+4)==SN_FX1 && U32(wt+4)==0x1000 && F32(0x0f600400+296)==0.4f && F32(0x0f600400+300)==0.9f && F32(0x0f600800+296)==0.4f, "snow: weather types 1 and 2 get snow FX and pair (0.4, 0.9)");
-    F32(SN_AC)=0.0f; sn_tick(1,0,1,2,0);
-    CHECK(F32(SN_AC)==1.0f, "snow: precipitation flag reset by the game -> set again");
     sn_tick(1,0,1,3,0);
     CHECK(F32(SN_INT)==40.0f && F32(r+16)==1.1f && F32(0x0f600400+296)==0.6f, "snow: level 3 -> intensity 40, rate 1.1, pair 0.6");
     sn_tick(1,0,0,3,0);

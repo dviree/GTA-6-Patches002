@@ -258,12 +258,6 @@ static void sn_weather_types(uint32_t pid, uint64_t base, int on, uint32_t lv) {
 static void sn_ground(uint32_t pid, uint64_t base) {
     uint64_t sm = 0;
     if (sn_rd(pid, base + SN_MGR, &sm, 8) || !sn_ptr(sm)) return;
-    if (sn.ground && sm != sn.sm_ptr) { /* new SnowManager (save loaded): start over */
-        sn.ground = 0;
-        sn.g3_ptr = 0;
-        logmsg("INFO", "snow: SnowManager changed, ground stages start over");
-    }
-    sn.sm_ptr = sm;
     if (sn.ground == 0) {
         uint8_t a = 0xff, b = 0xff, old810 = 0, one = 1;
         uint32_t m = 0, two = 2;
@@ -426,9 +420,7 @@ static void sn_on(uint32_t pid, uint64_t base, uint32_t lv) {
     sn_wf(pid, base + SN_A8, zero);
     sn_wf(pid, base + SN_A4, zero);
     if (sn.pidx >= 0) {
-        /* Pouya writes this once; here it is kept at 1.0, because the first ticks can run
-         * before the game has loaded (no snow type yet) and a save load resets it */
-        sn_wf(pid, base + SN_AC, one);
+        if (!sn.active) sn_wr(pid, base + SN_AC, &one, 4); /* once, as in Pouya's code */
         if (!sn_rd(pid, base + SN_PIDX, &curidx, 4) && curidx == sn.pidx) {
             sn_wf(pid, base + SN_INT, inten);
         } else {
