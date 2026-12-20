@@ -44,6 +44,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 
 ## Weather hold (2026-12-20)
 - User: "Gör så att varje väder håller i sig minst 48 timmar i spelet". test7: weather_hold_hours=48 (default), game clock u32 at 0x0dce66e0 (Pouya reads it, 0..23); fallback 2 real min per game hour. Retries reset each game hour.
+- test7 on hardware: attached to a running game, no weather_markov line in 32 min. test8 logs why Markov waits (mission/script override values) and "hook already in place".
 
 ## Weather lock (2026-12-20)
 - User: "Sätt på hurricane" then "Eller ge mig storm". test6: weather_lock=off/sunny/rain/fog/storm via the Markov mailbox. Hurricane needs Pouya's preset table (13 presets at his .data.rel.ro 0x35ab0, 0x18 each: name, weather-type hash; Hurricane 0x320d0951, matched against weather-type table [0xd796a38] stride 56; applied by writing 12 B {idx,idx,0.0} to 0xd796d10 and clearing 0xd796d30/0xd796d4c/0xd796f98/0xd796d68, 0xd796d50=1). Not ported yet.

@@ -611,6 +611,7 @@ static struct {
     int      last_hour;  /* -1 = unknown */
     uint32_t hours;      /* game hours on the current weather */
     unsigned long hour_ms; /* real time of the last hour change (fallback when the clock can't be read) */
+    unsigned long wait_ms; /* last "waiting" log; 0 = not waiting */
 } wx;
 
 static uint32_t wx_rand(void) {
@@ -628,8 +629,10 @@ static int wx_install(uint32_t pid, uint64_t base) {
     uint8_t cur[sizeof(XP_WX_CAVE)], site[sizeof(XP_WX_HOOK)], zero[12] = {0};
     if (proc_read(pid, base + XP_WX_HOOK_RVA, site, sizeof(site))) return 0;
     if (!memcmp(site, XP_WX_HOOK, sizeof(site)) &&
-        !proc_read(pid, base + XP_WX_CAVE_RVA, cur, sizeof(cur)) && !memcmp(cur, XP_WX_CAVE, sizeof(cur)))
+        !proc_read(pid, base + XP_WX_CAVE_RVA, cur, sizeof(cur)) && !memcmp(cur, XP_WX_CAVE, sizeof(cur))) {
+        logmsg("OK", "weather_markov: mailbox hook already in place");
         return 1;
+    }
     if (memcmp(site, XP_WX_STOCK, sizeof(site))) {
         logmsg("WARN", "weather_markov: hook 0x%08x is not stock (ViceTuner weather_fix or VI-Patch Weather fix on?): off",
                XP_WX_HOOK_RVA);
@@ -710,9 +713,17 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
 
     /* Respect mission / script weather */
     uint8_t ovr = 0; int32_t force_w = -1, script_w = -1;
-    if (rd(pid, base + 0xd796d50u, &ovr, 1) || ovr) return;
-    if (rd(pid, base + 0xd796d68u, &force_w, 4) || force_w != -1) return;
-    if (rd(pid, base + 0xd796d4cu, &script_w, 4) || script_w >= 0) return;
+    int rf = rd(pid, base + 0xd796d50u, &ovr, 1) | rd(pid, base + 0xd796d68u, &force_w, 4) |
+             rd(pid, base + 0xd796d4cu, &script_w, 4);
+    if (rf || ovr || force_w != -1 || script_w >= 0) {
+        if (!wx.wait_ms || now - wx.wait_ms >= 300000ul) {
+            wx.wait_ms = now ? now : 1;
+            logmsg("INFO", "weather_markov: waiting, game weather is set by a mission/script (override=%u forced=%d script=%d%s, game hour %d)",
+                   ovr, force_w, script_w, rf ? ", read failed" : "", wx.last_hour);
+        }
+        return;
+    }
+    if (wx.wait_ms) { wx.wait_ms = 0; logmsg("INFO", "weather_markov: mission/script weather ended"); }
 
     int due = g_hold_h ? (wx.started ? wx.hours >= g_hold_h : (long)(now - wx.next_switch) >= 0)
                        : (long)(now - wx.next_switch) >= 0;
