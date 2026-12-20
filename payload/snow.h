@@ -48,7 +48,8 @@ static struct {
     float    bk_cover, bk_a4, bk_a8, bk_ac, bk_int, bk_b4, bk_b8;
     uint32_t sm_220;
     uint8_t  sm_810;
-    uint64_t g3_ptr;
+    uint64_t g3_ptr, sm_ptr;
+    unsigned long diag_ms;
     uint8_t  g3_bak[0x68];
     uint64_t t_rate, t_cap, t_gate;
     float    t_rate_v[2], t_cap_v[2], t_gate_v, cap_orig1;
@@ -257,6 +258,12 @@ static void sn_weather_types(uint32_t pid, uint64_t base, int on, uint32_t lv) {
 static void sn_ground(uint32_t pid, uint64_t base) {
     uint64_t sm = 0;
     if (sn_rd(pid, base + SN_MGR, &sm, 8) || !sn_ptr(sm)) return;
+    if (sn.ground && sm != sn.sm_ptr) { /* new SnowManager (save loaded): start over */
+        sn.ground = 0;
+        sn.g3_ptr = 0;
+        logmsg("INFO", "snow: SnowManager changed, ground stages start over");
+    }
+    sn.sm_ptr = sm;
     if (sn.ground == 0) {
         uint8_t a = 0xff, b = 0xff, old810 = 0, one = 1;
         uint32_t m = 0, two = 2;
@@ -419,7 +426,9 @@ static void sn_on(uint32_t pid, uint64_t base, uint32_t lv) {
     sn_wf(pid, base + SN_A8, zero);
     sn_wf(pid, base + SN_A4, zero);
     if (sn.pidx >= 0) {
-        if (!sn.active) sn_wr(pid, base + SN_AC, &one, 4);
+        /* Pouya writes this once; here it is kept at 1.0, because the first ticks can run
+         * before the game has loaded (no snow type yet) and a save load resets it */
+        sn_wf(pid, base + SN_AC, one);
         if (!sn_rd(pid, base + SN_PIDX, &curidx, 4) && curidx == sn.pidx) {
             sn_wf(pid, base + SN_INT, inten);
         } else {
@@ -480,7 +489,20 @@ static void sn_stale(uint32_t pid, uint64_t base) {
     logmsg("OK", "snow: cleared a snow override left from an earlier run");
 }
 
-static void sn_tick(uint32_t pid, uint64_t base, int want, uint32_t lv) {
+static void sn_diag(uint32_t pid, uint64_t base) {
+    float c = -9, i = -9, ac = -9;
+    int32_t idx = -9;
+    uint32_t cnt = 0;
+    sn_rd(pid, base + SN_COVER, &c, 4);
+    sn_rd(pid, base + SN_INT, &i, 4);
+    sn_rd(pid, base + SN_AC, &ac, 4);
+    sn_rd(pid, base + SN_PIDX, &idx, 4);
+    sn_rd(pid, base + SN_PCNT, &cnt, 4);
+    logmsg("INFO", "snow: status type=%d (game %d, %u types) active=%.2f intensity=%.1f cover=%.2f ground=%d tuned=%d",
+           sn.pidx, idx, cnt, (double)ac, (double)i, (double)c, sn.ground, sn.tuned);
+}
+
+static void sn_tick(uint32_t pid, uint64_t base, int want, uint32_t lv, unsigned long now) {
     if (sn.pid != pid) {
         memset(&sn, 0, sizeof(sn));
         sn.pid = pid;
@@ -489,6 +511,7 @@ static void sn_tick(uint32_t pid, uint64_t base, int want, uint32_t lv) {
     }
     if (want) {
         sn_on(pid, base, lv < 1 ? 2 : lv > 3 ? 3 : lv);
+        if (!sn.diag_ms || now - sn.diag_ms >= 60000ul) { sn.diag_ms = now ? now : 1; sn_diag(pid, base); }
     } else if (sn.active) {
         sn_off(pid, base);
     } else if (!sn.stale_done) {

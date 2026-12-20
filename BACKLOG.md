@@ -39,7 +39,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 ## Real Snow + Crash Guard (2026-12-20, branch, not tested on hardware)
 - payload/snow.h: Pouya v1.6.0-test WeatherDirector snow, RE with angr (pouya ELF fns 0xbfc5 director, 0xef9e SnowVeh, 0xfb18, 0xfcb5). Default on, level 3 (user asked 2026-12-20). Starts 20 s after attach, ticks every 500 ms, config re-read every 5 s.
 - Crash Guard: guard file armed at attach when snow is on, cleared after 60 s; leftover guard -> weather_snow=0 + config save. A normal quit within 60 s also counts as a crash (same as Pouya).
-- Wait for the hardware log: "snow: ON", "ground stage 3", no crash.
+- 2026-12-20 user: "Snön fungerar inte" (only our ELF). Fix: 0xd42c034 precip flag was written once on the first tick, which runs before the game has loaded -> never set. Now kept at 1.0 every tick; ground stages restart when SnowManager changes; "snow: status" log line every 60 s. Waiting for the log.
 
 ## Payload manager repo (requested 2026-12-20)
 - User: "Gör en repo för payload manger med en Api som kan auto update för payload manager" + screenshot of itsPLK PS5 Payload Manager "Payload API".

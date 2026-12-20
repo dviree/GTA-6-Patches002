@@ -727,7 +727,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
         }
         if (f) fclose(f);
     }
-    sn_tick(pid, base, (int)g_snow, g_snow_lv);
+    sn_tick(pid, base, (int)g_snow, g_snow_lv, now);
 }
 
 /* ------------------------------------------------------------- crash guard */
