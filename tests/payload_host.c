@@ -202,15 +202,40 @@ int main(void){
     g_snow_live=0; wx_tick(5,0,1000); CHECK(wx.pid==5, "markov: runs again when snow is off"); }
   /* weather_lock */
   { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_lock=storm\n",cf); fclose(cf); config_load();
-    CHECK(g_wx_lock==4, "config: weather_lock=storm read");
+    CHECK(g_wx_lock==WXP_THUNDERSTORM+1, "config: weather_lock=storm read (= thunderstorm)");
     memset(&wx,0,sizeof wx); memcpy(MEM+XP_WX_HOOK_RVA, XP_WX_HOOK, sizeof XP_WX_HOOK); memcpy(MEM+XP_WX_CAVE_RVA, XP_WX_CAVE, sizeof XP_WX_CAVE); g_snow_live=0; g_markov=1;
     *(uint8_t*)(MEM+0xd796d50)=0; *(int32_t*)(MEM+0xd796d68)=-1; *(int32_t*)(MEM+0xd796d4c)=-1; set_cycle(0x1);
     wx_tick(7,0,1000); wx_tick(7,0,32000);
     uint32_t *mb=(uint32_t*)(MEM+XP_WX_MBOX_RVA);
-    CHECK(wx.state==WX_STORM && mb[1]==WX[WX_STORM].set_h, "weather_lock: Storm requested");
+    CHECK(wx.cur==WXP_THUNDERSTORM && mb[1]==WX[WX_STORM].set_h, "weather_lock: Storm requested (mailbox fallback)");
     mb[0]=0; wx_tick(7,0,32000+600000+1000);
-    CHECK(wx.state==WX_STORM, "weather_lock: still Storm after the interval");
+    CHECK(wx.cur==WXP_THUNDERSTORM, "weather_lock: still Storm after the interval");
     config_defaults(); config_save(); g_wx_lock=0; }
+  /* direct method: weather-type table found -> hold {idx, idx, 0.0} and clear overrides */
+  { CHECK(wx_lock_parse(" hurricane\r\n")==12 && wx_lock_parse("thunder")==10 && wx_lock_parse("dark_overcast")==4 &&
+          wx_lock_parse("overcast")==3 && wx_lock_parse("Fog")==6 && wx_lock_parse("bogus")==0 && !strcmp(wx_lock_name(12),"hurricane"),
+          "weather_lock: all 13 names parsed exactly");
+    uint64_t t=0x0fe00000; memset(MEM+t,0,20*56);
+    for(int i=0;i<WXP_N;i++) *(uint32_t*)(MEM+t+(uint64_t)(i+3)*56)=WXP[i].hash;   /* types 3..15 */
+    *(uint32_t*)(MEM+0xd796a00)=20; *(uint64_t*)(MEM+0xd796a38)=t;
+    *(int32_t*)(MEM+0xd796d68)=7; *(int32_t*)(MEM+0xd796d30)=2; *(int32_t*)(MEM+0xd796d4c)=5; *(int32_t*)(MEM+0xd796f98)=1;
+    *(uint8_t*)(MEM+0xd796d50)=0; memset(MEM+0xd796d10,0,12);
+    memcpy(MEM+XP_WX_HOOK_RVA, XP_WX_STOCK, 7); memset(MEM+XP_WX_CAVE_RVA,0,sizeof XP_WX_CAVE);
+    memset(&wx,0,sizeof wx); g_markov=1; g_wx_lock=12; g_snow_live=0;
+    wx_tick(9,0,1000);
+    CHECK(wx.res==1 && wx.tidx[11]==14 && !memcmp(MEM+XP_WX_HOOK_RVA, XP_WX_STOCK, 7), "direct: table resolved, no mailbox hook");
+    CHECK(*(int32_t*)(MEM+0xd796d10)==0, "direct: nothing set before the first 30 s");
+    wx_tick(9,0,32000);
+    int32_t *c=(int32_t*)(MEM+0xd796d10); float *ff=(float*)(MEM+0xd796d70);
+    CHECK(c[0]==14 && c[1]==14 && *(float*)(MEM+0xd796d18)==0.0f, "direct: hurricane held as {14, 14, 0.0}");
+    CHECK(*(int32_t*)(MEM+0xd796d68)==-1 && *(int32_t*)(MEM+0xd796d6c)==-1 && ff[0]==0.0f && ff[1]==45.0f &&
+          *(int32_t*)(MEM+0xd796d30)==-1 && *(int32_t*)(MEM+0xd796d4c)==-1 && *(int32_t*)(MEM+0xd796f98)==-1 &&
+          MEM[0xd796d50]==1, "direct: forced/script/transition weather cleared, override flag 1");
+    c[0]=3; c[1]=4; wx_tick(9,0,33000);
+    CHECK(c[0]==14 && c[1]==14 && wx.fights==1, "direct: game changes it back -> set again next second");
+    g_wx_lock=0; wx.cur=WXP_FOG; wx_tick(9,0,34000);
+    CHECK(c[0]==8 && c[1]==8, "direct: Markov Fog -> type 8");
+    *(uint32_t*)(MEM+0xd796a00)=0; *(uint64_t*)(MEM+0xd796a38)=0; memset(&wx,0,sizeof wx); }
   /* ---- auto update through Payload Manager (fake manager on port 18084) ---- */
   { const char *js="{\"ok\":true,\"installed\": true,\"slots\":[{\"latest_version\":\"v1.0.5\",\"update_available\" : true,\"updatable\":true}]}";
     char v[32]; pm_str(js,"latest_version",v,sizeof v);
