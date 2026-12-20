@@ -66,6 +66,9 @@ static uint8_t  g_on[XP_GROUP_COUNT];
 static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
 /* weather_lock: 0 = off (Markov chooses), 1 Sunny, 2 Rain, 3 Fog, 4 Storm */
 static uint32_t g_wx_lock = 0;
+/* weather_hold_hours: game hours each weather lasts (game clock); 0 = use weather_interval_min (real minutes) */
+static uint32_t g_hold_h = 48;
+#define WX_GAME_HOUR_RVA 0x0dce66e0u /* u32 0..23, the game clock hour (from GTAVI CustomPatch) */
 static const char *const WX_LOCK_NAMES[] = { "off", "sunny", "rain", "fog", "storm" };
 static uint32_t wx_lock_parse(const char *q) {
     while (*q == ' ' || *q == '\t') q++;
@@ -113,7 +116,7 @@ static void config_defaults(void) {
         int g = group_index(DEFAULT_ON[i]);
         if (g >= 0) g_on[g] = 1;
     }
-    g_markov = 1; g_interval_min = 10; g_seed = 0; g_wx_lock = 0;
+    g_markov = 1; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
     g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
     g_auto_update = 1;
@@ -129,8 +132,10 @@ static int config_save(void) {
     fprintf(f, "# --- Markov weather ---\nweather_markov=%u\nweather_interval_min=%u\n"
                "# 0 = random seed every game start\nweather_seed=%u\n"
                "# weather_lock: off = Markov chooses; sunny / rain / fog / storm = always that weather (needs weather_markov=1)\n"
-               "weather_lock=%s\n\n# --- XML patches ---\n",
-            g_markov, g_interval_min, g_seed, WX_LOCK_NAMES[g_wx_lock]);
+               "weather_lock=%s\n"
+               "# weather_hold_hours: each weather lasts this many hours on the game clock (1..240); 0 = weather_interval_min real minutes\n"
+               "weather_hold_hours=%u\n\n# --- XML patches ---\n",
+            g_markov, g_interval_min, g_seed, WX_LOCK_NAMES[g_wx_lock], g_hold_h);
     fprintf(f, "# --- Real Snow (from GTAVI CustomPatch v1.6.0-test) ---\n"
                "# weather_snow: snowfall, snow on the ground and snow weather FX; 1 = on, 0 = off (can be changed while playing)\n"
                "weather_snow=%u\n# snow_intensity: 1 = light, 2 = normal, 3 = heavy\nsnow_intensity=%u\n\n",
@@ -152,7 +157,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 10;
+    int missing = (int)XP_GROUP_COUNT + 11;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -165,6 +170,7 @@ static int config_load(void) {
         if (!strcmp(p, "weather_markov")) { g_markov = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_interval_min")) { g_interval_min = v < 1 ? 1 : (v > 120 ? 120 : v); missing--; }
         else if (!strcmp(p, "weather_seed")) { g_seed = v; missing--; }
+        else if (!strcmp(p, "weather_hold_hours")) { g_hold_h = v > 240 ? 240 : v; missing--; }
         else if (!strcmp(p, "weather_lock")) { g_wx_lock = wx_lock_parse(eq + 1); missing--; }
         else if (!strcmp(p, "auto_update")) { g_auto_update = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
@@ -602,6 +608,9 @@ static struct {
     unsigned long next_switch, next_try;
     unsigned retries;
     int      started;
+    int      last_hour;  /* -1 = unknown */
+    uint32_t hours;      /* game hours on the current weather */
+    unsigned long hour_ms; /* real time of the last hour change (fallback when the clock can't be read) */
 } wx;
 
 static uint32_t wx_rand(void) {
@@ -672,11 +681,29 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
         wx.rng = g_seed ? g_seed : ((uint32_t)now * 2654435761u) | 1u;
         wx.state = g_wx_lock ? (int)g_wx_lock - 1 : (int)(wx_rand() % WX_N);
         wx.next_switch = now + 30000ul;      /* first weather 30 s after attach */
+        wx.last_hour = -1;
+        wx.hour_ms = now;
     }
     if (wx.hooked < 0) return;
     if (!wx.hooked) {
         wx.hooked = wx_install(pid, base);
         if (wx.hooked <= 0) { if (!wx.hooked) wx.hooked = 0; return; }
+    }
+    /* game clock: count hours on the current weather (also during missions) */
+    {
+        uint32_t h = 99;
+        if (!rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23) {
+            if (wx.last_hour >= 0 && (int)h != wx.last_hour) {
+                wx.hours += (uint32_t)((h + 24 - (uint32_t)wx.last_hour) % 24); /* also a jump (sleep, skip) */
+                wx.retries = 0; /* re-assert at most 3 times per game hour */
+            }
+            wx.last_hour = (int)h;
+            wx.hour_ms = now;
+        } else if (now - wx.hour_ms >= 120000ul) { /* no clock: 1 game hour = 2 real minutes */
+            wx.hours++;
+            wx.hour_ms = now;
+            wx.retries = 0;
+        }
     }
     if ((long)(now - wx.next_try) < 0) return;
     wx.next_try = now + 1000ul;
@@ -687,13 +714,18 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (rd(pid, base + 0xd796d68u, &force_w, 4) || force_w != -1) return;
     if (rd(pid, base + 0xd796d4cu, &script_w, 4) || script_w >= 0) return;
 
-    if ((long)(now - wx.next_switch) >= 0) {
+    int due = g_hold_h ? (wx.started ? wx.hours >= g_hold_h : (long)(now - wx.next_switch) >= 0)
+                       : (long)(now - wx.next_switch) >= 0;
+    if (due) {
+        wx.hours = 0;
         if (!wx.started) {
             wx.started = 1;
-            logmsg("INFO", "weather_markov: start with %s", WX[wx.state].name);
+            logmsg("INFO", "weather_markov: start with %s (holds %u %s)", WX[wx.state].name,
+                   g_hold_h ? g_hold_h : g_interval_min, g_hold_h ? "game hours" : "minutes");
         } else {
             int nxt = g_wx_lock ? (int)g_wx_lock - 1 : wx_next(wx.state);
-            logmsg("INFO", "weather_markov: %s -> %s", WX[wx.state].name, WX[nxt].name);
+            if (g_hold_h) logmsg("INFO", "weather_markov: %s -> %s (after %u game hours)", WX[wx.state].name, WX[nxt].name, g_hold_h);
+            else logmsg("INFO", "weather_markov: %s -> %s", WX[wx.state].name, WX[nxt].name);
             wx.state = nxt;
         }
         wx.retries = 0;
@@ -747,7 +779,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
                 uint32_t l = wx_lock_parse(line + 13);
                 if (l != g_wx_lock) { /* apply now */
                     g_wx_lock = l;
-                    if (l && wx.started) { wx.state = (int)l - 1; wx.retries = 0; wx.next_switch = now + (unsigned long)g_interval_min * 60000ul; }
+                    if (l && wx.started) { wx.state = (int)l - 1; wx.retries = 0; wx.hours = 0; wx.next_switch = now + (unsigned long)g_interval_min * 60000ul; }
                     logmsg("INFO", "weather_lock=%s", WX_LOCK_NAMES[l]);
                 }
             }

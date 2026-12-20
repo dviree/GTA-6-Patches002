@@ -42,6 +42,9 @@ Waiting on hardware results from the user. Do not change patch code before these
 - 2026-12-20 user: "Snön fungerar inte" (only our ELF). Cause: weather_snow=0 in the config (no snow lines in the log). test2 forced 0xd42c034=1.0 every tick and restarted ground stages on a new SnowManager; with snow on the game CRASHED (user, test2). test4 reverts both (Pouya-exact again), keeps the "snow: status" line.
 - Crash log (test2): snow on live at 1242 s, ground 1-3 ok, type 9 of 26; Markov re-requested Fog at 1255.96, game died at 1256.16. Next start died after 12 s before snow ran, CrashGuard still turned snow off (false positive). test5: Markov paused while snow is on; CrashGuard armed when snow goes on, not at attach. Unknown yet whether snow alone crashes.
 
+## Weather hold (2026-12-20)
+- User: "Gör så att varje väder håller i sig minst 48 timmar i spelet". test7: weather_hold_hours=48 (default), game clock u32 at 0x0dce66e0 (Pouya reads it, 0..23); fallback 2 real min per game hour. Retries reset each game hour.
+
 ## Weather lock (2026-12-20)
 - User: "Sätt på hurricane" then "Eller ge mig storm". test6: weather_lock=off/sunny/rain/fog/storm via the Markov mailbox. Hurricane needs Pouya's preset table (13 presets at his .data.rel.ro 0x35ab0, 0x18 each: name, weather-type hash; Hurricane 0x320d0951, matched against weather-type table [0xd796a38] stride 56; applied by writing 12 B {idx,idx,0.0} to 0xd796d10 and clearing 0xd796d30/0xd796d4c/0xd796f98/0xd796d68, 0xd796d50=1). Not ported yet.
 

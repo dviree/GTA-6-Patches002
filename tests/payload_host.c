@@ -121,8 +121,12 @@ int main(void){
   CHECK(mb[0]==0 && wx.retries==3, "markov: stops after 3 tries");
   *(uint8_t*)(MEM+0xd796d50)=1; int st=wx.state; wx_tick(1,0,31000+600000+1000);
   CHECK(wx.state==st && mb[0]==0, "markov: mission weather override -> nothing changes");
-  *(uint8_t*)(MEM+0xd796d50)=0; wx_tick(1,0,31000+600000+2000);
-  CHECK(mb[0]==1, "markov: after the interval a new weather is requested");
+  *(uint8_t*)(MEM+0xd796d50)=0;
+  { unsigned long t=31000+600000+2000; int st0=wx.state;
+    for(int h=1;h<=47;h++){ *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=(uint32_t)(h%24); t+=2000; mb[0]=0; wx_tick(1,0,t); }
+    CHECK(wx.hours==47 && wx.state==st0, "markov: weather held for 47 game hours (game clock)");
+    *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=0; t+=2000; wx_tick(1,0,t); t+=16000; mb[0]=0; set_cycle(0x1); wx_tick(1,0,t);
+    CHECK(mb[0]==1 && wx.hours==0, "markov: after 48 game hours a new weather is requested"); }
   /* distribution */
   int cnt[WX_N][WX_N]={{0}}; wx.rng=12345;
   for(int i=0;i<40000;i++){int a=i%WX_N; cnt[a][wx_next(a)]++;}
