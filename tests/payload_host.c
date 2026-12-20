@@ -181,16 +181,21 @@ int main(void){
   { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_snow=0\nsnow_intensity=9\n",cf); fclose(cf); config_load();
     CHECK(g_snow==0 && g_snow_lv==2, "config: weather_snow=0 read, bad snow_intensity -> 2");
     config_defaults(); CHECK(g_snow==1 && g_snow_lv==3, "config: snow on, level 3 by default"); config_save(); }
-  /* crash guard */
-  { remove(XP_GUARD_PATH); g_snow=1; guard_check_and_arm(1000);
-    FILE *gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf && g_guard_armed && g_snow==1, "guard: armed at attach, snow stays on"); if(gf) fclose(gf);
+  /* crash guard: armed when snow goes on, checked at attach */
+  { remove(XP_GUARD_PATH); g_snow=1; guard_check(); FILE *gf=fopen(XP_GUARD_PATH,"r");
+    CHECK(!gf && !g_guard_armed && g_snow==1, "guard: nothing armed at attach (game closed before snow is no crash)"); if(gf) fclose(gf);
+    guard_arm(1000); gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf && g_guard_armed, "guard: armed when snow goes on"); if(gf) fclose(gf);
     guard_tick(1000+59999); gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf!=NULL, "guard: still there before 60 s"); if(gf) fclose(gf);
-    guard_check_and_arm(2000);
-    CHECK(g_snow==0 && !g_guard_armed, "guard: game died within 60 s -> snow off");
+    guard_check();
+    CHECK(g_snow==0 && !g_guard_armed, "guard: game died within 60 s of snow on -> snow off");
     config_load(); CHECK(g_snow==0, "guard: weather_snow=0 saved in config");
-    g_snow=1; guard_check_and_arm(5000); guard_tick(65000); gf=fopen(XP_GUARD_PATH,"r");
+    g_snow=1; guard_arm(5000); guard_tick(65000); gf=fopen(XP_GUARD_PATH,"r");
     CHECK(!gf && g_snow==1, "guard: cleared after 60 s healthy uptime"); if(gf) fclose(gf);
     remove(XP_GUARD_PATH); config_defaults(); config_save(); }
+  /* markov waits while snow is on */
+  { memset(&wx,0,sizeof wx); memcpy(MEM+0x151bf25, XP_WX_STOCK, 7); g_markov=1; g_snow_live=1;
+    wx_tick(5,0,1000); CHECK(wx.pid==0 && !memcmp(MEM+0x151bf25, XP_WX_STOCK, 7), "markov: paused while snow is on (nothing written)");
+    g_snow_live=0; wx_tick(5,0,1000); CHECK(wx.pid==5, "markov: runs again when snow is off"); }
   /* ---- auto update through Payload Manager (fake manager on port 18084) ---- */
   { const char *js="{\"ok\":true,\"installed\": true,\"slots\":[{\"latest_version\":\"v1.0.5\",\"update_available\" : true,\"updatable\":true}]}";
     char v[32]; pm_str(js,"latest_version",v,sizeof v);

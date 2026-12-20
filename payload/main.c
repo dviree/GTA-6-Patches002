@@ -72,6 +72,8 @@ static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
 static uint32_t g_snow = 1, g_snow_lv = 3;
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
+/* 1 while snow is written into the game: Markov weather waits (a weather change then crashed the game) */
+static int g_snow_live;
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -645,7 +647,13 @@ static uint32_t wx_current_cycle(uint32_t pid, uint64_t base) {
 }
 
 static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
+    static int paused_logged;
     if (!g_markov) return;
+    if (g_snow_live) {
+        if (!paused_logged) { paused_logged = 1; logmsg("INFO", "weather_markov: paused while snow is on"); }
+        return;
+    }
+    paused_logged = 0;
     if (wx.pid != pid) {
         memset(&wx, 0, sizeof(wx));
         wx.pid = pid;
@@ -710,6 +718,9 @@ static uint32_t find_gtavi(void) {
 
 static unsigned long g_attach_ms, g_snow_ms, g_cfg_ms;
 
+static int g_guard_armed;
+static void guard_arm(unsigned long now);
+
 static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (now - g_attach_ms < XP_SNOW_DELAY_MS || now - g_snow_ms < 500ul) return;
     g_snow_ms = now;
@@ -727,16 +738,24 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
         }
         if (f) fclose(f);
     }
-    sn_tick(pid, base, (int)g_snow, g_snow_lv, now);
+    {
+        int was = sn.pid == pid && sn.active;
+        sn_tick(pid, base, (int)g_snow, g_snow_lv, now);
+        if (sn.active && !was) guard_arm(now);
+        if (!sn.active && was) { remove(XP_GUARD_PATH); g_guard_armed = 0; } /* snow turned off */
+        g_snow_live = sn.active;
+    }
 }
 
 /* ------------------------------------------------------------- crash guard */
 
 static int g_guard_armed;
 
-/* At attach: a guard left from the last start means the game died within 60 s
- * of the patches going in -> turn the experimental feature (snow) off. */
-static void guard_check_and_arm(unsigned long now) {
+static unsigned long g_guard_ms;
+
+/* At attach: a guard left from the last run means the game died within 60 s
+ * after snow went on -> turn snow off. */
+static void guard_check(void) {
     FILE *f = fopen(XP_GUARD_PATH, "r");
     if (f) {
         fclose(f);
@@ -751,18 +770,22 @@ static void guard_check_and_arm(unsigned long now) {
         }
     }
     g_guard_armed = 0;
-    if (!g_snow) { logmsg("INFO", "snow: weather_snow=0 in config.txt (off)"); return; }
-    f = fopen(XP_GUARD_PATH, "w");
+    if (!g_snow) logmsg("INFO", "snow: weather_snow=0 in config.txt (off)");
+}
+
+/* Armed when snow goes on (not at attach: a game closed before snow started is not a snow crash). */
+static void guard_arm(unsigned long now) {
+    FILE *f = fopen(XP_GUARD_PATH, "w");
     if (!f) { logmsg("WARN", "CrashGuard: cannot write %s", XP_GUARD_PATH); return; }
     fprintf(f, "applying\n");
     fclose(f);
     g_guard_armed = 1;
-    g_attach_ms = now;
-    logmsg("INFO", "CrashGuard 60s armed");
+    g_guard_ms = now;
+    logmsg("INFO", "CrashGuard 60s armed (snow on)");
 }
 
 static void guard_tick(unsigned long now) {
-    if (!g_guard_armed || now - g_attach_ms < XP_GUARD_MS) return;
+    if (!g_guard_armed || now - g_guard_ms < XP_GUARD_MS) return;
     remove(XP_GUARD_PATH);
     g_guard_armed = 0;
     logmsg("OK", "CrashGuard 60s: cleared cleanly after 60 s healthy uptime");
@@ -816,7 +839,8 @@ int main(void) {
                     if (eboot_base(p, &base) == 0 && base) {
                         pid = p;
                         g_attach_ms = now;
-                        guard_check_and_arm(now);
+                        g_guard_armed = 0;
+                        guard_check();
                         logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
                                frozen ? " (frozen for 120 Hz)" : "");
                         hz_boot(pid, base, &frozen);
