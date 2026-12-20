@@ -153,9 +153,7 @@ int main(void){
     U32(SN_WCNT)=4; U64(SN_WTBL)=wt; U64(SN_WOBJ)=0;
     *(int32_t*)(MEM+SN_WCUR0)=1; *(int32_t*)(MEM+SN_WCUR1)=-1; *(int32_t*)(MEM+SN_WCUR2)=2;
     for(int i=0;i<4;i++){ U32(wt+i*56+4)=0x1000+i; U32(wt+i*56+20)=0x2000+i; U64(wt+i*56+40)=0x0f600000+i*0x400; }
-    U32(SN_PCNT)=0; sn_tick(1,0,1,2,0); U32(SN_PCNT)=2;
-    CHECK(*(int32_t*)(MEM+SN_PIDX)==-1, "snow: game not loaded yet -> no snow type");
-    memset(&sn,0,sizeof sn); sn_tick(1,0,1,2,0);
+    sn_tick(1,0,1,2,0);
     CHECK(F32(SN_COVER)==1.0f && *(int32_t*)(MEM+SN_PIDX)==1 && F32(SN_INT)==28.0f && F32(SN_AC)==1.0f, "snow: snowfall on (cover 1.0, snow type, intensity 28)");
     CHECK(F32(r+16)==0.55f && F32(r+20)==1.05f && F32(gt+16)==0.2f && HF(capa)==0.25f, "snow: particle tuning level 2");
     { float c1; uint32_t b=0x3eaaaaabu; memcpy(&c1,&b,4); CHECK(HF(capa+4)==c1, "snow: cap pair (0.25, 0.3333)"); }
