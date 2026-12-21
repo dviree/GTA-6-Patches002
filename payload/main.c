@@ -106,14 +106,11 @@ static uint32_t g_snow = 1, g_snow_lv = 3;
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
 static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
-/* frame_gen: work beside FGNG when it runs (fg.h) */
-static uint32_t g_fg = 1;
 /* pro_auto: on a PS5 Pro the PSSR sky flash fix is applied too (fg.h xp_is_pro) */
 static uint32_t g_pro_auto = 1;
 static int xp_is_pro(void);
-/* 1 while FGNG (ps5-fg-ng.elf) runs beside this ELF with frame_gen=1 (fg.h) */
+/* 1 while FGNG (ps5-fg-ng.elf) runs beside this ELF (fg.h) */
 static int g_fg_on;
-static int xp_has_cave(const struct xp_group *g);
 /* web UI (web.h) */
 static uint32_t g_web = 1;
 /* config.txt is also written by the web UI thread */
@@ -156,7 +153,6 @@ static void config_defaults(void) {
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
     g_web = 1;
-    g_fg = 1;
     g_pro_auto = 1;
 }
 
@@ -188,11 +184,10 @@ static int config_save(void) {
                "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
-    fprintf(f, "# --- Frame generation: FGNG (ps5-fg-ng.elf by Swordpdf, after LPZ Framegen by HSgod and Lilpez), sent as its own payload ---\n"
-               "# frame_gen: 1 = when ps5-fg-ng.elf runs, work beside it: fps / res_pct / refresh_hz below not applied (FGNG sets\n"
-               "# FPS and 120 Hz), our cave patches go in through FGNG, attach 45 s after the game starts. 0 = ignore FGNG\nframe_gen=%u\n"
-               "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too (FGNG's AUTO: 40 -> 120, PSSR 35 %%)\n"
-               "pro_auto=%u\n\n", g_fg, g_pro_auto);
+    fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, this ELF writes its patches 45 s after the game\n"
+               "# starts and leaves fps / res_pct / refresh_hz below to it ---\n"
+               "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too\n"
+               "pro_auto=%u\n\n", g_pro_auto);
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
@@ -209,7 +204,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 17;
+    int missing = (int)XP_GROUP_COUNT + 16;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -229,7 +224,7 @@ static int config_load(void) {
         else if (!strcmp(p, "radio_volume")) { g_radio_vol = v > 100 ? 100 : v; missing--; }
         else if (!strcmp(p, "radio_mode")) { g_radio_mode = strstr(eq + 1, "always") != NULL; missing--; }
         else if (!strcmp(p, "web_ui")) { g_web = v ? 1 : 0; missing--; }
-        else if (!strcmp(p, "frame_gen")) { g_fg = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "frame_gen")) { } /* old key: no frame generation in this ELF any more */
         else if (!strcmp(p, "pro_auto")) { g_pro_auto = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
@@ -256,16 +251,6 @@ static int all_byte(const uint8_t *b, uint32_t n, uint8_t v) {
 }
 
 /* 1 applied, 2 already, 0 skipped */
-/* 1 = every line of the patch is in the game */
-static int check_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
-    uint8_t cur[2048];
-    for (uint32_t i = 0; i < g->count; i++) {
-        const struct xp_line *l = &g->lines[i];
-        if (l->len > sizeof(cur) || proc_read(pid, base + l->rva, cur, l->len) || memcmp(cur, l->data, l->len)) return 0;
-    }
-    return 1;
-}
-
 static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
     uint8_t cur[2048];
     int already = 1;
@@ -327,13 +312,6 @@ static int apply_all(uint32_t pid, uint64_t base) {
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
         if (!on[i]) continue;
         int r;
-        if (g_fg_on && xp_has_cave(&XP_GROUPS[i])) { /* FGNG's to write (fg.h): only looked at */
-            r = check_group(pid, base, &XP_GROUPS[i]);
-            logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
-                   r ? "APPLIED(by FGNG)" : "NOT IN: FGNG did not apply it (no room beside its code? /data/ps5-fg-ng/patches.txt says why)");
-            if (r) n++;
-            continue;
-        }
         r = apply_group(pid, base, &XP_GROUPS[i]);
         logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
                r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
@@ -1065,14 +1043,13 @@ int main(void) {
         for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
             if (on[i] && L < sizeof list - 64) L += (size_t)snprintf(list + L, sizeof list - L, "%s%s", L ? " " : "", XP_GROUPS[i].key);
         int pro = xp_is_pro();
-        logmsg("INFO", "start: v" XP_VERSION ", console %s, frame_gen=%u, weather_markov=%u lock=%s, snow=%u, radio=%u, web=%u",
-               pro == 1 ? "PS5 Pro" : pro == 0 ? "base PS5" : "not known", g_fg, g_markov, wx_lock_name(g_wx_lock), g_snow,
+        logmsg("INFO", "start: v" XP_VERSION ", console %s, weather_markov=%u lock=%s, snow=%u, radio=%u, web=%u",
+               pro == 1 ? "PS5 Pro" : pro == 0 ? "base PS5" : "not known", g_markov, wx_lock_name(g_wx_lock), g_snow,
                g_radio, g_web);
         logmsg("INFO", "start: patches on: %s", L ? list : "none");
     }
-    fg_write_xml();
+    fg_remove_old_xml();
     fg_look();
-    if (g_fg) fg_settings_xml();
     notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
@@ -1089,30 +1066,24 @@ int main(void) {
         if (now - last_scan >= (pid ? 500ul : (!g_fg_on && g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
-            if (!pid) {
-                int was = g_fg_on;
-                fg_look();
-                if (g_fg_on && !was) { fg_settings_xml(); fg_write_xml(); }
-            }
+            if (!pid) fg_look();
             if (g_fg_on) fg_bb_tick();
-            /* frame_gen=1: FGNG stops the game at its launch and writes its code and our cave patches then; this ELF
+            /* FGNG runs: it stops the game at its launch and writes its code then; this ELF
              * keeps out of the game until that is long done (test3 on hardware: both in the game at once at its
              * start, then the console went down). 45 s, as the ELF attached when FGNG ran beside it without trouble */
             if (g_fg_on && p && p != pid) {
                 if (p != fg_wait_pid) {
                     fg_wait_pid = p; fg_wait_since = now;
-                    logmsg("INFO", "frame_gen=1: GTA VI pid %u seen; waiting %lu s for FGNG's start before attaching",
+                    logmsg("INFO", "FGNG runs: GTA VI pid %u seen; waiting %lu s for FGNG's start before attaching",
                            p, XP_FG_WAIT_MS / 1000ul);
                 }
                 if (now - fg_wait_since < XP_FG_WAIT_MS) p = 0;
             }
-            /* config.txt changed while no game runs: FGNG's copy of our patches made anew for the next start */
+            /* config.txt changed while no game runs: read again for the next start */
             struct stat cst;
             if (!pid && !p && !stat(XP_CONFIG_PATH, &cst) && cst.st_mtime != cfg_mtime) {
                 if (cfg_mtime) {
                     if (config_load() != 0) { config_defaults(); config_save(); }
-                    fg_write_xml();
-                    if (g_fg) fg_settings_xml();
                 }
                 if (!stat(XP_CONFIG_PATH, &cst)) cfg_mtime = cst.st_mtime;
             }
