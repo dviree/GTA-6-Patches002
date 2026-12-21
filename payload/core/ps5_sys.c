@@ -22,6 +22,7 @@
 
 #ifndef HOST_TEST
 #include <sys/sysctl.h>
+#include <sys/syscall.h>
 #include <sys/user.h>
 #include <ps5/kernel.h>
 #include <ps5/klog.h>
@@ -179,7 +180,8 @@ static void stop_old_instance(const char *proc_name, int sig) {
                     if (ki->ki_pid > 0 && ki->ki_pid != me &&
                         (!strcmp(ki->ki_tdname, proc_name) || !strcmp(ki->ki_comm, proc_name) ||
                          !strncmp(ki->ki_comm, "GTAVI_XML", 9) ||
-                         !strncmp(ki->ki_tdname, "GTAVI_XML", 9)))
+                         !strncmp(ki->ki_tdname, "GTAVI_XML", 9) ||
+                         !strcmp(ki->ki_tdname, XP_PROC_NAME)))
                         kill(ki->ki_pid, sig);
                 }
             }
@@ -189,6 +191,15 @@ static void stop_old_instance(const char *proc_name, int sig) {
 #else
     (void)proc_name;
     (void)sig;
+#endif
+}
+
+/* the name PS5 Payload Manager shows under active processes (same call as FGNG) */
+void ps5_set_name(const char *name) {
+#ifndef HOST_TEST
+    (void)syscall(SYS_thr_set_name, -1, name);
+#else
+    (void)name;
 #endif
 }
 

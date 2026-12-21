@@ -1039,6 +1039,7 @@ int main(void) {
     unsigned long fg_wait_since = 0;
     int update_checked = 0;
 
+    ps5_set_name(XP_PROC_NAME);
     ps5_sys_init_clock();
     ps5_log_open(XP_DATA_DIR, XP_LOG_PATH);
     signal(SIGTERM, on_sig);
