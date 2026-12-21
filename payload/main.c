@@ -27,6 +27,7 @@
 #include "core/proc_io.h"
 #include "patches.h"
 
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,6 +101,12 @@ static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
 static uint32_t g_snow = 1, g_snow_lv = 3;
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
+/* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
+static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
+/* web UI (web.h) */
+static uint32_t g_web = 1;
+/* config.txt is also written by the web UI thread */
+static pthread_mutex_t g_cfg_mx = PTHREAD_MUTEX_INITIALIZER;
 /* 1 while snow is written into the game: Markov weather waits (a weather change then crashed the game) */
 static int g_snow_live;
 
@@ -136,11 +143,14 @@ static void config_defaults(void) {
     g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
     g_auto_update = 1;
+    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
+    g_web = 1;
 }
 
 static int config_save(void) {
+    pthread_mutex_lock(&g_cfg_mx);
     FILE *f = fopen(XP_CONFIG_PATH, "w");
-    if (!f) return -1;
+    if (!f) { pthread_mutex_unlock(&g_cfg_mx); return -1; }
     fprintf(f, "# GTAVI XML Patch v" XP_VERSION " -- 1 = on, 0 = off. Restart the game after a change.\n"
                "# Use only one of: weather_fix / weather_fix_classic / full_weather_fix_181_days.\n"
                "# weather_markov uses the same hook as weather_fix: with it on, weather_fix is skipped.\n"
@@ -159,6 +169,12 @@ static int config_save(void) {
             g_snow, g_snow_lv);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
                "auto_update=%u\n\n", g_auto_update);
+    fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
+               "# custom_radio: 1 = play it (starts 15 s after the game); set the game radio to Off while it plays\n"
+               "custom_radio=%u\n# radio_volume: 0..100\nradio_volume=%u\n"
+               "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
+               "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
+            g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
@@ -168,13 +184,14 @@ static int config_save(void) {
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
+    pthread_mutex_unlock(&g_cfg_mx);
     return 0;
 }
 
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 11;
+    int missing = (int)XP_GROUP_COUNT + 15;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -190,6 +207,10 @@ static int config_load(void) {
         else if (!strcmp(p, "weather_hold_hours")) { g_hold_h = v > 240 ? 240 : v; missing--; }
         else if (!strcmp(p, "weather_lock")) { g_wx_lock = wx_lock_parse(eq + 1); missing--; }
         else if (!strcmp(p, "auto_update")) { g_auto_update = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "custom_radio")) { g_radio = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "radio_volume")) { g_radio_vol = v > 100 ? 100 : v; missing--; }
+        else if (!strcmp(p, "radio_mode")) { g_radio_mode = strstr(eq + 1, "always") != NULL; missing--; }
+        else if (!strcmp(p, "web_ui")) { g_web = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
         else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
@@ -908,6 +929,9 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
     }
 }
 
+#include "radio.h"
+#include "web.h"
+
 /* ------------------------------------------------------------- crash guard */
 
 static int g_guard_armed;
@@ -974,7 +998,8 @@ int main(void) {
         config_defaults();
         if (config_save() == 0) logmsg("INFO", "created default config at %s", XP_CONFIG_PATH);
     }
-    notify_raw("GTAVI XML Patch v" XP_VERSION " | ready");
+    if (g_web) web_start();
+    notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
     while (g_running) {
@@ -993,6 +1018,7 @@ int main(void) {
             if (p != pid) {
                 if (pid) logmsg("INFO", "GTA VI pid %u exited", pid);
                 pid = 0; base = 0; hz.pending = 0;
+                g_st_pid = 0; g_st_patches = 0;
                 if (p) {
                     int frozen = 0;
                     if (config_load() != 0) { config_defaults(); config_save(); }
@@ -1007,6 +1033,7 @@ int main(void) {
                         hz_boot(pid, base, &frozen);
                         int n = apply_all(pid, base) + vt_apply_all(pid, base);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
+                        g_st_pid = pid; g_st_patches = n;
                         notify_raw("GTAVI XML Patch | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
                     }
                     if (frozen) xp_kill(p, SIGCONT);
@@ -1018,6 +1045,7 @@ int main(void) {
             wx_tick(pid, base, now);
             snow_tick(pid, base, now);
             guard_tick(now);
+            radio_tick(pid, now);
         }
         usleep(pid ? 200000 : 20000);
     }

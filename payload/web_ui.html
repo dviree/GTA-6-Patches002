@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTAVI XML Patch</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--text:#e8eaf0;--dim:#9aa3b2;--acc:#ff5fa2;--ok:#3ecf8e;--warn:#f5a524}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+header h1{font-size:18px;margin:0;font-weight:650}
+.chip{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
+.chip.on{background:rgba(62,207,142,.15);color:var(--ok)}
+nav{display:flex;gap:6px;margin-left:auto}
+nav button{background:none;border:1px solid var(--line);color:var(--dim);padding:6px 12px;border-radius:8px;cursor:pointer}
+nav button.act{color:var(--text);border-color:var(--acc)}
+main{max-width:920px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row label{flex:1}
+.row small{display:block;color:var(--dim);font-size:12px}
+input[type=number],input[type=text],select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit}
+input[type=number]{width:90px}
+.sw{appearance:none;width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;flex:none}
+.sw:before{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.15s}
+.sw:checked{background:var(--acc)}.sw:checked:before{left:21px}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.btn.sec{background:var(--line);color:var(--text)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.now{font-size:17px;font-weight:600;margin:2px 0 4px}
+.dim{color:var(--dim);font-size:13px}
+.ctl{display:flex;gap:8px;align-items:center;margin:12px 0}
+.ctl .btn{min-width:52px;font-size:18px;padding:8px 12px}
+input[type=range]{flex:1;accent-color:var(--acc)}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:60vh;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all}
+ul.songs{list-style:none;margin:8px 0 0;padding:0;max-height:300px;overflow:auto}
+ul.songs li{display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line);font-size:13px}
+ul.songs li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.songs li b{color:var(--acc);font-weight:600}
+.x{background:none;border:0;color:var(--dim);cursor:pointer;font-size:15px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:9px 16px;border-radius:9px;display:none}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>GTAVI XML Patch <span id="ver" class="dim"></span></h1>
+  <span id="game" class="chip">Inget spel</span>
+  <nav>
+    <button data-p="radio" class="act">Radio</button>
+    <button data-p="weather">Väder</button>
+    <button data-p="patches">Patchar</button>
+    <button data-p="log">Logg</button>
+  </nav>
+</header>
+<main>
+<section id="p-radio">
+  <div class="card">
+    <h2>Custom radio</h2>
+    <div class="now" id="title">–</div>
+    <div class="dim" id="rstate">Spelaren är inte igång</div>
+    <div class="ctl">
+      <button class="btn sec" onclick="rc('prev')">⏮</button>
+      <button class="btn" id="pp" onclick="rc(playing?'pause':'resume')">⏯</button>
+      <button class="btn sec" onclick="rc('next')">⏭</button>
+      <span class="dim">🔊</span><input type="range" id="vol" min="0" max="100" onchange="rset('vol',this.value)">
+      <span id="volv" class="dim" style="width:34px"></span>
+    </div>
+    <div class="row"><label>Radio på<small>Startar spelaren 15 s efter att spelet startat</small></label><input type="checkbox" class="sw" id="r_on" onchange="saveKeys({custom_radio:this.checked?1:0})"></div>
+    <div class="row"><label>Spelas<small>I bil = pausar till fots</small></label>
+      <select id="mode" onchange="rset('mode',this.value)"><option value="car">I bil</option><option value="always">Överallt</option></select></div>
+    <div class="bar"><button class="btn sec" onclick="rc('start')">Starta om spelaren</button>
+      <span class="dim">Sätt spelets egen radio på Off när din musik spelar.</span></div>
+  </div>
+  <div class="card">
+    <h2>Låtar</h2>
+    <div class="bar" style="margin-top:0">
+      <span class="dim">Mapp</span><input type="text" id="folder" value="Jul" size="12">
+      <input type="file" id="files" multiple accept=".mp3,.flac,.ogg,.wav,.png,.jpg">
+      <button class="btn" onclick="upload()">Ladda upp</button>
+      <span id="up" class="dim"></span>
+    </div>
+    <div class="dim" style="margin-top:8px">MP3, FLAC, OGG, WAV. En mapp = en spellista. cover.jpg i mappen = bild.</div>
+    <ul class="songs" id="songs"></ul>
+  </div>
+</section>
+<section id="p-weather" class="hide">
+  <div class="card">
+    <h2>Väder</h2>
+    <div id="wx"></div>
+    <div class="bar"><button class="btn" onclick="saveForm('wx')">Spara</button><span class="dim">Väder och snö ändras direkt (inom 5 s)</span></div>
+  </div>
+</section>
+<section id="p-patches" class="hide">
+  <div class="card">
+    <h2>Patchar</h2>
+    <div id="pt"></div>
+    <div class="bar"><button class="btn" onclick="saveForm('pt')">Spara</button><span class="dim">Starta om spelet efter ändring</span></div>
+  </div>
+</section>
+<section id="p-log" class="hide">
+  <div class="card">
+    <h2>Logg</h2>
+    <div class="bar" style="margin:0 0 10px"><button class="btn sec" onclick="loadLog()">Uppdatera</button></div>
+    <pre id="log"></pre>
+  </div>
+</section>
+</main>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const WX={weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lås vädret',weather_hold_hours:'Timmar i spelet per väder',
+ weather_interval_min:'Minuter per väder (om timmar = 0)',weather_seed:'Seed (0 = slump)',weather_snow:'Snö',snow_intensity:'Snömängd'};
+const LBL={auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',fps:'FPS-tak (30–60, 0 = av)',
+ res_pct:'Upplösning i % av 4K (25–66, 0 = av)',refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
+const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
+const HIDE=['custom_radio','radio_volume','radio_mode'];
+let cfg=[],playing=false;
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('act',x==b));
+ document.querySelectorAll('main section').forEach(s=>s.classList.toggle('hide',s.id!='p-'+b.dataset.p));
+ if(b.dataset.p=='log')loadLog()});
+async function api(p,o){const r=await fetch(p,o);if(!r.ok)throw new Error(await r.text());return r}
+function parseCfg(t){const out=[];let desc=[];for(const l of t.split('\n')){const s=l.trim();
+ if(s.startsWith('#')){desc.push(s.replace(/^#\s?/,''));continue}
+ const i=s.indexOf('=');if(i>0){out.push({k:s.slice(0,i).trim(),v:s.slice(i+1).trim(),d:desc.slice(-1)[0]||''})}
+ if(!s.startsWith('#'))desc=[]}return out}
+function field(c){
+ if(c.k=='weather_lock')return `<select data-k="${c.k}">${LOCKS.map(n=>`<option ${n==c.v?'selected':''}>${n}</option>`).join('')}</select>`;
+ if(c.k=='snow_intensity')return `<select data-k="${c.k}">${[1,2,3].map(n=>`<option value="${n}" ${n==c.v?'selected':''}>${['Lite','Normal','Mycket'][n-1]}</option>`).join('')}</select>`;
+ if(c.k=='refresh_hz')return `<select data-k="${c.k}">${['auto','120','60'].map(n=>`<option ${n==c.v?'selected':''}>${n}</option>`).join('')}</select>`;
+ if((c.v=='0'||c.v=='1')&&!/^(fps|res_pct|weather_seed|weather_hold_hours|weather_interval_min)$/.test(c.k))
+  return `<input type="checkbox" class="sw" data-k="${c.k}" ${c.v=='1'?'checked':''}>`;
+ return `<input type="number" data-k="${c.k}" value="${c.v}">`}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function render(){
+ const wx=[],pt=[];
+ for(const c of cfg){if(HIDE.includes(c.k))continue;
+  const row=`<div class="row"><label>${esc(WX[c.k]||LBL[c.k]||c.d||c.k)}<small>${esc(c.k)}</small></label>${field(c)}</div>`;
+  (c.k in WX?wx:pt).push(row)}
+ $('wx').innerHTML=wx.join('');$('pt').innerHTML=pt.join('');
+ const g=k=>(cfg.find(c=>c.k==k)||{}).v;
+ $('r_on').checked=g('custom_radio')=='1';$('mode').value=g('radio_mode')||'car';
+ if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}
+async function loadCfg(){cfg=parseCfg(await (await api('/api/config')).text());render()}
+async function saveKeys(o){const body=Object.entries(o).map(([k,v])=>k+'='+v).join('\n')+'\n';
+ try{const r=await api('/api/config',{method:'POST',body});toast(await r.text());await loadCfg()}catch(e){toast('Fel: '+e.message)}}
+function saveForm(id){const o={};$(id).querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.type=='checkbox'?(e.checked?1:0):e.value);saveKeys(o)}
+async function rc(c){try{await api('/api/radio?c='+c,{method:'POST'});setTimeout(status,400)}catch(e){toast('Fel: '+e.message)}}
+async function rset(k,v){if(k=='vol')$('volv').textContent=v;try{await api('/api/radio?'+k+'='+encodeURIComponent(v),{method:'POST'});loadCfg()}catch(e){toast('Fel: '+e.message)}}
+async function status(){try{const s=await (await api('/api/status')).json();
+ $('ver').textContent='v'+s.version;const g=$('game');g.textContent=s.game?'Spelet körs · '+s.patches+' patchar':'Inget spel';g.classList.toggle('on',!!s.game);
+ const m=/^(playing|paused) (\d+)\/(\d+) vol (\d+) mode (\w+) ?(.*)$/.exec(s.radio||'');
+ if(m){playing=m[1]=='playing';$('title').textContent=m[6]||'–';$('rstate').textContent=(playing?'Spelar':'Pausad')+' · låt '+m[2]+' av '+m[3]+(m[5]=='car'?' · bara i bil':'')}
+ else{playing=false;$('title').textContent='–';$('rstate').textContent=s.radio_on?(s.songs?'Spelaren är inte igång (startar när spelet går)':'Inga låtar uppladdade'):'Radio av'}
+ $('pp').textContent=playing?'⏸':'▶'}catch(e){}}
+async function songs(){try{const s=await (await api('/api/songs')).json();
+ $('songs').innerHTML=s.map(f=>`<li><span><b>${esc(f.folder||'(ingen mapp)')}</b> ${esc(f.name)}</span><button class="x" title="Ta bort" onclick="del('${encodeURIComponent(f.folder)}','${encodeURIComponent(f.name)}')">✕</button></li>`).join('')||'<li><span class="dim">Inga låtar än</span></li>'}catch(e){}}
+async function del(f,n){if(!confirm('Ta bort '+decodeURIComponent(n)+'?'))return;await api(`/api/delete?folder=${f}&name=${n}`,{method:'POST'});songs()}
+async function upload(){const fs=[...$('files').files];if(!fs.length)return toast('Välj filer först');const folder=$('folder').value.trim();
+ for(let i=0;i<fs.length;i++){$('up').textContent=`${i+1}/${fs.length}: ${fs[i].name}`;
+  try{await api(`/api/upload?folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(fs[i].name)}`,{method:'POST',body:fs[i]})}
+  catch(e){toast('Fel: '+e.message);$('up').textContent='';return}}
+ $('up').textContent=`${fs.length} uppladdade`;$('files').value='';songs();rc('start')}
+async function loadLog(){const t=await (await api('/api/log')).text();const p=$('log');p.textContent=t;p.scrollTop=p.scrollHeight}
+loadCfg();status();songs();setInterval(status,3000);
+</script>
+</body>
+</html>

@@ -68,3 +68,9 @@ Waiting on hardware results from the user. Do not change patch code before these
 - 2026-12-19: Smooth steering (Diner0l v1.0, MIT, repo unchanged since 2026-12-09) back on request ("Kan man hämta in smooth driving"). Same relocated version as before: cave 0x09369380-0x093694b8, hook 0x08812d39, state 0x0ebc5f00. On by default in the ELF. Emulator tests restored.
 - 2026-12-19: throttle build reverted. The user wants only the released repo version (steering only): "Jag sa bara denna". Don't add the --throttle variant again.
 - 2026-12-19: refresh_hz default is now auto (as ViceTuner 1.32: auto and 120 both try 120 Hz with 60 Hz fallback); 0/60 = off. Existing configs keep their value. Branch only, not released (v1.0.4 has refresh_hz=120).
+
+## Web UI + Custom radio (2026-12-21)
+- User: "Gör en Web ui och bygg in radion i våran". test10: web UI thread on port 8095 (payload/web.h, page payload/web_ui.html -> web_ui.h via gen_payload.py). Custom radio = VI-Patch vi-radio.elf (559144 B, unmodified, payload/third_party/vi_radio_elf.h) sent to the loader on 127.0.0.1:9021 15 s after attach; radio.txt written (mode, volume, autostart=1). Player standalone: own vehicle detection (mode=car), speaker service in ShellUI.
+- NOT the in-wheel "Custom" station: VI-Patch's station needs ~1000 lines (own memory block, wave inject cave, UI table, name capture, wheel callbacks). Possible later step.
+- Not tested on hardware: loader on 9021 present on the user's setup? Player started ("radio: player started")? Sound? Web UI reachable?
+

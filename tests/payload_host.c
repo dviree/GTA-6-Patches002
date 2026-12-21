@@ -1,5 +1,5 @@
 /* Host test of payload/main.c (config, patch apply, Markov weather) on fake memory.
- * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host && /tmp/xp_host   (must print FAILS: 0) */
+ * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host   (must print FAILS: 0) */
 #define HOST_TEST 1
 #include <stdint.h>
 #include <stdio.h>
@@ -12,6 +12,12 @@
 #endif
 #define XP_GUARD_PATH "/tmp/xp_host_applying.guard"
 #define XP_PLDMGR_PORT 18084
+#define XP_RADIO_DIR "/tmp/xp_host_radio"
+#define XP_RADIO_USB "/tmp/xp_host_nousb%d"
+#define XP_LOADER_PORT 18021
+#define XP_RADIO_CTL_PORT 18112
+#define XP_RADIO_LOCK_PORT 18118
+#define XP_WEB_PORT 18095
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -260,5 +266,60 @@ int main(void){
     close(ls);
     CHECK(pm_self_update()==1, "update: info -> status -> update -> launch, new copy started");
     waitpid(ch,0,0); }
+  /* ---- radio + web UI ---- */
+  { config_defaults(); config_save(); g_radio_mode=1; g_radio_vol=40; config_save(); config_load();
+    CHECK(g_radio==1 && g_radio_vol==40 && g_radio_mode==1 && g_web==1, "config: custom_radio / radio_volume / radio_mode / web_ui saved and read");
+    config_defaults(); config_save();
+    CHECK(cfg_update("weather_lock=hurricane\nradio_volume=55\nbogus=1\nfps=4;5\n")==3, "web: config keys changed (unknown key ignored)");
+    config_load(); CHECK(g_wx_lock==12 && g_radio_vol==55 && g_fps==45, "web: changed config reads back (value sanitized)");
+    CHECK(cfg_update("weather_lock=hurricane\n")==0, "web: same value = nothing changed");
+    char v[64]; web_q("x=1&folder=Jul%20s%C3%A5nger&name=a+b.mp3","folder",v,sizeof v);
+    CHECK(!strcmp(v,"Jul s\xc3\xa5nger"), "web: query value URL-decoded");
+    CHECK(web_file_ok("a b.mp3") && web_file_ok("cover.jpg") && !web_file_ok("../x.mp3") && !web_file_ok("a/b.mp3") &&
+          !web_file_ok("x.txt") && !web_file_ok(".x.mp3"), "web: only plain music / cover names");
+    system("rm -rf /tmp/xp_host_radio");
+    CHECK(rd_start("test")==-1, "radio: no music -> not started");
+    mkdir("/tmp/xp_host_radio",0777); mkdir("/tmp/xp_host_radio/Jul",0777);
+    FILE *mf=fopen("/tmp/xp_host_radio/Jul/a.mp3","w"); fputs("x",mf); fclose(mf);
+    CHECK(rd_music()==1, "radio: song in a subfolder counted");
+    int ls=socket(AF_INET,SOCK_STREAM,0), one=1; setsockopt(ls,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);
+    struct sockaddr_in sa={0}; sa.sin_family=AF_INET; sa.sin_port=htons(18021); sa.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    bind(ls,(struct sockaddr*)&sa,sizeof sa); listen(ls,2);
+    pid_t ch=fork();
+    if(ch==0){ int c=accept(ls,0,0); static char b[1<<20]; long t=0; ssize_t r;
+      while((r=read(c,b,sizeof b))>0) t+=r;
+      FILE *o=fopen("/tmp/xp_host_loader.txt","w"); fprintf(o,"%ld %d",t,b[1]=='E'); fclose(o); _exit(0); }
+    close(ls);
+    g_radio_vol=70; g_radio_mode=0;
+    CHECK(rd_start("test")==0, "radio: player sent to the loader");
+    waitpid(ch,0,0);
+    long got=0; int elf=0; FILE *lf=fopen("/tmp/xp_host_loader.txt","r"); fscanf(lf,"%ld %d",&got,&elf); fclose(lf);
+    CHECK(got==(long)vi_radio_elf_len && got==559144, "radio: the whole vi-radio.elf (559144 bytes) reached the loader");
+    char rt[512]={0}; FILE *tf=fopen("/tmp/xp_host_radio/radio.txt","r"); fread(rt,1,sizeof rt-1,tf); fclose(tf);
+    CHECK(strstr(rt,"mode=car\n") && strstr(rt,"volume=70\n") && strstr(rt,"autostart=1\n") && strstr(rt,"shuffle=1\n"), "radio: radio.txt written (car, 70, autostart, shuffle)");
+    /* web server */
+    g_running=1; CHECK(web_start()==0, "web: server started");
+    #define HTTP(req, out) do{ int c=socket(AF_INET,SOCK_STREAM,0); struct sockaddr_in w={0}; w.sin_family=AF_INET; w.sin_port=htons(18095); \
+      w.sin_addr.s_addr=htonl(INADDR_LOOPBACK); connect(c,(struct sockaddr*)&w,sizeof w); write(c,req,strlen(req)); \
+      int k=0,r; while((r=read(c,out+k,sizeof(out)-1-k))>0) k+=r; out[k]=0; close(c);}while(0)
+    static char out[300000];
+    HTTP("GET / HTTP/1.1\r\nHost: x\r\n\r\n", out);
+    CHECK(strstr(out,"200 OK") && strstr(out,"<!DOCTYPE html>") && strstr(out,"Custom radio"), "web: page served");
+    HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"\"songs\":1") && strstr(out,"\"radio_on\":1"), "web: status JSON");
+    HTTP("POST /api/upload?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
+    struct stat st; CHECK(strstr(out,"200 OK") && !stat("/tmp/xp_host_radio/Jul/b c.mp3",&st) && st.st_size==5, "web: song uploaded into the folder");
+    HTTP("POST /api/upload?folder=Jul&name=..%2Fx.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
+    CHECK(strstr(out,"400"), "web: path in a name refused");
+    HTTP("GET /api/songs HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"\"folder\":\"Jul\",\"name\":\"b c.mp3\""), "web: song list");
+    HTTP("POST /api/delete?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"200 OK") && stat("/tmp/xp_host_radio/Jul/b c.mp3",&st), "web: song deleted");
+    HTTP("POST /api/config HTTP/1.1\r\nContent-Length: 19\r\n\r\nweather_lock=sunny\n", out);
+    config_load(); CHECK(strstr(out,"200 OK") && g_wx_lock==1, "web: config saved through POST");
+    HTTP("POST /api/radio?vol=33 HTTP/1.1\r\n\r\n", out);
+    config_load(); CHECK(strstr(out,"200 OK") && g_radio_vol==33, "web: radio volume set and saved");
+    HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
+    config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }
   printf("FAILS: %d\n",fails); return fails;
 }

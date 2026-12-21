@@ -1,0 +1,188 @@
+/* radio.h -- Custom radio: your own music while you drive.
+ *
+ * Uses VI-Patch's radio player (vi-radio.elf by ZiZc3 and lowbit, MP3 / FLAC /
+ * OGG / WAV decoders from dr_libs and stb_vorbis), embedded unmodified in
+ * third_party/vi_radio_elf.h. The same player GTAVI CustomPatch v1.6.0 embeds.
+ * It runs as its own process (sent to the ELF loader on 127.0.0.1:9021), plays
+ * through its speaker service in SceShellUI and reads GTA VI's memory itself:
+ * with radio_mode=car it only plays while you sit in a vehicle.
+ *   music:   /data/vi-patch/radio/ (subfolders = playlists) or USB:/radio/
+ *   control: UDP 127.0.0.1:9112 (next, prev, pause, resume, vol N, mode car|always, status, stop)
+ * Not the in-game "Custom" station of the radio wheel: the player plays next to
+ * the game, so set the game radio to Off while it plays.
+ * Included by main.c. */
+#include <dirent.h>
+#include <strings.h>
+#include <sys/stat.h>
+
+#include "third_party/vi_radio_elf.h"
+
+#ifndef XP_RADIO_DIR
+#define XP_RADIO_DIR "/data/vi-patch/radio"
+#endif
+#ifndef XP_RADIO_USB
+#define XP_RADIO_USB "/mnt/usb%d/radio"
+#endif
+#ifndef XP_LOADER_PORT
+#define XP_LOADER_PORT 9021
+#endif
+#ifndef XP_RADIO_CTL_PORT
+#define XP_RADIO_CTL_PORT 9112
+#endif
+#ifndef XP_RADIO_LOCK_PORT
+#define XP_RADIO_LOCK_PORT 9118
+#endif
+#define XP_RADIO_DELAY_MS 15000ul
+
+static struct { uint32_t pid; int started; } rdo;
+
+static int rd_is_audio(const char *n) {
+    const char *d = strrchr(n, '.');
+    return d && (!strcasecmp(d, ".mp3") || !strcasecmp(d, ".flac") || !strcasecmp(d, ".wav") || !strcasecmp(d, ".ogg"));
+}
+
+/* Songs in a folder and its subfolders (one level, like the player). */
+static int rd_count(const char *p, int depth) {
+    DIR *d = opendir(p);
+    struct dirent *e;
+    int n = 0;
+    while (d && (e = readdir(d))) {
+        char sub[512];
+        struct stat st;
+        if (e->d_name[0] == '.') continue;
+        if (rd_is_audio(e->d_name)) { n++; continue; }
+        snprintf(sub, sizeof(sub), "%s/%s", p, e->d_name);
+        if (depth && !stat(sub, &st) && S_ISDIR(st.st_mode)) n += rd_count(sub, depth - 1);
+    }
+    if (d) closedir(d);
+    return n;
+}
+
+static int rd_music(void) {
+    int n = rd_count(XP_RADIO_DIR, 1);
+    for (int u = 0; u < 8; u++) {
+        char p[64];
+        snprintf(p, sizeof(p), XP_RADIO_USB, u);
+        n += rd_count(p, 1);
+    }
+    return n;
+}
+
+static void rd_addr(struct sockaddr_in *a, uint16_t port) {
+    memset(a, 0, sizeof(*a));
+    a->sin_family = AF_INET;
+    a->sin_port = htons(port);
+    a->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+}
+
+/* The player holds UDP 127.0.0.1:9118 while it runs. */
+static int rd_running(void) {
+    struct sockaddr_in a;
+    int s = socket(AF_INET, SOCK_DGRAM, 0), busy;
+    if (s < 0) return 0;
+    rd_addr(&a, XP_RADIO_LOCK_PORT);
+    busy = bind(s, (struct sockaddr *)&a, sizeof(a)) != 0;
+    close(s);
+    return busy;
+}
+
+static void rd_cmd(const char *cmd) {
+    struct sockaddr_in a;
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) return;
+    rd_addr(&a, XP_RADIO_CTL_PORT);
+    sendto(s, cmd, strlen(cmd), 0, (struct sockaddr *)&a, sizeof(a));
+    close(s);
+}
+
+/* "playing 3/12 vol 70 mode car <title>" from the player, or "" when it doesn't answer. */
+static void rd_status(char *out, size_t n) {
+    struct sockaddr_in a;
+    struct timeval tv = { 0, 300000 };
+    ssize_t r = -1;
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    out[0] = 0;
+    if (s < 0) return;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    rd_addr(&a, XP_RADIO_CTL_PORT);
+    if (sendto(s, "status", 6, 0, (struct sockaddr *)&a, sizeof(a)) == 6) r = recv(s, out, n - 1, 0);
+    out[r > 0 ? r : 0] = 0;
+    close(s);
+}
+
+/* radio.txt of the player: our mode / volume, shuffle on, playing right away; other lines kept. */
+static void rd_write_txt(void) {
+    char buf[2048], out[2400];
+    size_t n = 0, o = 0;
+    FILE *f;
+    mkdir("/data/vi-patch", 0777);
+    mkdir(XP_RADIO_DIR, 0777);
+    if ((f = fopen(XP_RADIO_DIR "/radio.txt", "r"))) { n = fread(buf, 1, sizeof(buf) - 1, f); fclose(f); }
+    buf[n] = 0;
+    o = (size_t)snprintf(out, sizeof(out),
+                         "# Written by GTAVI XML Patch (config.txt: custom_radio, radio_volume, radio_mode)\n"
+                         "mode=%s\nvolume=%u\nautostart=1\n", g_radio_mode ? "always" : "car", g_radio_vol);
+    for (char *l = buf; *l && o < sizeof(out) - 300;) {
+        char *e = strchr(l, '\n');
+        size_t len = e ? (size_t)(e - l) + 1 : strlen(l);
+        if (strncmp(l, "mode=", 5) && strncmp(l, "volume=", 7) && strncmp(l, "autostart=", 10) && l[0] != '#' &&
+            len < 200) {
+            memcpy(out + o, l, len);
+            o += len;
+            if (out[o - 1] != '\n') out[o++] = '\n';
+        }
+        l += len;
+    }
+    if (!strstr(out, "\nshuffle=")) o += (size_t)snprintf(out + o, sizeof(out) - o, "shuffle=1\n");
+    if ((f = fopen(XP_RADIO_DIR "/radio.txt", "w"))) { fwrite(out, 1, o, f); fclose(f); }
+}
+
+static int rd_to_loader(void) {
+    struct sockaddr_in a;
+    size_t off = 0;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    rd_addr(&a, XP_LOADER_PORT);
+    if (s < 0 || connect(s, (struct sockaddr *)&a, sizeof(a))) { if (s >= 0) close(s); return -1; }
+    while (off < vi_radio_elf_len) {
+        ssize_t k = write(s, vi_radio_elf + off, vi_radio_elf_len - off);
+        if (k <= 0) break;
+        off += (size_t)k;
+    }
+    close(s);
+    return off == vi_radio_elf_len ? 0 : -1;
+}
+
+/* Starts (or restarts, so new songs are found) the player. 0 = sent to the loader. */
+static int rd_start(const char *why) {
+    int songs;
+    if (!g_radio) { logmsg("INFO", "radio: custom_radio=0 (off)"); return -1; }
+    mkdir("/data/vi-patch", 0777);
+    mkdir(XP_RADIO_DIR, 0777);
+    if (!(songs = rd_music())) {
+        logmsg("INFO", "radio: no music in " XP_RADIO_DIR " or USB:/radio, player not started");
+        return -1;
+    }
+    if (rd_running()) {
+        unsigned long t = elapsed_ms();
+        rd_cmd("stop");
+        while (rd_running() && elapsed_ms() - t < 2000ul) usleep(50000);
+    }
+    rd_write_txt();
+    if (rd_to_loader()) {
+        FILE *f = fopen(XP_DATA_DIR "/vi-radio.elf", "wb");
+        if (f) { fwrite(vi_radio_elf, 1, vi_radio_elf_len, f); fclose(f); }
+        logmsg("WARN", "radio: ELF loader 127.0.0.1:%u not reachable: send " XP_DATA_DIR "/vi-radio.elf yourself", XP_LOADER_PORT);
+        return -1;
+    }
+    logmsg("OK", "radio: player started (%s, %d songs, mode %s, volume %u)", why, songs, g_radio_mode ? "always" : "car",
+           g_radio_vol);
+    return 0;
+}
+
+/* Once per game, 15 s after attach: (re)start the player. */
+static void radio_tick(uint32_t pid, unsigned long now) {
+    if (rdo.pid != pid) { rdo.pid = pid; rdo.started = 0; }
+    if (rdo.started || now - g_attach_ms < XP_RADIO_DELAY_MS) return;
+    rdo.started = 1;
+    if (g_radio) rd_start("game start");
+}
