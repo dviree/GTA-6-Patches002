@@ -279,27 +279,32 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
     return 1;
 }
 
-static int apply_all(uint32_t pid, uint64_t base) {
-    int n = 0;
-    uint8_t on[XP_GROUP_COUNT];
-    memcpy(on, g_on, sizeof(on));
+/* the patches that go in: g_on, then the exclusive pairs, weather_fix vs Markov and pro_auto; log = say why */
+static void effective_on(uint8_t on[XP_GROUP_COUNT], int log) {
+    memcpy(on, g_on, XP_GROUP_COUNT);
     for (unsigned e = 0; e < sizeof(EXCLUSIVE) / sizeof(EXCLUSIVE[0]); e++) {
         int a = group_index(EXCLUSIVE[e][0]), b = group_index(EXCLUSIVE[e][1]);
         if (a >= 0 && b >= 0 && on[a] && on[b]) {
-            logmsg("WARN", "%s and %s are both on: %s SKIPPED", EXCLUSIVE[e][0], EXCLUSIVE[e][1], EXCLUSIVE[e][1]);
+            if (log) logmsg("WARN", "%s and %s are both on: %s SKIPPED", EXCLUSIVE[e][0], EXCLUSIVE[e][1], EXCLUSIVE[e][1]);
             on[b] = 0;
         }
     }
     int wf = group_index("weather_fix");
     if (g_markov && wf >= 0 && on[wf]) {
-        logmsg("WARN", "weather_fix uses the weather_markov hook: weather_fix SKIPPED");
+        if (log) logmsg("WARN", "weather_fix uses the weather_markov hook: weather_fix SKIPPED");
         on[wf] = 0;
     }
     int sky = group_index("pssr_sky_flash_fix_ps5_pro");
     if (g_pro_auto && sky >= 0 && !on[sky] && xp_is_pro() == 1) {
-        logmsg("INFO", "PS5 Pro: pssr_sky_flash_fix_ps5_pro on (pro_auto=1)");
+        if (log) logmsg("INFO", "PS5 Pro: pssr_sky_flash_fix_ps5_pro on (pro_auto=1)");
         on[sky] = 1;
     }
+}
+
+static int apply_all(uint32_t pid, uint64_t base) {
+    int n = 0;
+    uint8_t on[XP_GROUP_COUNT];
+    effective_on(on, 1);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
         if (!on[i]) continue;
         int r = apply_group(pid, base, &XP_GROUPS[i]);
@@ -1002,6 +1007,7 @@ int main(void) {
     uint64_t base = 0;
     int replaced = 0;
     unsigned long last_scan = 0, last_update = 0;
+    time_t cfg_mtime = 0;
     int update_checked = 0;
 
     ps5_sys_init_clock();
@@ -1020,6 +1026,7 @@ int main(void) {
         if (config_save() == 0) logmsg("INFO", "created default config at %s", XP_CONFIG_PATH);
     }
     if (g_web && !web_start()) tile_setup();
+    fg_write_xml();
     fg_start();
     notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
@@ -1037,6 +1044,15 @@ int main(void) {
         if (now - last_scan >= (pid ? 500ul : (!g_fg && g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
+            /* config.txt changed while no game runs: FGNG's copy of our patches made anew for the next start */
+            struct stat cst;
+            if (!pid && !p && !stat(XP_CONFIG_PATH, &cst) && cst.st_mtime != cfg_mtime) {
+                if (cfg_mtime) {
+                    if (config_load() != 0) { config_defaults(); config_save(); }
+                    fg_write_xml();
+                }
+                if (!stat(XP_CONFIG_PATH, &cst)) cfg_mtime = cst.st_mtime;
+            }
             if (p != pid) {
                 if (pid) logmsg("INFO", "GTA VI pid %u exited", pid);
                 pid = 0; base = 0; hz.pending = 0;

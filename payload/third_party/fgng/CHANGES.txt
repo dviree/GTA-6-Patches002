@@ -1,0 +1,13 @@
+FGNG 1.0.0 (https://github.com/Swordpdf/ps5-fgng, tag v1.0.0, commit 7360192), GPL-3.0-or-later (LICENSE).
+Copied into GTAVI XML Patch: loader/, games/, common/, switches/ and the headers of core/ and gpu/ as they are,
+webui_bin.c made by its tools/gen_webui.py, bin/ (see ../../fgng_blobs.S).
+
+Changed here:
+- loader/main.c is built with -Dmain=fgng_main (payload/Makefile): it runs as a thread of GTAVI_XML_Patch.elf.
+- loader/patch.c (2026-12-21): the entries of patches/gtavi_xml_patch.xml, the file GTAVI_XML_Patch.elf writes with
+  the patches it has on, are always wanted (not by xml_patches), so NG applies them at the launch stop and plans its
+  own pieces in the code padding clear of them.
+- loader/patch.c ng_patch_plan_pad (2026-12-21): the order of the plan levels keeps the XML entries clear before it keeps
+  the empty VI-Patch places clear ({ 2, 0 } and { 1, 0 } before { 0, 1 }). With GTAVI XML Patch's six caves in, the
+  old order planned NG's pieces over them; the new one places all four (launch blob 0x8f69500, flip stub 0x8f69b00,
+  upscaler piece 0x8f6a300, menu code 0x8f6ae40, by NG's own ng_place_plan on the host).

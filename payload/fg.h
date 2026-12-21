@@ -16,12 +16,23 @@ static int xp_is_pro(void) {
 #else
 int64_t sceKernelGetDirectMemorySize(void);
 int fgng_main(void);
+int ng_console_read(const char *path); /* FGNG loader/screen.c: 0 not known, 1 base PS5, 2 PS5 Pro */
 static int xp_is_pro(void) {
     long long b = (long long)sceKernelGetDirectMemorySize();
+    /* before a game runs this process's reading is not the console's (seen on hardware: "console not known"):
+     * then what FGNG kept from its last launch stop */
+    if (b < (8ll << 30)) {
+        int m = ng_console_read("/data/ps5-fg-ng/state/console.txt");
+        return m == 2 ? 1 : m == 1 ? 0 : -1;
+    }
+    return b >= (13056ll << 20);
+}
 #endif
+#ifdef HOST_TEST
     if (b < (8ll << 30)) return -1;
     return b >= (13056ll << 20);
 }
+#endif
 
 static int g_fg_started;
 
@@ -58,4 +69,60 @@ static int fg_start(void) {
            pro == 1 ? "PS5 Pro" : pro == 0 ? "base PS5" : "console not known",
            pro == 1 ? "40 -> 120, PSSR 35 %" : "30 -> 60");
     return 0;
+}
+
+/* Our patches for FGNG: with frame_gen=1 FGNG puts its own code in the same .text padding as our caves, at the game's
+ * launch stop, before this ELF writes anything (seen on hardware: its pieces at 0x8f69300.. took the places of
+ * smooth steering and the others). So the patches that are on go to FGNG as XML entries in its patches folder
+ * (only those with code in the padding; third_party/fgng/CHANGES.txt: that file's entries are always wanted): FGNG writes them at the launch stop and
+ * plans its pieces clear of them. apply_all later finds them in (APPLIED(already)). Written at start and after each
+ * change of config.txt while no game runs; removed with frame_gen=0. */
+#ifndef XP_FG_XML_DIR
+#define XP_FG_XML_DIR "/data/ps5-fg-ng/patches"
+#endif
+#define XP_FG_XML XP_FG_XML_DIR "/gtavi_xml_patch.xml"
+
+static int fg_write_xml(void) {
+    uint8_t on[XP_GROUP_COUNT];
+    int n = 0;
+    if (!g_fg) {
+        unlink(XP_FG_XML);
+        return 0;
+    }
+    effective_on(on, 0);
+    mkdir("/data/ps5-fg-ng", 0777);
+    mkdir(XP_FG_XML_DIR, 0777);
+    FILE *f = fopen(XP_FG_XML ".tmp", "w");
+    if (!f) {
+        logmsg("WARN", "frame_gen: " XP_FG_XML " not written");
+        return -1;
+    }
+    fprintf(f, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+               "<!-- written by GTAVI XML Patch v" XP_VERSION " at each start and config change: the patches it has on,"
+               " for FGNG. Do not edit: change config.txt or the web UI. -->\n<Patch>\n");
+    for (uint32_t g = 0; g < XP_GROUP_COUNT; g++) {
+        int cave = 0;
+        for (uint32_t i = 0; i < XP_GROUPS[g].count; i++)
+            cave |= XP_GROUPS[g].lines[i].rva >= XP_CAVE_LO && XP_GROUPS[g].lines[i].rva < XP_CAVE_HI;
+        /* only the patches with code in the padding: the rest needs no room kept, and several are FGNG's own
+         * built-in patches too (close game fix, no motion blur, ...) */
+        if (!on[g] || !cave) continue;
+        fprintf(f, "  <Metadata Name=\"GTAVI XML Patch: %s\" Author=\"GTAVI XML Patch\">\n    <PatchList>\n",
+                XP_GROUPS[g].name);
+        for (uint32_t i = 0; i < XP_GROUPS[g].count; i++) {
+            const struct xp_line *l = &XP_GROUPS[g].lines[i];
+            fprintf(f, "      <Line Type=\"bytes\" Address=\"0x%08x\" Value=\"", l->rva + 0x400000u);
+            for (uint32_t k = 0; k < l->len; k++) fprintf(f, "%02x", l->data[k]);
+            fprintf(f, "\"/>\n");
+        }
+        fprintf(f, "    </PatchList>\n  </Metadata>\n");
+        n++;
+    }
+    fprintf(f, "</Patch>\n");
+    if (fclose(f) != 0 || rename(XP_FG_XML ".tmp", XP_FG_XML) != 0) {
+        logmsg("WARN", "frame_gen: " XP_FG_XML " not written");
+        return -1;
+    }
+    logmsg("INFO", "frame_gen: %d patches handed to FGNG (" XP_FG_XML "): it writes them at the game's start", n);
+    return n;
 }

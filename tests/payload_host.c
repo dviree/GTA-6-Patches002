@@ -18,6 +18,7 @@
 #define XP_RADIO_CTL_PORT 18112
 #define XP_RADIO_LOCK_PORT 18118
 #define XP_WEB_PORT 18095
+#define XP_FG_XML_DIR "/tmp/xp_host_fgng"
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -335,6 +336,11 @@ int main(void){
       CHECK(memcmp(MEM+L->rva,L->data,L->len)==0, "pro_auto: PS5 Pro -> PSSR sky flash fix applied");
       memset(MEM+L->rva,0,L->len); g_pro_auto=0; apply_all(1,0);
       CHECK(memcmp(MEM+L->rva,L->data,L->len)!=0, "pro_auto=0: not applied on a Pro"); g_pro_auto=1; xp_test_direct_mem=12438ll<<20; }
+    { system("rm -rf /tmp/xp_host_fgng; mkdir -p /tmp/xp_host_fgng"); g_fg=1; config_defaults();
+      int k=fg_write_xml(); FILE *xf=fopen(XP_FG_XML,"r"); static char xb[200000]; size_t xl=xf?fread(xb,1,sizeof xb-1,xf):0; if(xf)fclose(xf); xb[xl]=0;
+      int st=group_index("smooth_steering"); char want[64]; snprintf(want,sizeof want,"Address=\"0x%08x\"",XP_GROUPS[st].lines[0].rva+0x400000u);
+      CHECK(k==6 && strstr(xb,"GTAVI XML Patch: ") && strstr(xb,want) && !strstr(xb,"AppVer") && !strstr(xb,"No Motion Blur"), "frame_gen: the 6 cave patches on handed to FGNG as XML (no AppVer, not FGNG's built-ins)");
+      system("cp " XP_FG_XML " /tmp/xp_host_fgng_last.xml"); g_fg=0; fg_write_xml(); struct stat xs; CHECK(stat(XP_FG_XML,&xs)!=0, "frame_gen=0: FGNG's copy removed"); g_fg=1; }
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
     config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }

@@ -31,7 +31,7 @@ RESERVED = [(0x09369500, 0x0936956F, 'ELF 120 Hz cave')]
 PATCHES = [
     dict(name='Remove Regional Censorship', src='censorship.s', cave=0x0936AAF0,
          hook=0x0887B8A4, hook_len=8, syms=dict(RET=0x0887B8AC)),
-    dict(name='Autosave Every 5 Minutes', src='autosave.s', cave=0x0936BAA0,
+    dict(name='Autosave Every 5 Minutes', src='autosave.s', cave=0x0936A800,
          hook=0x06974F70, hook_len=6,
          syms=dict(G_STATE=0x0C442F20, G_TIME=0x0EB99610, B1=0x0C443071, B2=0x0C742D72,
                    D1=0x0C45D778, D2=0x0C759740, P=0x0EB6F510, F_SLOT=0x06975940,

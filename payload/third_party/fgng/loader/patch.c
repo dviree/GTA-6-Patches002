@@ -204,7 +204,7 @@ static int hits_blocked(const struct entry *u, uint32_t off, uint32_t bytes, voi
 }
 
 /* an entry's state from its file and settings.txt: not usable (why), off or wanted, and its own xml_<id> line */
-static void entry_rules(struct entry *u, const struct ng_patch_set *set, int psp)
+static void entry_rules(struct entry *u, const struct ng_patch_set *set, int psp, int ours)
 {
     const int level = NG_SW(&P.cfg, xml_patches), unblock = NG_SW(&P.cfg, xml_unblock);
     const struct ng_xml_entry *e = &u->e;
@@ -223,9 +223,11 @@ static void entry_rules(struct entry *u, const struct ng_patch_set *set, int psp
     else if (!unblock && each_line(u, hits_blocked, (void *)set))
         snprintf(u->why, sizeof u->why, "%s", set->blocked_why);
     else
-        u->state = level == 0 || (psp && level < 2) ? X_OFF : X_WANT;
+        u->state = !ours && (level == 0 || (psp && level < 2)) ? X_OFF : X_WANT;
     /* ps5-mvfg's xml-<id>: one entry on or off by its own line (xml_patches 0 still means none) */
     u->chosen = -1;
+    if (ours) /* GTAVI XML Patch (changed there): its own file's entries are always wanted, whatever xml_patches says */
+        return;
     for (unsigned c = 0; c < P.choices; c++)
         if (P.choice_id[c] == e->id)
             u->chosen = P.choice_on[c];
@@ -284,6 +286,8 @@ static void load_file(const char *path, const char *shown, int psp)
     struct file *f = &P.file[fi];
     snprintf(f->shown, sizeof f->shown, "%s", shown);
     f->buf = b, f->len = got, f->psp = psp, f->set = set;
+    /* GTAVI XML Patch (changed there): the file its ELF writes for this start, the patches it has on */
+    const int ours = !psp && strstr(shown, "gtavi_xml_patch") != NULL;
 
     size_t pos = 0;
     int listed = 0, twice = 0;
@@ -303,7 +307,7 @@ static void load_file(const char *path, const char *shown, int psp)
             struct entry *k = &P.ent[seen];
             if (k->state == X_NA) {
                 u->file = fi;
-                entry_rules(u, set, psp);
+                entry_rules(u, set, psp, ours);
                 if (u->state != X_NA) {
                     const struct entry now = *u;
                     *k = now;
@@ -317,7 +321,7 @@ static void load_file(const char *path, const char *shown, int psp)
             continue;
         }
         u->file = fi;
-        entry_rules(u, set, psp);
+        entry_rules(u, set, psp, ours);
         say("  xml_%08x \"%s\": %s%s\n", u->e.id, u->e.name, u->state == X_NA ? "not usable: " : u->state == X_WANT ? "on" : "off",
             u->state == X_NA ? u->why : u->chosen >= 0 ? " (its line in settings.txt)" : "");
         P.ents++;
@@ -711,7 +715,10 @@ int ng_patch_plan_pad(const struct ng_game *game, const uint8_t *raw, struct ng_
      * known piece of other mods kept clear, then the same levels with only those that are there (ps5-mvfg's rule), then
      * level 0 both ways. A known place that is empty now may still be written later by a tool NG does not see, over a
      * live piece of NG's; an XML entry dropped from the marks is NG's to refuse (keep_hit) */
-    static const signed char order[][2] = { { 2, 1 }, { 1, 1 }, { 0, 1 }, { 2, 0 }, { 1, 0 }, { 0, 0 }, { -1, 1 }, { -1, 0 } };
+    /* GTAVI XML Patch (changed there): the XML entries kept clear before the empty VI-Patch places are; FGNG's own order
+     * was { 2, 1 }, { 1, 1 }, { 0, 1 }, { 2, 0 }, { 1, 0 }, { 0, 0 }: with GTAVI XML Patch's caves in, it planned over
+     * them at { 0, 1 } (and refused them) where { 2, 0 } has room for every piece */
+    static const signed char order[][2] = { { 2, 1 }, { 1, 1 }, { 2, 0 }, { 1, 0 }, { 0, 1 }, { 0, 0 }, { -1, 1 }, { -1, 0 } };
     for (unsigned o = 0; copy && o < sizeof order / sizeof order[0] && level < 0; o++) {
         const int most = order[o][0], all = order[o][1];
         memcpy(copy, raw, size);
