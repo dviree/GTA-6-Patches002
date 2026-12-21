@@ -14,6 +14,8 @@ struct eboot_proc {
 void          ps5_sys_init_clock(void);
 unsigned long elapsed_ms(void);
 void          ps5_log_open(const char *log_dir, const char *log_path);
+/* 1 when a process (or its thread) other than this one has this name, e.g. "ps5-fg-ng.elf" */
+int           ps5_proc_named(const char *name);
 void          ps5_sys_cleanup(void);
 
 void notify(const char *fmt, ...);

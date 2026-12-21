@@ -137,20 +137,23 @@ static void rd_write_txt(void) {
     if ((f = fopen(XP_RADIO_DIR "/radio.txt", "w"))) { fwrite(out, 1, o, f); fclose(f); }
 }
 
-static int rd_to_loader(void) {
+/* Sends an ELF to the ELF loader on 127.0.0.1:9021. 0 = all of it sent. */
+static int xp_to_loader(const unsigned char *b, size_t n) {
     struct sockaddr_in a;
     size_t off = 0;
     int s = socket(AF_INET, SOCK_STREAM, 0);
     rd_addr(&a, XP_LOADER_PORT);
     if (s < 0 || connect(s, (struct sockaddr *)&a, sizeof(a))) { if (s >= 0) close(s); return -1; }
-    while (off < vi_radio_elf_len) {
-        ssize_t k = write(s, vi_radio_elf + off, vi_radio_elf_len - off);
+    while (off < n) {
+        ssize_t k = write(s, b + off, n - off);
         if (k <= 0) break;
         off += (size_t)k;
     }
     close(s);
-    return off == vi_radio_elf_len ? 0 : -1;
+    return off == n ? 0 : -1;
 }
+
+static int rd_to_loader(void) { return xp_to_loader(vi_radio_elf, vi_radio_elf_len); }
 
 /* Starts (or restarts, so new songs are found) the player. 0 = sent to the loader. */
 static int rd_start(const char *why) {

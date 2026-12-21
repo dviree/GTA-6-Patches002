@@ -18,6 +18,9 @@
 #define XP_RADIO_CTL_PORT 18112
 #define XP_RADIO_LOCK_PORT 18118
 #define XP_WEB_PORT 18095
+#define XP_FG_DIR "/tmp/xp_host_fgdir"
+#define XP_FG_XML_DIR "/tmp/xp_host_fgng"
+#define XP_FG_BB "/tmp/xp_host_fgng_bb.txt"
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -37,6 +40,7 @@ void notify(const char*f,...){(void)f;} void notify_raw(const char*f,...){(void)
 int lock_instance(const char*a,uint16_t p,int*r){(void)a;(void)p;*r=0;return 0;}
 int eboot_base(uint32_t p,uint64_t*b){(void)p;*b=0;return 0;}
 #include "core/ps5_sys.h"
+#include "core/logrot.h"
 int list_eboot_procs(struct eboot_proc o[MAX_EBOOTS],unsigned*c){(void)o;*c=0;return 0;}
 int vo_syms(uint32_t pid, uint64_t s[3]){(void)pid; s[0]=0x800001000ull; s[1]=0x800002000ull; s[2]=0x800003000ull; return 0;}
 #include "../payload/main.c"
@@ -323,6 +327,50 @@ int main(void){
     config_load(); CHECK(strstr(out,"200 OK") && g_wx_lock==1, "web: config saved through POST");
     HTTP("POST /api/radio?vol=33 HTTP/1.1\r\n\r\n", out);
     config_load(); CHECK(strstr(out,"200 OK") && g_radio_vol==33, "web: radio volume set and saved");
+    g_fg=1; xp_test_fgng_running=0; fg_look(); CHECK(g_fg_on==0, "frame_gen: FGNG not running -> not with it");
+    xp_test_fgng_running=1; fg_look(); CHECK(g_fg_on==1, "frame_gen: ps5-fg-ng.elf running -> with it");
+    g_fg=0; fg_look(); CHECK(g_fg_on==0, "frame_gen=0: FGNG ignored"); g_fg=1;
+    { int st=group_index("smooth_steering"); const struct xp_line *L=&XP_GROUPS[st].lines[0]; uint8_t keep[600];
+      memcpy(keep,MEM+L->rva,L->len); memset(MEM+L->rva,0,L->len); g_on[st]=1; xp_test_fgng_running=1; fg_look(); apply_all(1,0);
+      CHECK(all_byte(MEM+L->rva,L->len,0), "with FGNG: our cave patch not written by us (FGNG's to write)");
+      memcpy(MEM+L->rva,keep,L->len); xp_test_fgng_running=0; fg_look(); }
+    system("rm -rf /tmp/xp_host_fgdir; mkdir -p /tmp/xp_host_fgdir/state");
+    { FILE *c=fopen("/tmp/xp_host_fgdir/state/console.txt","w"); fprintf(c,"pro\n"); fclose(c);
+      xp_test_direct_mem=1ll<<30; CHECK(xp_is_pro()==1, "Pro from FGNG's console.txt before a game runs"); xp_test_direct_mem=12438ll<<20; }
+    { CHECK(fg_settings_xml()==-1, "FGNG settings.txt not there: left alone");
+      FILE *c=fopen("/tmp/xp_host_fgdir/settings.txt","w"); fprintf(c,"version=3\nmode=1\nxml_patches=0\nweb=1\n"); fclose(c);
+      CHECK(fg_settings_xml()==1, "FGNG xml_patches=0 -> 1");
+      char t[256]={0}; c=fopen("/tmp/xp_host_fgdir/settings.txt","r"); fread(t,1,255,c); fclose(c);
+      CHECK(!strcmp(t,"version=3\nmode=1\nxml_patches=1\nweb=1\n"), "FGNG settings: other lines kept");
+      CHECK(fg_settings_xml()==0, "FGNG xml_patches already 1: unchanged");
+      c=fopen("/tmp/xp_host_fgdir/settings.txt","w"); fprintf(c,"version=3\nmode=1"); fclose(c); fg_settings_xml();
+      memset(t,0,sizeof t); c=fopen("/tmp/xp_host_fgdir/settings.txt","r"); fread(t,1,255,c); fclose(c);
+      CHECK(!strcmp(t,"version=3\nmode=1\nxml_patches=1\n"), "FGNG settings: xml_patches=1 added"); }
+    xp_test_direct_mem=13654ll<<20; CHECK(xp_is_pro()==1, "PS5 Pro told apart (13654 MiB)");
+    xp_test_direct_mem=12438ll<<20; CHECK(xp_is_pro()==0, "base PS5 told apart (12438 MiB)");
+    { int sk=group_index("pssr_sky_flash_fix_ps5_pro"); const struct xp_line *L=&XP_GROUPS[sk].lines[0];
+      memset(MEM+L->rva,0,L->len); g_on[sk]=0; g_pro_auto=1; xp_test_direct_mem=12438ll<<20; apply_all(1,0);
+      CHECK(memcmp(MEM+L->rva,L->data,L->len)!=0, "pro_auto: base PS5 -> PSSR sky flash fix not applied");
+      xp_test_direct_mem=13654ll<<20; apply_all(1,0);
+      CHECK(memcmp(MEM+L->rva,L->data,L->len)==0, "pro_auto: PS5 Pro -> PSSR sky flash fix applied");
+      memset(MEM+L->rva,0,L->len); g_pro_auto=0; apply_all(1,0);
+      CHECK(memcmp(MEM+L->rva,L->data,L->len)!=0, "pro_auto=0: not applied on a Pro"); g_pro_auto=1; xp_test_direct_mem=12438ll<<20; }
+    { system("rm -rf /tmp/xp_host_fgng; mkdir -p /tmp/xp_host_fgng"); g_fg=1; config_defaults();
+      int k=fg_write_xml(); FILE *xf=fopen(XP_FG_XML,"r"); static char xb[200000]; size_t xl=xf?fread(xb,1,sizeof xb-1,xf):0; if(xf)fclose(xf); xb[xl]=0;
+      int st=group_index("smooth_steering"); char want[64]; snprintf(want,sizeof want,"Address=\"0x%08x\"",XP_GROUPS[st].lines[0].rva+0x400000u);
+      CHECK(k==6 && strstr(xb,"GTAVI XML Patch: ") && strstr(xb,want) && !strstr(xb,"AppVer") && !strstr(xb,"No Motion Blur"), "frame_gen: the 6 cave patches on handed to FGNG as XML (no AppVer, not FGNG's built-ins)");
+      system("cp " XP_FG_XML " /tmp/xp_host_fgng_last.xml"); g_fg=0; fg_write_xml(); struct stat xs; CHECK(stat(XP_FG_XML,&xs)!=0, "frame_gen=0: FGNG's copy removed"); g_fg=1; }
+    { FILE *l=fopen("/tmp/xp_host_rot.log","w"); fprintf(l,"a\nb\nlast line before the crash\n"); fclose(l);
+      char tl[XP_LOG_TAIL_LINES][256], sm[300]; int nt=0; int r=xp_log_rotate("/tmp/xp_host_rot.log",tl,&nt,sm,sizeof sm);
+      struct stat rs; CHECK(r==0 && nt==3 && !strcmp(tl[2],"last line before the crash") && strstr(sm,"NOT end cleanly") && !stat("/tmp/xp_host_rot-prev.log",&rs) && stat("/tmp/xp_host_rot.log",&rs)!=0, "log: last run without end line -> kept as -prev.log, its last lines carried over");
+      l=fopen("/tmp/xp_host_rot.log","w"); fprintf(l,"x\n%s\n",XP_LOG_END); fclose(l);
+      r=xp_log_rotate("/tmp/xp_host_rot.log",tl,&nt,sm,sizeof sm); CHECK(r==1 && nt==0 && strstr(sm,"ended cleanly"), "log: clean end seen");
+      CHECK(xp_log_rotate("/tmp/xp_host_rot.log",tl,&nt,sm,sizeof sm)==-1, "log: no earlier log"); }
+    { FILE *b=fopen(XP_FG_BB,"w"); fprintf(b,"1 ms 2026-12-21 10:00:00 old line\n"); fclose(b); g_fg_bb_off=-1; fg_bb_tick();
+      b=fopen(XP_FG_BB,"a"); fprintf(b,"596574 ms 2026-12-21 10:41:00 launch: stopped; console PS5 Pro\n"); fclose(b);
+      fflush(stdout); int fd=dup(1); FILE *cap=freopen("/tmp/xp_host_bbout.txt","w",stdout); fg_bb_tick(); fflush(stdout); dup2(fd,1); close(fd); (void)cap; stdout=fdopen(1,"w");
+      char ob[512]={0}; FILE *o=fopen("/tmp/xp_host_bbout.txt","r"); fread(ob,1,sizeof ob-1,o); fclose(o);
+      CHECK(strstr(ob,"[FGNG] launch: stopped; console PS5 Pro") && !strstr(ob,"old line") && !strstr(ob," ms 2026"), "log: FGNG's new black box lines mirrored (head cut, old lines not)"); }
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
     config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }
