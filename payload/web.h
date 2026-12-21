@@ -401,6 +401,9 @@ static void *web_thread(void *arg) {
     return NULL;
 }
 
+#ifndef XP_WEB_BIND_TRIES
+#define XP_WEB_BIND_TRIES 20
+#endif
 static int web_start(void) {
     struct sockaddr_in a;
     int one = 1, ls = socket(AF_INET, SOCK_STREAM, 0);
@@ -411,8 +414,11 @@ static int web_start(void) {
     a.sin_family = AF_INET;
     a.sin_port = htons(XP_WEB_PORT);
     a.sin_addr.s_addr = htonl(INADDR_ANY);
-    if (bind(ls, (struct sockaddr *)&a, sizeof(a)) || listen(ls, 8) || pthread_create(&th, NULL, web_thread, (void *)(intptr_t)ls)) {
-        logmsg("WARN", "web UI: port %u busy, no web UI", XP_WEB_PORT);
+    /* a replaced older ELF may still hold the port for a moment while it ends: up to 10 s */
+    int tries = 0;
+    while (bind(ls, (struct sockaddr *)&a, sizeof(a)) && ++tries < XP_WEB_BIND_TRIES) usleep(500000);
+    if (tries >= XP_WEB_BIND_TRIES || listen(ls, 8) || pthread_create(&th, NULL, web_thread, (void *)(intptr_t)ls)) {
+        logmsg("WARN", "web UI: port %u busy after %d tries, no web UI", XP_WEB_PORT, tries);
         close(ls);
         return -1;
     }

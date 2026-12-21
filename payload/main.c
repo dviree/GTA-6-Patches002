@@ -1072,7 +1072,7 @@ int main(void) {
     fg_write_xml();
     fg_look();
     if (g_fg) fg_settings_xml();
-    notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web ? " | web UI port 8095" : "");
+    notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
     while (g_running) {
