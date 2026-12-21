@@ -1,5 +1,5 @@
 /* Host test of payload/main.c (config, patch apply, Markov weather) on fake memory.
- * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host && /tmp/xp_host   (must print FAILS: 0) */
+ * gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host   (must print FAILS: 0) */
 #define HOST_TEST 1
 #include <stdint.h>
 #include <stdio.h>
@@ -10,9 +10,25 @@
 #ifndef XP_CONFIG_PATH
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #endif
+#define XP_GUARD_PATH "/tmp/xp_host_applying.guard"
+#define XP_PLDMGR_PORT 18084
+#define XP_RADIO_DIR "/tmp/xp_host_radio"
+#define XP_RADIO_USB "/tmp/xp_host_nousb%d"
+#define XP_LOADER_PORT 18021
+#define XP_RADIO_CTL_PORT 18112
+#define XP_RADIO_LOCK_PORT 18118
+#define XP_WEB_PORT 18095
+#include <sys/wait.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 static uint8_t *MEM; static uint64_t MBASE=0, MSIZE=0x10000000;
-int proc_read(uint32_t pid, uint64_t a, uint8_t *o, uint32_t n){(void)pid; if(a<MBASE||a+n>MBASE+MSIZE) return -1; memcpy(o,MEM+(a-MBASE),n); return 0;}
-int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid; if(a<MBASE||a+n>MBASE+MSIZE) return -1; memcpy(MEM+(a-MBASE),d,n); return 0;}
+/* plus a high region (heap above 4 GiB, as the game's snow tables) */
+static uint8_t HI[0x10000];
+#define HIB 0x100000000ull
+static uint8_t *xp_at(uint64_t a, uint32_t n){ if(a>=MBASE&&a+n<=MBASE+MSIZE) return MEM+(a-MBASE); if(a>=HIB&&a+n<=HIB+sizeof HI) return HI+(a-HIB); return NULL; }
+int proc_read(uint32_t pid, uint64_t a, uint8_t *o, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(o,m,n); return 0;}
+int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(m,d,n); return 0;}
 int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){return proc_write(p,a,d,n);}
 void logmsg(const char *l,const char *f,...){va_list ap;va_start(ap,f);printf("[%s] ",l);vprintf(f,ap);printf("\n");va_end(ap);}
 int region_clean_or_matches(const uint8_t*a,const uint8_t*b,size_t n){(void)a;(void)b;(void)n;return 0;}
@@ -42,8 +58,8 @@ int main(void){
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
   memset(g_on,0,sizeof g_on); g_markov=0;
-  g_fps=0; g_res_pct=0; g_refresh_hz=0;
-  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_refresh_hz==120, "config: saved defaults load back (markov on, 10 min)");
+  g_fps=0; g_res_pct=0; g_refresh_hz=60;
+  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==12, "config: 12 patches on by default");
   int n=apply_all(1,0);
@@ -55,7 +71,9 @@ int main(void){
   for(unsigned i=0;i<VT_N(VT_FPS);i++) memcpy(MEM+VT_FPS[i].rva, VT_FPS[i].stock, VT_FPS[i].len);
   for(unsigned i=0;i<VT_N(VT_RES);i++) memcpy(MEM+VT_RES[i].rva, VT_RES[i].stock, VT_RES[i].len);
   *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=33333;
-  CHECK(g_fps==60 && g_res_pct==55 && g_refresh_hz==120, "vt: defaults fps 60, res 55, 120 Hz");
+  CHECK(g_fps==60 && g_res_pct==55 && g_refresh_hz==HZ_AUTO, "vt: defaults fps 60, res 55, refresh auto");
+  { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
+    CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
   CHECK(vt_apply_all(1,0)==2, "vt: fps + res applied on stock bytes");
   CHECK(!memcmp(MEM+0x3f73e51,"\xb8\x3c\x00\x00\x00\x90",6) && !memcmp(MEM+0x40d2be1,"\xb8\x3c\x00\x00\x00\x66\x90",7), "vt: fps writers = mov eax, 60");
   uint32_t w=0,h=0; float sc=vt_scale(55,&w,&h); uint32_t bits; memcpy(&bits,&sc,4);
@@ -64,6 +82,11 @@ int main(void){
   CHECK(vt_apply_all(1,0)==2, "vt: second pass reports already-applied");
   memcpy(MEM+0x3f73e51,"\xb8\x78\x00\x00\x00\x90",6);
   CHECK(vt_apply(1,0,"fps",VT_FPS,VT_N(VT_FPS))==0 && MEM[0x40d2be2]==0x3c, "vt: foreign bytes (ViceTuner 120) -> fps skipped");
+  /* refresh_hz parsing: 120 / auto / 0 / 60 */
+  { const char *in[]={"refresh_hz=120\n","refresh_hz=auto\n","refresh_hz=0\n","refresh_hz=60\n"}; uint32_t want[]={120,HZ_AUTO,60,60}; int good=1;
+    for(int i=0;i<4;i++){ FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs(in[i],cf); fclose(cf); config_load(); if(g_refresh_hz!=want[i]) good=0; }
+    CHECK(good, "config: refresh_hz 120 -> 120, auto -> auto, 0/60 -> off");
+    config_defaults(); config_save(); }
   /* 120 Hz */
   for(unsigned i=0;i<VT_N(VT_HZ);i++) memcpy(MEM+VT_HZ[i].rva, VT_HZ[i].stock, VT_HZ[i].len);
   *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=16666; int fr=1;
@@ -104,8 +127,12 @@ int main(void){
   CHECK(mb[0]==0 && wx.retries==3, "markov: stops after 3 tries");
   *(uint8_t*)(MEM+0xd796d50)=1; int st=wx.state; wx_tick(1,0,31000+600000+1000);
   CHECK(wx.state==st && mb[0]==0, "markov: mission weather override -> nothing changes");
-  *(uint8_t*)(MEM+0xd796d50)=0; wx_tick(1,0,31000+600000+2000);
-  CHECK(mb[0]==1, "markov: after the interval a new weather is requested");
+  *(uint8_t*)(MEM+0xd796d50)=0;
+  { unsigned long t=31000+600000+2000; int st0=wx.state;
+    for(int h=1;h<=47;h++){ *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=(uint32_t)(h%24); t+=2000; mb[0]=0; wx_tick(1,0,t); }
+    CHECK(wx.hours==47 && wx.state==st0, "markov: weather held for 47 game hours (game clock)");
+    *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=0; t+=2000; wx_tick(1,0,t); t+=16000; mb[0]=0; set_cycle(0x1); wx_tick(1,0,t);
+    CHECK(mb[0]==1 && wx.hours==0, "markov: after 48 game hours a new weather is requested"); }
   /* distribution */
   int cnt[WX_N][WX_N]={{0}}; wx.rng=12345;
   for(int i=0;i<40000;i++){int a=i%WX_N; cnt[a][wx_next(a)]++;}
@@ -115,5 +142,189 @@ int main(void){
   memset(&wx,0,sizeof wx); memcpy(MEM+0x151bf25,"\xe9\x46\xf6\xa4\x07\xcc\xcc",7);
   wx_tick(2,0,1000);
   CHECK(wx.hooked==-1, "markov: hook not stock (ViceTuner) -> markov off, nothing written");
+  /* ---- Real Snow ---- */
+  #define F32(a) (*(float*)(MEM+(a)))
+  #define U32(a) (*(uint32_t*)(MEM+(a)))
+  #define U64(a) (*(uint64_t*)(MEM+(a)))
+  #define HF(a) (*(float*)(HI+((a)-HIB)))
+  { uint64_t tbl=0x0f000000, r=0x0f100000, gt=0x0f100100, t2=0x0f200000, sm=0x0f300000, pp=0x0f300800, tex=0x0f400000, wt=0x0f500000;
+    uint64_t q=HIB+0x1000, capa=HIB+0x100+272+24;
+    F32(SN_COVER)=-0.01f; *(int32_t*)(MEM+SN_PIDX)=-1; F32(SN_INT)=0; F32(SN_AC)=0;
+    U32(SN_PCNT)=2; U64(SN_PTBL)=tbl;
+    U32(tbl)=SN_H_ALT; MEM[tbl+4]=1; U32(tbl+0x240)=SN_H_SNOW; MEM[tbl+0x244]=1;
+    U64(tbl+0x240+0x60)=r; *(uint16_t*)(MEM+tbl+0x240+0x68)=1; F32(r+16)=5.0f; F32(r+20)=6.0f;
+    U64(tbl+0x240+0x1f0)=gt; *(uint16_t*)(MEM+tbl+0x240+0x1f8)=1; F32(gt+16)=1.0f;
+    U64(SN_PTBL2)=t2; U64(t2+24)=HIB+0x100; HF(capa)=1.0f; HF(capa+4)=0.77f;
+    U64(SN_MGR)=sm; MEM[sm+0x31f]=0; MEM[sm+0x320]=0; U32(sm+0x220)=1; MEM[sm+0x810]=0; U64(sm+0x840)=1; U64(sm+0x240)=1;
+    U64(sm+0x2b0)=pp; U64(pp+0x18)=q; U64(SN_TEXSRC)=tex; U64(SN_TEXSLOT)=0;
+    uint8_t g0[0x68]; for(int i=0;i<0x68;i++) g0[i]=(uint8_t)(i*7+1);
+    { float f=482.0f; memcpy(g0+12,&f,4); f=0.45f; memcpy(g0+0x18,&f,4); f=1.0f; memcpy(g0+0x4c,&f,4); }
+    memcpy(MEM+SN_GTPL,g0,0x68); memcpy(HI+(q-HIB),g0,0x68);
+    U32(SN_WCNT)=4; U64(SN_WTBL)=wt; U64(SN_WOBJ)=0;
+    *(int32_t*)(MEM+SN_WCUR0)=1; *(int32_t*)(MEM+SN_WCUR1)=-1; *(int32_t*)(MEM+SN_WCUR2)=2;
+    for(int i=0;i<4;i++){ U32(wt+i*56+4)=0x1000+i; U32(wt+i*56+20)=0x2000+i; U64(wt+i*56+40)=0x0f600000+i*0x400; }
+    sn_tick(1,0,1,2,0);
+    CHECK(F32(SN_COVER)==1.0f && *(int32_t*)(MEM+SN_PIDX)==1 && F32(SN_INT)==28.0f && F32(SN_AC)==1.0f, "snow: snowfall on (cover 1.0, snow type, intensity 28)");
+    CHECK(F32(r+16)==0.55f && F32(r+20)==1.05f && F32(gt+16)==0.2f && HF(capa)==0.25f, "snow: particle tuning level 2");
+    { float c1; uint32_t b=0x3eaaaaabu; memcpy(&c1,&b,4); CHECK(HF(capa+4)==c1, "snow: cap pair (0.25, 0.3333)"); }
+    float want18=1.0f; uint64_t mark=0x3f7d70a400000000ull;
+    CHECK(sn.ground==3 && U32(sm+0x220)==2 && MEM[sm+0x810]==1 && U64(SN_TEXSLOT)==tex && !memcmp(HI+(q-HIB)+4,&mark,8) && !memcmp(HI+(q-HIB)+0x38,&mark,8) && !memcmp(HI+(q-HIB)+0x18,&want18,4), "snow: ground stages 1-3 (mode 2, texture, cover table)");
+    CHECK(U32(wt+56+4)==SN_FX1 && U32(wt+56+20)==SN_FX2 && U32(wt+2*56+4)==SN_FX1 && U32(wt+4)==0x1000 && F32(0x0f600400+296)==0.4f && F32(0x0f600400+300)==0.9f && F32(0x0f600800+296)==0.4f, "snow: weather types 1 and 2 get snow FX and pair (0.4, 0.9)");
+    sn_tick(1,0,1,3,0);
+    CHECK(F32(SN_INT)==40.0f && F32(r+16)==1.1f && F32(0x0f600400+296)==0.6f, "snow: level 3 -> intensity 40, rate 1.1, pair 0.6");
+    sn_tick(1,0,0,3,0);
+    CHECK(F32(SN_COVER)==-0.01f && *(int32_t*)(MEM+SN_PIDX)==-1 && F32(SN_INT)==0.0f && F32(SN_AC)==0.0f, "snow off: snowfall values back");
+    CHECK(F32(r+16)==5.0f && F32(r+20)==6.0f && F32(gt+16)==1.0f && HF(capa)==1.0f && HF(capa+4)==0.77f, "snow off: tuning back");
+    CHECK(!memcmp(HI+(q-HIB),g0,0x68) && U64(SN_TEXSLOT)==0 && U32(sm+0x220)==1 && MEM[sm+0x810]==0, "snow off: ground back");
+    CHECK(U32(wt+56+4)==0x1001 && U32(wt+56+20)==0x2001 && U32(wt+2*56+4)==0x1002 && F32(0x0f600400+296)==0.0f && F32(0x0f600800+300)==0.0f, "snow off: weather types back");
+    /* read failure -> nothing written */
+    memset(&sn,0,sizeof sn); U64(SN_PTBL)=0x7f0000000000ull; U64(SN_MGR)=0; U64(SN_WTBL)=0; F32(SN_COVER)=-0.01f;
+    sn_tick(2,0,1,2,0);
+    CHECK(*(int32_t*)(MEM+SN_PIDX)==-1 && sn.ground==0, "snow: game not loaded (bad pointers) -> no type/ground written");
+    sn_tick(2,0,0,2,0);
+    /* stale override from an earlier run */
+    memset(&sn,0,sizeof sn); F32(SN_COVER)=1.0f; F32(SN_INT)=28.0f; *(int32_t*)(MEM+SN_PIDX)=1;
+    sn_tick(3,0,0,2,0);
+    CHECK(F32(SN_COVER)==-0.01f && F32(SN_INT)==0.0f && *(int32_t*)(MEM+SN_PIDX)==-1, "snow: stale snow from an earlier run cleared when off");
+    *(int32_t*)(MEM+SN_WCUR2)=-1; }
+  /* config keys */
+  { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_snow=0\nsnow_intensity=9\n",cf); fclose(cf); config_load();
+    CHECK(g_snow==0 && g_snow_lv==2, "config: weather_snow=0 read, bad snow_intensity -> 2");
+    config_defaults(); CHECK(g_snow==1 && g_snow_lv==3, "config: snow on, level 3 by default"); config_save(); }
+  /* crash guard: armed when snow goes on, checked at attach */
+  { remove(XP_GUARD_PATH); g_snow=1; guard_check(); FILE *gf=fopen(XP_GUARD_PATH,"r");
+    CHECK(!gf && !g_guard_armed && g_snow==1, "guard: nothing armed at attach (game closed before snow is no crash)"); if(gf) fclose(gf);
+    guard_arm(1000); gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf && g_guard_armed, "guard: armed when snow goes on"); if(gf) fclose(gf);
+    guard_tick(1000+59999); gf=fopen(XP_GUARD_PATH,"r"); CHECK(gf!=NULL, "guard: still there before 60 s"); if(gf) fclose(gf);
+    guard_check();
+    CHECK(g_snow==0 && !g_guard_armed, "guard: game died within 60 s of snow on -> snow off");
+    config_load(); CHECK(g_snow==0, "guard: weather_snow=0 saved in config");
+    g_snow=1; guard_arm(5000); guard_tick(65000); gf=fopen(XP_GUARD_PATH,"r");
+    CHECK(!gf && g_snow==1, "guard: cleared after 60 s healthy uptime"); if(gf) fclose(gf);
+    remove(XP_GUARD_PATH); config_defaults(); config_save(); }
+  /* markov waits while snow is on */
+  { memset(&wx,0,sizeof wx); memcpy(MEM+0x151bf25, XP_WX_STOCK, 7); g_markov=1; g_snow_live=1;
+    wx_tick(5,0,1000); CHECK(wx.pid==0 && !memcmp(MEM+0x151bf25, XP_WX_STOCK, 7), "markov: paused while snow is on (nothing written)");
+    g_snow_live=0; wx_tick(5,0,1000); CHECK(wx.pid==5, "markov: runs again when snow is off"); }
+  /* weather_lock */
+  { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_lock=storm\n",cf); fclose(cf); config_load();
+    CHECK(g_wx_lock==WXP_THUNDERSTORM+1, "config: weather_lock=storm read (= thunderstorm)");
+    memset(&wx,0,sizeof wx); memcpy(MEM+XP_WX_HOOK_RVA, XP_WX_HOOK, sizeof XP_WX_HOOK); memcpy(MEM+XP_WX_CAVE_RVA, XP_WX_CAVE, sizeof XP_WX_CAVE); g_snow_live=0; g_markov=1;
+    *(uint8_t*)(MEM+0xd796d50)=0; *(int32_t*)(MEM+0xd796d68)=-1; *(int32_t*)(MEM+0xd796d4c)=-1; set_cycle(0x1);
+    wx_tick(7,0,1000); wx_tick(7,0,32000);
+    uint32_t *mb=(uint32_t*)(MEM+XP_WX_MBOX_RVA);
+    CHECK(wx.cur==WXP_THUNDERSTORM && mb[1]==WX[WX_STORM].set_h, "weather_lock: Storm requested (mailbox fallback)");
+    mb[0]=0; wx_tick(7,0,32000+600000+1000);
+    CHECK(wx.cur==WXP_THUNDERSTORM, "weather_lock: still Storm after the interval");
+    config_defaults(); config_save(); g_wx_lock=0; }
+  /* direct method: weather-type table found -> hold {idx, idx, 0.0} and clear overrides */
+  { CHECK(wx_lock_parse(" hurricane\r\n")==12 && wx_lock_parse("thunder")==10 && wx_lock_parse("dark_overcast")==4 &&
+          wx_lock_parse("overcast")==3 && wx_lock_parse("Fog")==6 && wx_lock_parse("bogus")==0 && !strcmp(wx_lock_name(12),"hurricane"),
+          "weather_lock: all 13 names parsed exactly");
+    uint64_t t=0x0fe00000; memset(MEM+t,0,20*56);
+    for(int i=0;i<WXP_N;i++) *(uint32_t*)(MEM+t+(uint64_t)(i+3)*56)=WXP[i].hash;   /* types 3..15 */
+    *(uint32_t*)(MEM+0xd796a00)=20; *(uint64_t*)(MEM+0xd796a38)=t;
+    *(int32_t*)(MEM+0xd796d68)=7; *(int32_t*)(MEM+0xd796d30)=2; *(int32_t*)(MEM+0xd796d4c)=5; *(int32_t*)(MEM+0xd796f98)=1;
+    *(uint8_t*)(MEM+0xd796d50)=0; memset(MEM+0xd796d10,0,12);
+    memcpy(MEM+XP_WX_HOOK_RVA, XP_WX_STOCK, 7); memset(MEM+XP_WX_CAVE_RVA,0,sizeof XP_WX_CAVE);
+    memset(&wx,0,sizeof wx); g_markov=1; g_wx_lock=12; g_snow_live=0;
+    wx_tick(9,0,1000);
+    CHECK(wx.res==1 && wx.tidx[11]==14 && !memcmp(MEM+XP_WX_HOOK_RVA, XP_WX_STOCK, 7), "direct: table resolved, no mailbox hook");
+    CHECK(*(int32_t*)(MEM+0xd796d10)==0, "direct: nothing set before the first 30 s");
+    wx_tick(9,0,32000);
+    int32_t *c=(int32_t*)(MEM+0xd796d10); float *ff=(float*)(MEM+0xd796d70);
+    CHECK(c[0]==14 && c[1]==14 && *(float*)(MEM+0xd796d18)==0.0f, "direct: hurricane held as {14, 14, 0.0}");
+    CHECK(*(int32_t*)(MEM+0xd796d68)==-1 && *(int32_t*)(MEM+0xd796d6c)==-1 && ff[0]==0.0f && ff[1]==45.0f &&
+          *(int32_t*)(MEM+0xd796d30)==-1 && *(int32_t*)(MEM+0xd796d4c)==-1 && *(int32_t*)(MEM+0xd796f98)==-1 &&
+          MEM[0xd796d50]==1, "direct: forced/script/transition weather cleared, override flag 1");
+    c[0]=3; c[1]=4; wx_tick(9,0,33000);
+    CHECK(c[0]==14 && c[1]==14 && wx.fights==1, "direct: game changes it back -> set again next second");
+    g_wx_lock=0; wx.cur=WXP_FOG; wx_tick(9,0,34000);
+    CHECK(c[0]==8 && c[1]==8, "direct: Markov Fog -> type 8");
+    *(uint32_t*)(MEM+0xd796a00)=0; *(uint64_t*)(MEM+0xd796a38)=0; memset(&wx,0,sizeof wx); }
+  /* ---- auto update through Payload Manager (fake manager on port 18084) ---- */
+  { const char *js="{\"ok\":true,\"installed\": true,\"slots\":[{\"latest_version\":\"v1.0.5\",\"update_available\" : true,\"updatable\":true}]}";
+    char v[32]; pm_str(js,"latest_version",v,sizeof v);
+    CHECK(pm_true(js,"installed") && pm_true(js,"update_available") && !pm_true(js,"stale") && !strcmp(v,"v1.0.5"), "update: JSON fields parsed (spaces allowed)");
+    CHECK(!pm_true("{\"update_available\":false}","update_available"), "update: false is false");
+    CHECK(pm_self_update()==0, "update: no Payload Manager -> nothing happens");
+    int ls=socket(AF_INET,SOCK_STREAM,0), one=1; setsockopt(ls,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);
+    struct sockaddr_in sa={0}; sa.sin_family=AF_INET; sa.sin_port=htons(18084); sa.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    bind(ls,(struct sockaddr*)&sa,sizeof sa); listen(ls,8);
+    pid_t ch=fork();
+    if(ch==0){ /* fake Payload Manager: info, status, update, launch; checks the header */
+      for(int i=0;i<4;i++){ int c=accept(ls,0,0); char rq[1024]={0}; read(c,rq,sizeof rq-1); const char *body;
+        if(!strstr(rq,"X-PLDMGR-Request: 1")) body="{\"ok\":false,\"error\":\"forbidden\"}";
+        else if(!strncmp(rq,"GET /api/v1/info ",17)) body="{\"ok\":true,\"version\":\"0.6.5\",\"api\":1,\"enabled\":true}";
+        else if(!strncmp(rq,"GET /api/v1/status?id=gtavi-xml-patch-002 ",42)) body=js;
+        else if(!strncmp(rq,"POST /api/v1/update?id=gtavi-xml-patch-002 ",43)) body="{\"ok\":true,\"updated\":true,\"previous_version\":\"v1.0.4\",\"version\":\"v1.0.5\"}";
+        else if(!strncmp(rq,"POST /api/v1/launch?id=gtavi-xml-patch-002 ",43)) body="{\"ok\":true,\"version\":\"v1.0.5\"}";
+        else body="{\"ok\":false,\"error\":\"not_found\"}";
+        char out[2048]; int n=snprintf(out,sizeof out,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(body),body);
+        write(c,out,n); close(c); }
+      _exit(0); }
+    close(ls);
+    CHECK(pm_self_update()==1, "update: info -> status -> update -> launch, new copy started");
+    waitpid(ch,0,0); }
+  /* ---- radio + web UI ---- */
+  { config_defaults(); config_save(); g_radio_mode=1; g_radio_vol=40; config_save(); config_load();
+    CHECK(g_radio==1 && g_radio_vol==40 && g_radio_mode==1 && g_web==1, "config: custom_radio / radio_volume / radio_mode / web_ui saved and read");
+    config_defaults(); config_save();
+    CHECK(cfg_update("weather_lock=hurricane\nradio_volume=55\nbogus=1\nfps=4;5\n")==3, "web: config keys changed (unknown key ignored)");
+    config_load(); CHECK(g_wx_lock==12 && g_radio_vol==55 && g_fps==45, "web: changed config reads back (value sanitized)");
+    CHECK(cfg_update("weather_lock=hurricane\n")==0, "web: same value = nothing changed");
+    char v[64]; web_q("x=1&folder=Jul%20s%C3%A5nger&name=a+b.mp3","folder",v,sizeof v);
+    CHECK(!strcmp(v,"Jul s\xc3\xa5nger"), "web: query value URL-decoded");
+    CHECK(web_file_ok("a b.mp3") && web_file_ok("cover.jpg") && !web_file_ok("../x.mp3") && !web_file_ok("a/b.mp3") &&
+          !web_file_ok("x.txt") && !web_file_ok(".x.mp3"), "web: only plain music / cover names");
+    system("rm -rf /tmp/xp_host_radio");
+    CHECK(rd_start("test")==-1, "radio: no music -> not started");
+    mkdir("/tmp/xp_host_radio",0777); mkdir("/tmp/xp_host_radio/Jul",0777);
+    FILE *mf=fopen("/tmp/xp_host_radio/Jul/a.mp3","w"); fputs("x",mf); fclose(mf);
+    CHECK(rd_music()==1, "radio: song in a subfolder counted");
+    int ls=socket(AF_INET,SOCK_STREAM,0), one=1; setsockopt(ls,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);
+    struct sockaddr_in sa={0}; sa.sin_family=AF_INET; sa.sin_port=htons(18021); sa.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    bind(ls,(struct sockaddr*)&sa,sizeof sa); listen(ls,2);
+    pid_t ch=fork();
+    if(ch==0){ int c=accept(ls,0,0); static char b[1<<20]; long t=0; ssize_t r;
+      while((r=read(c,b,sizeof b))>0) t+=r;
+      FILE *o=fopen("/tmp/xp_host_loader.txt","w"); fprintf(o,"%ld %d",t,b[1]=='E'); fclose(o); _exit(0); }
+    close(ls);
+    g_radio_vol=70; g_radio_mode=0;
+    CHECK(rd_start("test")==0, "radio: player sent to the loader");
+    waitpid(ch,0,0);
+    long got=0; int elf=0; FILE *lf=fopen("/tmp/xp_host_loader.txt","r"); fscanf(lf,"%ld %d",&got,&elf); fclose(lf);
+    CHECK(got==(long)vi_radio_elf_len && got==559144, "radio: the whole vi-radio.elf (559144 bytes) reached the loader");
+    char rt[512]={0}; FILE *tf=fopen("/tmp/xp_host_radio/radio.txt","r"); fread(rt,1,sizeof rt-1,tf); fclose(tf);
+    CHECK(strstr(rt,"mode=car\n") && strstr(rt,"volume=70\n") && strstr(rt,"autostart=1\n") && strstr(rt,"shuffle=1\n"), "radio: radio.txt written (car, 70, autostart, shuffle)");
+    /* web server */
+    g_running=1; CHECK(web_start()==0, "web: server started");
+    #define HTTP(req, out) do{ int c=socket(AF_INET,SOCK_STREAM,0); struct sockaddr_in w={0}; w.sin_family=AF_INET; w.sin_port=htons(18095); \
+      w.sin_addr.s_addr=htonl(INADDR_LOOPBACK); connect(c,(struct sockaddr*)&w,sizeof w); write(c,req,strlen(req)); \
+      int k=0,r; while((r=read(c,out+k,sizeof(out)-1-k))>0) k+=r; out[k]=0; close(c);}while(0)
+    static char out[300000];
+    HTTP("GET / HTTP/1.1\r\nHost: x\r\n\r\n", out);
+    CHECK(strstr(out,"200 OK") && strstr(out,"<!DOCTYPE html>") && strstr(out,"Custom radio"), "web: page served");
+    HTTP("GET /icon-180.png HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"image/png") && strstr(out,"\r\n\r\n\x89PNG"), "web: home screen icon served");
+    HTTP("GET /manifest.json HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"\"display\":\"standalone\""), "web: manifest served");
+    HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"\"songs\":1") && strstr(out,"\"radio_on\":1"), "web: status JSON");
+    HTTP("POST /api/upload?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
+    struct stat st; CHECK(strstr(out,"200 OK") && !stat("/tmp/xp_host_radio/Jul/b c.mp3",&st) && st.st_size==5, "web: song uploaded into the folder");
+    HTTP("POST /api/upload?folder=Jul&name=..%2Fx.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
+    CHECK(strstr(out,"400"), "web: path in a name refused");
+    HTTP("GET /api/songs HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"\"folder\":\"Jul\",\"name\":\"b c.mp3\""), "web: song list");
+    HTTP("POST /api/delete?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"200 OK") && stat("/tmp/xp_host_radio/Jul/b c.mp3",&st), "web: song deleted");
+    HTTP("POST /api/config HTTP/1.1\r\nContent-Length: 19\r\n\r\nweather_lock=sunny\n", out);
+    config_load(); CHECK(strstr(out,"200 OK") && g_wx_lock==1, "web: config saved through POST");
+    HTTP("POST /api/radio?vol=33 HTTP/1.1\r\n\r\n", out);
+    config_load(); CHECK(strstr(out,"200 OK") && g_radio_vol==33, "web: radio volume set and saved");
+    CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
+    HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
+    config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }
   printf("FAILS: %d\n",fails); return fails;
 }

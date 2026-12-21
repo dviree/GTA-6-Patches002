@@ -31,11 +31,16 @@ Removed on request: 60 FPS, 1080p, PS5 preset on PS5 Pro with PSSR, Infinite Sta
 Own state: Smooth steering 0x0ebc5f00 (0x14 B), NPC list at 0x0ebc7d00 (+0xA8), Mandy state 0x0ebc7ec0, Weather 0x0ebc7f00. Game globals: pad table 0x0e463630 (+0x30 now, +0x34 previous), player 0x0e0dbcb0, ped pool 0x0e0ece80, stat character table 0x0b543d30, stat setter 0x01e4aa80, lock/unlock thunks 0x401050 / 0x401000.
 
 ## Releases
-v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited from here. Current release: v1.0.2.
+v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited from here. Current release: v1.0.4 (XML + GTAVI_XML_Patch.elf, 2026-12-19).
 
 ## ELF payload (payload/, branch only)
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
-- Branch ahead of main: Sky fix, Strength/Cardio caves moved, ELF payload with Markov + ViceTuner FPS patches (60 FPS, 55 %, 120 Hz). Nothing hardware-confirmed except "ELF works with max_strength/max_cardio=0" (crashed only next to separate ViceTuner 1.32).
-- Next: user tests the ELF without ViceTuner running. Ask before merge/release.
+- v1.0.4 released (PR #6 merged). Hardware log 2026-12-19: all 16 ELF patches APPLIED, HDMI 120 Hz active, Markov weather requests accepted (try 1/3), Smooth steering applied; game runs with max_strength/max_cardio on when ViceTuner is not running.
+- Real Snow (payload/snow.h, ported from Pouya v1.6.0-test by reverse engineering: snowfall, ground SnowManager stages 1-3, weather-type FX) + Crash Guard (/data/gtavi_xml/applying.guard, 60 s) added on the branch. Host-tested only; NOT tested on hardware, not released.
+- User asked for a separate repo: source for itsPLK's PS5 Payload Manager + Payload API auto update. ELF side done (payload/update.h, catalog id gtavi-xml-patch, auto_update=1). Source repo content drafted in scratchpad/srcrepo (payloads.json, build_source.py, hourly workflow + Pages); new-repo form offered (must be PUBLIC), push it once the user names the repo.
+- test9 (branch): weather now set directly (Pouya method, 13 presets, weather_lock=hurricane etc.). Waiting for the user: does the weather change visibly? Is snow visible?
+- v1.0.5 release asked by the user 2026-12-21 (everything on the branch: weather direct, web UI, radio, tile, PSSR sky fix). Catalog = repo.json on main (id gtavi-xml-patch-002), updated by the release workflow. Next: frame generation (FGNG ELF from the user), own block for Max Strength/Cardio/Focus like Pouya 1.6.
+- test12 (branch): PS5 Media tab tile GTXP00001 (payload/tile.h, AppInstUtil like ViceTuner), snow/Markov exclusive in the web UI. test11: home-screen icon + manifest for the web UI. test10: web UI (port 8095) + Custom radio (VI-Patch player, standalone, not in the radio wheel). Waiting for hardware result.
+- Open offers: version guard in the ELF (before any game update), No Camera Shake, No Bloom. Ask before merge/release.

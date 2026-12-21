@@ -10,17 +10,24 @@
  *   script weather, and re-asserts the cycle (3 tries, 15 s apart) if the game
  *   overrides it.
  * - FPS patches taken from ViceTuner v1.32 (HSgod): FPS cap (fps=60), internal
- *   resolution (res_pct=55, TAA2U/PSSR scale) and 120 Hz output (refresh_hz=120).
+ *   resolution (res_pct=55, TAA2U/PSSR scale) and 120 Hz output (refresh_hz=auto: 120 Hz when the TV supports it).
  *   Byte patches with a stock-byte check; no ViceTuner program runs. For 120 Hz
  *   the game is frozen for a moment at launch while ViceTuner's 111-byte
  *   sceVideoOutOpen wrapper is put in place; once HDMI 120 Hz is negotiated the
  *   flip-rate dividers are patched. Start the ELF before the game.
+ * - Real Snow (weather_snow=1, snow_intensity 1..3): snowfall, snow on the ground
+ *   and snow weather FX, ported from GTAVI CustomPatch v1.6.0-test (snow.h).
+ * - Crash Guard: a guard file is written when the patches go in and removed after
+ *   60 s of game uptime. If the game died before that, the next start turns
+ *   weather_snow off in the config (as in GTAVI CustomPatch).
+ * - Auto update (auto_update=1) through itsPLK's PS5 Payload Manager Payload API (update.h).
  * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian (GPL-3.0). */
 #define _DEFAULT_SOURCE
 #include "core/ps5_sys.h"
 #include "core/proc_io.h"
 #include "patches.h"
 
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,7 +38,9 @@
 #include <ps5/kernel.h>
 #endif
 
-#define XP_VERSION     "1.0.0"
+#ifndef XP_VERSION
+#define XP_VERSION     "dev" /* set by the release build: make XP_VERSION=1.0.5 */
+#endif
 #define XP_TITLE       "PPSA38500"
 #define XP_DATA_DIR    "/data/gtavi_xml"
 #define XP_LOG_PATH    XP_DATA_DIR "/xmlpatch.log"
@@ -39,6 +48,11 @@
 #define XP_CONFIG_PATH XP_DATA_DIR "/config.txt"
 #endif
 #define XP_LOCK_PORT   47981
+#ifndef XP_GUARD_PATH
+#define XP_GUARD_PATH  XP_DATA_DIR "/applying.guard"
+#endif
+#define XP_GUARD_MS    60000ul
+#define XP_SNOW_DELAY_MS 20000ul
 
 /* Cave area of the XML (RVA): a cave line is only written over 0x00/0xCC. */
 #define XP_CAVE_LO 0x08f692dcu
@@ -51,8 +65,50 @@ static void on_sig(int sig) { (void)sig; g_running = 0; }
 
 static uint8_t  g_on[XP_GROUP_COUNT];
 static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
+/* Weather presets (name, weather-type hash), as in GTAVI CustomPatch v1.6.0-test. */
+#define WXP_N 13
+static const struct { const char *name; uint32_t hash; } WXP[WXP_N] = {
+    { "sunny",         0x614a1f91u }, { "clouds",       0x30fdaf5cu }, { "overcast",  0xbb898d2du },
+    { "dark_overcast", 0x19d4f1d9u }, { "misty",        0x5974e8e5u }, { "fog",       0xd61bde01u },
+    { "drizzle",       0x995c7f44u }, { "shower",       0xe72679d5u }, { "rain",      0x54a69840u },
+    { "thunder",       0xb677829fu }, { "thunderstorm", 0x7c1c4a13u }, { "hurricane", 0x320d0951u },
+    { "sandstorm",     0xb17f6111u },
+};
+enum { WXP_SUNNY = 0, WXP_FOG = 5, WXP_RAIN = 8, WXP_THUNDERSTORM = 10 };
+/* weather_lock: 0 = off (Markov chooses), 1..13 = WXP[lock - 1] */
+static uint32_t g_wx_lock = 0;
+/* weather_hold_hours: game hours each weather lasts (game clock); 0 = use weather_interval_min (real minutes) */
+static uint32_t g_hold_h = 48;
+#define WX_GAME_HOUR_RVA 0x0dce66e0u /* u32 0..23, the game clock hour (from GTAVI CustomPatch) */
+static const char *wx_lock_name(uint32_t l) { return l && l <= WXP_N ? WXP[l - 1].name : "off"; }
+static uint32_t wx_lock_parse(const char *q) {
+    char w[24]; size_t n = 0;
+    while (*q == ' ' || *q == '\t') q++;
+    while (n < sizeof(w) - 1 && q[n] && q[n] != ' ' && q[n] != '\t' && q[n] != '\r' && q[n] != '\n' && q[n] != '#') {
+        w[n] = (char)(q[n] >= 'A' && q[n] <= 'Z' ? q[n] + 32 : q[n]); n++;
+    }
+    w[n] = 0;
+    if (!strcmp(w, "storm")) return WXP_THUNDERSTORM + 1;
+    for (uint32_t i = 0; i < WXP_N; i++) if (!strcmp(w, WXP[i].name)) return i + 1;
+    uint32_t v = (uint32_t)strtoul(w, NULL, 10);
+    return v <= WXP_N ? v : 0;
+}
 /* ViceTuner FPS patches: the user's ViceTuner settings (fps 60, res 55 %, 120 Hz). */
-static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = 120;
+/* refresh_hz: HZ_AUTO (default) and 120 both try HDMI 120 Hz and fall back to 60 Hz, as in ViceTuner; 60 = off. */
+#define HZ_AUTO 0u
+static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
+/* Real Snow: on, level 3 (heavy) */
+static uint32_t g_snow = 1, g_snow_lv = 3;
+/* auto update through Payload Manager */
+static uint32_t g_auto_update = 1;
+/* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
+static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
+/* web UI (web.h) */
+static uint32_t g_web = 1;
+/* config.txt is also written by the web UI thread */
+static pthread_mutex_t g_cfg_mx = PTHREAD_MUTEX_INITIALIZER;
+/* 1 while snow is written into the game: Markov weather waits (a weather change then crashed the game) */
+static int g_snow_live;
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -83,35 +139,59 @@ static void config_defaults(void) {
         int g = group_index(DEFAULT_ON[i]);
         if (g >= 0) g_on[g] = 1;
     }
-    g_markov = 1; g_interval_min = 10; g_seed = 0;
-    g_fps = 60; g_res_pct = 55; g_refresh_hz = 120;
+    g_markov = 1; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
+    g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
+    g_snow = 1; g_snow_lv = 3;
+    g_auto_update = 1;
+    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
+    g_web = 1;
 }
 
 static int config_save(void) {
+    pthread_mutex_lock(&g_cfg_mx);
     FILE *f = fopen(XP_CONFIG_PATH, "w");
-    if (!f) return -1;
+    if (!f) { pthread_mutex_unlock(&g_cfg_mx); return -1; }
     fprintf(f, "# GTAVI XML Patch v" XP_VERSION " -- 1 = on, 0 = off. Restart the game after a change.\n"
                "# Use only one of: weather_fix / weather_fix_classic / full_weather_fix_181_days.\n"
                "# weather_markov uses the same hook as weather_fix: with it on, weather_fix is skipped.\n"
                "# sky_and_side_lighting_fix or no_dark_edges, not both.\n\n");
     fprintf(f, "# --- Markov weather ---\nweather_markov=%u\nweather_interval_min=%u\n"
-               "# 0 = random seed every game start\nweather_seed=%u\n\n# --- XML patches ---\n",
-            g_markov, g_interval_min, g_seed);
+               "# 0 = random seed every game start\nweather_seed=%u\n"
+               "# weather_lock: off = Markov chooses; or always one weather: sunny clouds overcast dark_overcast misty fog\n"
+               "#   drizzle shower rain thunder thunderstorm (storm) hurricane sandstorm. Can be changed while playing.\n"
+               "weather_lock=%s\n"
+               "# weather_hold_hours: each weather lasts this many hours on the game clock (1..240); 0 = weather_interval_min real minutes\n"
+               "weather_hold_hours=%u\n\n# --- XML patches ---\n",
+            g_markov, g_interval_min, g_seed, wx_lock_name(g_wx_lock), g_hold_h);
+    fprintf(f, "# --- Real Snow (from GTAVI CustomPatch v1.6.0-test) ---\n"
+               "# weather_snow: snowfall, snow on the ground and snow weather FX; 1 = on, 0 = off (can be changed while playing)\n"
+               "weather_snow=%u\n# snow_intensity: 1 = light, 2 = normal, 3 = heavy\nsnow_intensity=%u\n\n",
+            g_snow, g_snow_lv);
+    fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
+               "auto_update=%u\n\n", g_auto_update);
+    fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
+               "# custom_radio: 1 = play it (starts 15 s after the game); set the game radio to Off while it plays\n"
+               "custom_radio=%u\n# radio_volume: 0..100\nradio_volume=%u\n"
+               "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
+               "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
+            g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
-               "# refresh_hz: 120 = HDMI 120 Hz if the TV supports it (start this ELF before the game), 0 = off\nrefresh_hz=%u\n\n",
-            g_fps, g_res_pct, g_refresh_hz);
+               "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
+               "# 120 = the same; 60 = off\nrefresh_hz=%s\n\n",
+            g_fps, g_res_pct, g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
+    pthread_mutex_unlock(&g_cfg_mx);
     return 0;
 }
 
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 6;
+    int missing = (int)XP_GROUP_COUNT + 15;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -124,9 +204,23 @@ static int config_load(void) {
         if (!strcmp(p, "weather_markov")) { g_markov = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_interval_min")) { g_interval_min = v < 1 ? 1 : (v > 120 ? 120 : v); missing--; }
         else if (!strcmp(p, "weather_seed")) { g_seed = v; missing--; }
+        else if (!strcmp(p, "weather_hold_hours")) { g_hold_h = v > 240 ? 240 : v; missing--; }
+        else if (!strcmp(p, "weather_lock")) { g_wx_lock = wx_lock_parse(eq + 1); missing--; }
+        else if (!strcmp(p, "auto_update")) { g_auto_update = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "custom_radio")) { g_radio = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "radio_volume")) { g_radio_vol = v > 100 ? 100 : v; missing--; }
+        else if (!strcmp(p, "radio_mode")) { g_radio_mode = strstr(eq + 1, "always") != NULL; missing--; }
+        else if (!strcmp(p, "web_ui")) { g_web = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
         else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
         else if (!strcmp(p, "res_pct")) { g_res_pct = v == 0 ? 0 : (v < 25 ? 25 : (v > 66 ? 66 : v)); missing--; }
-        else if (!strcmp(p, "refresh_hz")) { g_refresh_hz = v == 120 ? 120 : 0; missing--; }
+        else if (!strcmp(p, "refresh_hz")) {
+            const char *q = eq + 1;
+            while (*q == ' ' || *q == '\t') q++;
+            g_refresh_hz = !strncmp(q, "auto", 4) ? HZ_AUTO : v == 120 ? 120 : 60; /* 0 / 60 = off */
+            missing--;
+        }
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
@@ -495,7 +589,7 @@ static int hz_apply(uint32_t pid, uint64_t base) {
 static void hz_boot(uint32_t pid, uint64_t base, int *frozen) {
     uint32_t st = 0, cur_us = 0;
     hz.pending = 0;
-    if (g_refresh_hz != 120) return;
+    if (g_refresh_hz == 60) return;
     proc_read(pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4);
     proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&cur_us, 4);
     if (st == 1u) { hz_apply(pid, base); return; }
@@ -552,7 +646,26 @@ static struct {
     unsigned long next_switch, next_try;
     unsigned retries;
     int      started;
+    int      last_hour;  /* -1 = unknown */
+    uint32_t hours;      /* game hours on the current weather */
+    unsigned long hour_ms; /* real time of the last hour change (fallback when the clock can't be read) */
+    unsigned long wait_ms; /* last "waiting" log; 0 = not waiting */
+    int      cur;        /* WXP preset in force */
+    int      res;        /* 1 = weather-type indices resolved: direct method (no mailbox) */
+    int32_t  tidx[WXP_N];
+    unsigned long res_ms;
+    int      applied;    /* WXP preset last logged as set; -1 = none */
+    unsigned fights;     /* times the game changed the weather back (logged every 100) */
 } wx;
+
+/* Markov state -> preset, preset -> mailbox state (fallback) */
+static const uint8_t WX_MK2P[WX_N] = { WXP_SUNNY, WXP_RAIN, WXP_FOG, WXP_THUNDERSTORM };
+static const uint8_t WX_P2MK[WXP_N] = { WX_SUNNY, WX_SUNNY, WX_SUNNY, WX_RAIN, WX_FOG, WX_FOG, WX_RAIN,
+                                        WX_RAIN, WX_RAIN, WX_STORM, WX_STORM, WX_STORM, WX_STORM };
+
+#define WX_TCNT_RVA 0x0d796a00u /* u32: weather types */
+#define WX_TTBL_RVA 0x0d796a38u /* ptr: weather types, 56 B each, u32 hash at +0 */
+#define WX_TCUR_RVA 0x0d796d10u /* {prev idx, next idx, float blend} */
 
 static uint32_t wx_rand(void) {
     wx.rng ^= wx.rng << 13; wx.rng ^= wx.rng >> 17; wx.rng ^= wx.rng << 5;
@@ -569,8 +682,10 @@ static int wx_install(uint32_t pid, uint64_t base) {
     uint8_t cur[sizeof(XP_WX_CAVE)], site[sizeof(XP_WX_HOOK)], zero[12] = {0};
     if (proc_read(pid, base + XP_WX_HOOK_RVA, site, sizeof(site))) return 0;
     if (!memcmp(site, XP_WX_HOOK, sizeof(site)) &&
-        !proc_read(pid, base + XP_WX_CAVE_RVA, cur, sizeof(cur)) && !memcmp(cur, XP_WX_CAVE, sizeof(cur)))
+        !proc_read(pid, base + XP_WX_CAVE_RVA, cur, sizeof(cur)) && !memcmp(cur, XP_WX_CAVE, sizeof(cur))) {
+        logmsg("OK", "weather_markov: mailbox hook already in place");
         return 1;
+    }
     if (memcmp(site, XP_WX_STOCK, sizeof(site))) {
         logmsg("WARN", "weather_markov: hook 0x%08x is not stock (ViceTuner weather_fix or VI-Patch Weather fix on?): off",
                XP_WX_HOOK_RVA);
@@ -608,51 +723,154 @@ static uint32_t wx_current_cycle(uint32_t pid, uint64_t base) {
     return cyc;
 }
 
+static int wr(uint32_t pid, uint64_t a, const void *v, uint32_t n) { return proc_write(pid, a, (const uint8_t *)v, n); }
+
+/* Find the weather-type index of every preset (GTAVI CustomPatch method). */
+static int wx_resolve(uint32_t pid, uint64_t base) {
+    static uint8_t buf[0x100 * 56];
+    uint32_t cnt = 0; uint64_t tbl = 0;
+    if (rd(pid, base + WX_TCNT_RVA, &cnt, 4) || !cnt || cnt > 0x100) return 0;
+    if (rd(pid, base + WX_TTBL_RVA, &tbl, 8) || !tbl || rd(pid, tbl, buf, cnt * 56u)) return 0;
+    int found = 0;
+    for (int p = 0; p < WXP_N; p++) {
+        wx.tidx[p] = -1;
+        for (uint32_t i = 0; i < cnt; i++) {
+            uint32_t h; memcpy(&h, buf + i * 56u, 4);
+            if (h == WXP[p].hash) { wx.tidx[p] = (int32_t)i; found++; break; }
+        }
+    }
+    if (wx.tidx[WXP_SUNNY] < 0 || found < 4) return 0;
+    logmsg("OK", "weather: %d of %d weathers found in the game's weather table (%u types): direct method", found, WXP_N, cnt);
+    return 1;
+}
+
+/* Hold one weather type, every tick (as GTAVI CustomPatch): clear the game's own
+ * transition / forced / script weather and set {idx, idx, 0.0}. */
+static void wx_hold(uint32_t pid, uint64_t base) {
+    int p = wx.cur;
+    if (wx.tidx[p] < 0) p = WX_MK2P[WX_P2MK[p]];   /* preset missing in this game build */
+    if (wx.tidx[p] < 0) p = WXP_SUNNY;
+    int32_t idx = wx.tidx[p], v = 0, m1 = -1;
+    uint8_t b = 0, one = 1;
+    if (!rd(pid, base + 0xd796d68u, &v, 4) && v != -1) {
+        uint8_t z[20]; int32_t a[2] = { -1, -1 }; float f[2] = { 0.0f, 45.0f }; uint32_t zero = 0;
+        memcpy(z, a, 8); memcpy(z + 8, f, 8); memcpy(z + 16, &zero, 4);
+        wr(pid, base + 0xd796d68u, z, 20);
+    }
+    if (!rd(pid, base + 0xd796d30u, &v, 4) && v != -1) wr(pid, base + 0xd796d30u, &m1, 4);
+    if (!rd(pid, base + 0xd796d4cu, &v, 4) && v != -1) wr(pid, base + 0xd796d4cu, &m1, 4);
+    if (!rd(pid, base + 0xd796f98u, &v, 4) && v != -1) wr(pid, base + 0xd796f98u, &m1, 4);
+    if (!rd(pid, base + 0xd796d50u, &b, 1) && b != 1) wr(pid, base + 0xd796d50u, &one, 1);
+    uint8_t cur[12], want[12]; float zf = 0.0f;
+    memcpy(want, &idx, 4); memcpy(want + 4, &idx, 4); memcpy(want + 8, &zf, 4);
+    int rf = rd(pid, base + WX_TCUR_RVA, cur, 12);
+    if (rf || memcmp(cur, want, 12)) {
+        if (wr(pid, base + WX_TCUR_RVA, want, 12)) {
+            if (wx.applied != -2) { wx.applied = -2; logmsg("WARN", "weather: write failed"); }
+            return;
+        }
+        if (wx.applied == wx.cur && ++wx.fights % 100 == 1)
+            logmsg("INFO", "weather: the game changed the weather, %s set again (%u times)", WXP[wx.cur].name, wx.fights);
+    }
+    if (wx.applied != wx.cur) {
+        wx.applied = wx.cur; wx.fights = 0;
+        logmsg("OK", "weather: %s set (weather type %d)%s", WXP[wx.cur].name, idx, p != wx.cur ? ", not in this game: nearest used" : "");
+    }
+}
+
 static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
-    if (!g_markov) return;
+    static int paused_logged;
+    if (!g_markov && !g_wx_lock) return;
+    if (g_snow_live) {
+        if (!paused_logged) { paused_logged = 1; logmsg("INFO", "weather_markov: paused while snow is on"); }
+        return;
+    }
+    paused_logged = 0;
     if (wx.pid != pid) {
         memset(&wx, 0, sizeof(wx));
         wx.pid = pid;
         wx.rng = g_seed ? g_seed : ((uint32_t)now * 2654435761u) | 1u;
         wx.state = (int)(wx_rand() % WX_N);
+        wx.cur = g_wx_lock ? (int)g_wx_lock - 1 : WX_MK2P[wx.state];
         wx.next_switch = now + 30000ul;      /* first weather 30 s after attach */
+        wx.last_hour = -1;
+        wx.hour_ms = now;
+        wx.applied = -1;
+        wx.res_ms = now - 5000ul;
     }
-    if (wx.hooked < 0) return;
-    if (!wx.hooked) {
-        wx.hooked = wx_install(pid, base);
-        if (wx.hooked <= 0) { if (!wx.hooked) wx.hooked = 0; return; }
+    if (!wx.res && now - wx.res_ms >= 5000ul) { wx.res_ms = now; wx.res = wx_resolve(pid, base); }
+    if (!wx.res) { /* mailbox fallback until the weather table is readable */
+        if (wx.hooked < 0) return;
+        if (!wx.hooked) {
+            wx.hooked = wx_install(pid, base);
+            if (wx.hooked <= 0) { if (!wx.hooked) wx.hooked = 0; return; }
+        }
+    }
+    /* game clock: count hours on the current weather (also during missions) */
+    {
+        uint32_t h = 99;
+        if (!rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23) {
+            if (wx.last_hour >= 0 && (int)h != wx.last_hour) {
+                wx.hours += (uint32_t)((h + 24 - (uint32_t)wx.last_hour) % 24); /* also a jump (sleep, skip) */
+                wx.retries = 0; /* re-assert at most 3 times per game hour */
+            }
+            wx.last_hour = (int)h;
+            wx.hour_ms = now;
+        } else if (now - wx.hour_ms >= 120000ul) { /* no clock: 1 game hour = 2 real minutes */
+            wx.hours++;
+            wx.hour_ms = now;
+            wx.retries = 0;
+        }
     }
     if ((long)(now - wx.next_try) < 0) return;
     wx.next_try = now + 1000ul;
 
-    /* Respect mission / script weather */
+    /* Mailbox method: respect mission / script weather (the direct method overrides it, as GTAVI CustomPatch) */
     uint8_t ovr = 0; int32_t force_w = -1, script_w = -1;
-    if (rd(pid, base + 0xd796d50u, &ovr, 1) || ovr) return;
-    if (rd(pid, base + 0xd796d68u, &force_w, 4) || force_w != -1) return;
-    if (rd(pid, base + 0xd796d4cu, &script_w, 4) || script_w >= 0) return;
+    int rf = rd(pid, base + 0xd796d50u, &ovr, 1) | rd(pid, base + 0xd796d68u, &force_w, 4) |
+             rd(pid, base + 0xd796d4cu, &script_w, 4);
+    if (!wx.res && (rf || ovr || force_w != -1 || script_w >= 0)) {
+        if (!wx.wait_ms || now - wx.wait_ms >= 300000ul) {
+            wx.wait_ms = now ? now : 1;
+            logmsg("INFO", "weather_markov: waiting, game weather is set by a mission/script (override=%u forced=%d script=%d%s, game hour %d)",
+                   ovr, force_w, script_w, rf ? ", read failed" : "", wx.last_hour);
+        }
+        return;
+    }
+    if (wx.wait_ms) { wx.wait_ms = 0; logmsg("INFO", "weather_markov: mission/script weather ended"); }
 
-    if ((long)(now - wx.next_switch) >= 0) {
+    int due = g_hold_h ? (wx.started ? wx.hours >= g_hold_h : (long)(now - wx.next_switch) >= 0)
+                       : (long)(now - wx.next_switch) >= 0;
+    if (!wx.started && g_wx_lock) wx.cur = (int)g_wx_lock - 1;
+    if (due) {
+        wx.hours = 0;
         if (!wx.started) {
             wx.started = 1;
-            logmsg("INFO", "weather_markov: start with %s", WX[wx.state].name);
+            logmsg("INFO", "weather_markov: start with %s (holds %u %s)", WXP[wx.cur].name,
+                   g_hold_h ? g_hold_h : g_interval_min, g_hold_h ? "game hours" : "minutes");
         } else {
-            int nxt = wx_next(wx.state);
-            logmsg("INFO", "weather_markov: %s -> %s", WX[wx.state].name, WX[nxt].name);
-            wx.state = nxt;
+            int nxt;
+            if (g_wx_lock) nxt = (int)g_wx_lock - 1;
+            else { wx.state = wx_next(wx.state); nxt = WX_MK2P[wx.state]; }
+            if (g_hold_h) logmsg("INFO", "weather_markov: %s -> %s (after %u game hours)", WXP[wx.cur].name, WXP[nxt].name, g_hold_h);
+            else logmsg("INFO", "weather_markov: %s -> %s", WXP[wx.cur].name, WXP[nxt].name);
+            wx.cur = nxt;
         }
         wx.retries = 0;
         wx.next_switch = now + (unsigned long)g_interval_min * 60000ul;
     }
     if (!wx.started) return;
-    if (wx_current_cycle(pid, base) == WX[wx.state].cyc_h) return;
+    if (wx.res) { wx_hold(pid, base); return; }
+    int mk = WX_P2MK[wx.cur];
+    if (wx_current_cycle(pid, base) == WX[mk].cyc_h) return;
     if (wx.retries >= 3) return;
 
-    uint32_t req[2] = { WX[wx.state].set_h, WX[wx.state].cyc_h }, pending = 1;
+    uint32_t req[2] = { WX[mk].set_h, WX[mk].cyc_h }, pending = 1;
     if (!proc_write(pid, base + XP_WX_MBOX_RVA + 4u, (const uint8_t *)req, 8) &&
         !proc_write(pid, base + XP_WX_MBOX_RVA, (const uint8_t *)&pending, 4)) {
         wx.retries++;
         wx.next_try = now + 15000ul;
-        logmsg("INFO", "weather_markov: requested %s (try %u/3)", WX[wx.state].name, wx.retries);
+        logmsg("INFO", "weather_markov: requested %s (mailbox, try %u/3)", WX[mk].name, wx.retries);
     }
 }
 
@@ -667,11 +885,104 @@ static uint32_t find_gtavi(void) {
     return 0;
 }
 
+/* -------------------------------------------------------------- real snow */
+
+#include "snow.h"
+#include "update.h"
+
+static unsigned long g_attach_ms, g_snow_ms, g_cfg_ms;
+
+static int g_guard_armed;
+static void guard_arm(unsigned long now);
+
+static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
+    if (now - g_attach_ms < XP_SNOW_DELAY_MS || now - g_snow_ms < 500ul) return;
+    g_snow_ms = now;
+    /* weather_snow and snow_intensity can be changed in the config while playing */
+    if (now - g_cfg_ms >= 5000ul) {
+        char line[128];
+        FILE *f = fopen(XP_CONFIG_PATH, "r");
+        g_cfg_ms = now;
+        while (f && fgets(line, sizeof(line), f)) {
+            if (!strncmp(line, "weather_snow=", 13)) g_snow = strtoul(line + 13, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "weather_lock=", 13)) {
+                uint32_t l = wx_lock_parse(line + 13);
+                if (l != g_wx_lock) { /* apply now */
+                    g_wx_lock = l;
+                    if (l && wx.started) { wx.cur = (int)l - 1; wx.retries = 0; wx.hours = 0; wx.next_switch = now + (unsigned long)g_interval_min * 60000ul; }
+                    logmsg("INFO", "weather_lock=%s", wx_lock_name(l));
+                }
+            }
+            else if (!strncmp(line, "snow_intensity=", 15)) {
+                uint32_t v = (uint32_t)strtoul(line + 15, NULL, 10);
+                g_snow_lv = v >= 1 && v <= 3 ? v : 2;
+            }
+        }
+        if (f) fclose(f);
+    }
+    {
+        int was = sn.pid == pid && sn.active;
+        sn_tick(pid, base, (int)g_snow, g_snow_lv, now);
+        if (sn.active && !was) guard_arm(now);
+        if (!sn.active && was) { remove(XP_GUARD_PATH); g_guard_armed = 0; } /* snow turned off */
+        g_snow_live = sn.active;
+    }
+}
+
+#include "radio.h"
+#include "web.h"
+#include "tile.h"
+
+/* ------------------------------------------------------------- crash guard */
+
+static int g_guard_armed;
+
+static unsigned long g_guard_ms;
+
+/* At attach: a guard left from the last run means the game died within 60 s
+ * after snow went on -> turn snow off. */
+static void guard_check(void) {
+    FILE *f = fopen(XP_GUARD_PATH, "r");
+    if (f) {
+        fclose(f);
+        remove(XP_GUARD_PATH);
+        if (g_snow) {
+            g_snow = 0;
+            config_save();
+            logmsg("WARN", "CrashGuard 60s: game died within 60 s last time -> weather_snow=0 (set it back to 1 in config.txt to retry)");
+            notify_raw("GTAVI XML Patch | CrashGuard: game crashed last time, snow turned off");
+        } else {
+            logmsg("WARN", "CrashGuard 60s: game died within 60 s last time (snow already off)");
+        }
+    }
+    g_guard_armed = 0;
+    if (!g_snow) logmsg("INFO", "snow: weather_snow=0 in config.txt (off)");
+}
+
+/* Armed when snow goes on (not at attach: a game closed before snow started is not a snow crash). */
+static void guard_arm(unsigned long now) {
+    FILE *f = fopen(XP_GUARD_PATH, "w");
+    if (!f) { logmsg("WARN", "CrashGuard: cannot write %s", XP_GUARD_PATH); return; }
+    fprintf(f, "applying\n");
+    fclose(f);
+    g_guard_armed = 1;
+    g_guard_ms = now;
+    logmsg("INFO", "CrashGuard 60s armed (snow on)");
+}
+
+static void guard_tick(unsigned long now) {
+    if (!g_guard_armed || now - g_guard_ms < XP_GUARD_MS) return;
+    remove(XP_GUARD_PATH);
+    g_guard_armed = 0;
+    logmsg("OK", "CrashGuard 60s: cleared cleanly after 60 s healthy uptime");
+}
+
 int main(void) {
     uint32_t pid = 0;
     uint64_t base = 0;
     int replaced = 0;
-    unsigned long last_scan = 0;
+    unsigned long last_scan = 0, last_update = 0;
+    int update_checked = 0;
 
     ps5_sys_init_clock();
     ps5_log_open(XP_DATA_DIR, XP_LOG_PATH);
@@ -688,29 +999,42 @@ int main(void) {
         config_defaults();
         if (config_save() == 0) logmsg("INFO", "created default config at %s", XP_CONFIG_PATH);
     }
-    notify_raw("GTAVI XML Patch v" XP_VERSION " | ready");
+    if (g_web && !web_start()) tile_setup();
+    notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
     while (g_running) {
         unsigned long now = elapsed_ms();
+        /* auto update only while no game is attached: at start, then every 6 hours */
+        if (!pid && g_auto_update && (!update_checked || now - last_update >= XP_UPDATE_EVERY_MS)) {
+            update_checked = 1;
+            last_update = now;
+            if (!find_gtavi() && pm_self_update()) break;
+            now = elapsed_ms();
+        }
         /* 50 ms while waiting for the game when 120 Hz is on: the hook must be in before sceVideoOutOpen */
-        if (now - last_scan >= (pid ? 500ul : (g_refresh_hz == 120 ? 50ul : 1000ul))) {
+        if (now - last_scan >= (pid ? 500ul : (g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
             if (p != pid) {
                 if (pid) logmsg("INFO", "GTA VI pid %u exited", pid);
                 pid = 0; base = 0; hz.pending = 0;
+                g_st_pid = 0; g_st_patches = 0;
                 if (p) {
                     int frozen = 0;
                     if (config_load() != 0) { config_defaults(); config_save(); }
-                    if (g_refresh_hz == 120 && !xp_kill(p, SIGSTOP)) frozen = 1;
+                    if (g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
                     if (eboot_base(p, &base) == 0 && base) {
                         pid = p;
+                        g_attach_ms = now;
+                        g_guard_armed = 0;
+                        guard_check();
                         logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
                                frozen ? " (frozen for 120 Hz)" : "");
                         hz_boot(pid, base, &frozen);
                         int n = apply_all(pid, base) + vt_apply_all(pid, base);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
+                        g_st_pid = pid; g_st_patches = n;
                         notify_raw("GTAVI XML Patch | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
                     }
                     if (frozen) xp_kill(p, SIGCONT);
@@ -720,9 +1044,13 @@ int main(void) {
         if (pid) {
             hz_tick(pid, base, now);
             wx_tick(pid, base, now);
+            snow_tick(pid, base, now);
+            guard_tick(now);
+            radio_tick(pid, now);
         }
         usleep(pid ? 200000 : 20000);
     }
+    if (pid && sn.active) sn_off(pid, base);
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();
     return 0;

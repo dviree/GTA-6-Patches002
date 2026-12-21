@@ -9,11 +9,13 @@ else
 endif
 
 ELF := GTAVI_XML_Patch.elf
-CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore
-LIBS := -lSceSystemService -lSceUserService
+# Version shown in the notification and config: the release tag without "v" (set by CI).
+XP_VERSION ?= dev
+CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore -DXP_VERSION='"$(XP_VERSION)"'
+LIBS := -lSceSystemService -lSceUserService -lSceAppInstUtil
 SRCS := main.c core/ps5_sys.c core/ptwalk.c
 OBJS := $(SRCS:.c=.o)
-HDRS := patches.h core/ps5_sys.h core/proc_io.h core/ptwalk.h
+HDRS := patches.h radio.h web.h web_ui.h tile.h snow.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h
 
 all: $(ELF)
 
