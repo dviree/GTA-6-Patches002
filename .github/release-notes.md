@@ -25,6 +25,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | Sky and side-lighting fix | 1.2.1 | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
 | No Dark Edges | 1.0 | OverkillLabs3 |
 | No Vignette | 1.0 | ZiZc3 |
+| PSSR sky flash fix (PS5 Pro) | 1.0 | Maksio2019 |
 | No Motion Blur / No depth of field / No lens flare | 1.0 | ZiZc3 |
 | Skip intro logos | 1.0 | ZiZc3 |
 | Close game fix | 1.0 | Eizovoid |

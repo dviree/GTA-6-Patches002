@@ -142,6 +142,11 @@
       <Line Type="bytes" Address="0x00e722af" Value="e9a400000090" />
     </PatchList>
   </Metadata>
+  <Metadata Title="Grand Theft Auto VI" Name="PSSR sky flash fix (PS5 Pro)" Note="PS5 Pro with PSSR: stops the sky flashing. The game's PSSR exposure flags 1 -> 3 (kAutoExposure), so PSSR measures the exposure itself. One byte; does nothing on a base PS5 or with TAA." Author="Maksio2019" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x066e6fc0" Value="c745b803000000" />
+    </PatchList>
+  </Metadata>
   <Metadata Title="Grand Theft Auto VI" Name="Max Relationship" Note="Sets the relationship score to its maximum." Author="GTA6-PS5-Web-Trainer" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x0936ad20" Value="e81bf88cf883f8010f85ca000000813d689ee201030003000f85ba000000488b156b0fd7044885d20f84aa000000807a30030f85a0000000488b52204885d20f84930000008b8a1c02000081f9ef4924ae740881f987b672e4757d488b15be453b034885d274716683ba9001000000756783ba9401000002755e8b8a7c01000083f9647d533b8a880100007d4b4883ec30488d5424204889142448c74424080000000048c74424100000000048c74424180000000048c74424206400000048c7442428000000004889e7e8d14dd4fd4883c430b801000000e993b152fb" />

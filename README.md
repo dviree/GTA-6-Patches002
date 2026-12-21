@@ -55,6 +55,7 @@ These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for
 
 - **No Dark Edges** *(OverkillLabs3)*: removes the heavy darkening at the screen edges (the post FX gradient filter, not the vignette).
 - **No Vignette** *(ZiZc3)*: removes the dark corners when driving fast or aiming. Works together with No Dark Edges.
+- **PSSR sky flash fix (PS5 Pro)** *(v1.0, by [Maksio2019](https://github.com/Maksio2019/gta6-sky-fix-pssr))*: on a PS5 Pro with PSSR the sky no longer flashes. One byte: the game's PSSR exposure flags go from 1 to 3 (auto exposure), so PSSR measures the exposure itself. Does nothing on a base PS5 or with TAA. Off by default in the ELF (`pssr_sky_flash_fix_ps5_pro=1`).
 - **No Motion Blur** *(ZiZc3)*: fully disables motion blur.
 - **No depth of field** *(ZiZc3)*: turns off the depth of field blur.
 - **No lens flare** *(ZiZc3)*: removes lens flares from the sun and lights. Don't combine with VI-Patch's *No Bloom* (same addresses).
