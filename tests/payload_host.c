@@ -256,9 +256,9 @@ int main(void){
       for(int i=0;i<4;i++){ int c=accept(ls,0,0); char rq[1024]={0}; read(c,rq,sizeof rq-1); const char *body;
         if(!strstr(rq,"X-PLDMGR-Request: 1")) body="{\"ok\":false,\"error\":\"forbidden\"}";
         else if(!strncmp(rq,"GET /api/v1/info ",17)) body="{\"ok\":true,\"version\":\"0.6.5\",\"api\":1,\"enabled\":true}";
-        else if(!strncmp(rq,"GET /api/v1/status?id=gtavi-xml-patch ",38)) body=js;
-        else if(!strncmp(rq,"POST /api/v1/update?id=gtavi-xml-patch ",39)) body="{\"ok\":true,\"updated\":true,\"previous_version\":\"v1.0.4\",\"version\":\"v1.0.5\"}";
-        else if(!strncmp(rq,"POST /api/v1/launch?id=gtavi-xml-patch ",39)) body="{\"ok\":true,\"version\":\"v1.0.5\"}";
+        else if(!strncmp(rq,"GET /api/v1/status?id=gtavi-xml-patch-002 ",42)) body=js;
+        else if(!strncmp(rq,"POST /api/v1/update?id=gtavi-xml-patch-002 ",43)) body="{\"ok\":true,\"updated\":true,\"previous_version\":\"v1.0.4\",\"version\":\"v1.0.5\"}";
+        else if(!strncmp(rq,"POST /api/v1/launch?id=gtavi-xml-patch-002 ",43)) body="{\"ok\":true,\"version\":\"v1.0.5\"}";
         else body="{\"ok\":false,\"error\":\"not_found\"}";
         char out[2048]; int n=snprintf(out,sizeof out,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(body),body);
         write(c,out,n); close(c); }

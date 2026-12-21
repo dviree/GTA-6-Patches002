@@ -12,7 +12,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 
-#define XP_PLDMGR_ID "gtavi-xml-patch" /* catalog id in our payloads.json; never change it */
+#define XP_PLDMGR_ID "gtavi-xml-patch-002" /* catalog id in repo.json (main branch); never change it */
 #ifndef XP_PLDMGR_PORT
 #define XP_PLDMGR_PORT 8084
 #endif
