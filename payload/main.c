@@ -103,6 +103,8 @@ static uint32_t g_snow = 1, g_snow_lv = 3;
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
 static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
+/* frame generation: FGNG (fg.h) */
+static uint32_t g_fg = 1;
 /* web UI (web.h) */
 static uint32_t g_web = 1;
 /* config.txt is also written by the web UI thread */
@@ -145,6 +147,7 @@ static void config_defaults(void) {
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
     g_web = 1;
+    g_fg = 1;
 }
 
 static int config_save(void) {
@@ -175,6 +178,9 @@ static int config_save(void) {
                "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
+    fprintf(f, "# --- Frame generation: FGNG by HSgod and Lilpez (its settings on http://<PS5 IP>:8111/) ---\n"
+               "# frame_gen: 1 = start FGNG with this ELF (load the ELF before the game); fps / res_pct / refresh_hz below\n"
+               "# are then not applied (FGNG sets FPS and 120 Hz). 0 = off, our FPS patches as before\nframe_gen=%u\n\n", g_fg);
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
@@ -191,7 +197,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 15;
+    int missing = (int)XP_GROUP_COUNT + 16;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -211,6 +217,7 @@ static int config_load(void) {
         else if (!strcmp(p, "radio_volume")) { g_radio_vol = v > 100 ? 100 : v; missing--; }
         else if (!strcmp(p, "radio_mode")) { g_radio_mode = strstr(eq + 1, "always") != NULL; missing--; }
         else if (!strcmp(p, "web_ui")) { g_web = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "frame_gen")) { g_fg = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
         else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
@@ -930,6 +937,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
 }
 
 #include "radio.h"
+#include "fg.h"
 #include "web.h"
 #include "tile.h"
 
@@ -1000,6 +1008,7 @@ int main(void) {
         if (config_save() == 0) logmsg("INFO", "created default config at %s", XP_CONFIG_PATH);
     }
     if (g_web && !web_start()) tile_setup();
+    fg_start();
     notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
@@ -1013,7 +1022,7 @@ int main(void) {
             now = elapsed_ms();
         }
         /* 50 ms while waiting for the game when 120 Hz is on: the hook must be in before sceVideoOutOpen */
-        if (now - last_scan >= (pid ? 500ul : (g_refresh_hz != 60 ? 50ul : 1000ul))) {
+        if (now - last_scan >= (pid ? 500ul : (!g_fg && g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
             if (p != pid) {
@@ -1023,7 +1032,7 @@ int main(void) {
                 if (p) {
                     int frozen = 0;
                     if (config_load() != 0) { config_defaults(); config_save(); }
-                    if (g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
+                    if (!g_fg && g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
                     if (eboot_base(p, &base) == 0 && base) {
                         pid = p;
                         g_attach_ms = now;
@@ -1031,8 +1040,9 @@ int main(void) {
                         guard_check();
                         logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
                                frozen ? " (frozen for 120 Hz)" : "");
-                        hz_boot(pid, base, &frozen);
-                        int n = apply_all(pid, base) + vt_apply_all(pid, base);
+                        int n = apply_all(pid, base);
+                        if (g_fg) logmsg("INFO", "frame_gen=1: fps / res_pct / refresh_hz left to FGNG");
+                        else { hz_boot(pid, base, &frozen); n += vt_apply_all(pid, base); }
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
                         notify_raw("GTAVI XML Patch | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");

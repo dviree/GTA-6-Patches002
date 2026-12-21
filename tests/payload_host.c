@@ -323,6 +323,8 @@ int main(void){
     config_load(); CHECK(strstr(out,"200 OK") && g_wx_lock==1, "web: config saved through POST");
     HTTP("POST /api/radio?vol=33 HTTP/1.1\r\n\r\n", out);
     config_load(); CHECK(strstr(out,"200 OK") && g_radio_vol==33, "web: radio volume set and saved");
+    g_fg=1; g_fg_sent=0; CHECK(fg_start()==-1 && g_fg_sent==1, "frame_gen: no loader -> not sent (file left for the user)");
+    CHECK(fg_start()==-1, "frame_gen: sent only once");
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
     config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }

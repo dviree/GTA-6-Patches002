@@ -74,3 +74,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 - NOT the in-wheel "Custom" station: VI-Patch's station needs ~1000 lines (own memory block, wave inject cave, UI table, name capture, wheel callbacks). Possible later step.
 - Not tested on hardware: loader on 9021 present on the user's setup? Player started ("radio: player started")? Sound? Web UI reachable?
 
+## Frame generation (2026-12-21)
+- User sent ps5-fg-ng-1.0.1-test1-e47d61f.elf (FGNG, HSgod + Lilpez) and said it worked well. Embedded unchanged (fgng_blob.S .incbin), sent to the loader at ELF start; frame_gen=1 default skips our fps/res/hz and the launch freeze. Its web page port 8111 (default from its settings table).
+- Risk: FGNG puts its code in the .text padding and looks for free room; our Max Strength / Cardio / Focus caves (0x8F6AE80, 0x8F6AF60, 0x8F6B630) are inside LPZ Framegen's range 0x8F6A600..0x8F6BD31. Next step: own block (Pouya 1.6 / VI-Patch method: mmap at RVA 0xE800000 by a one-shot loader on the pad site 0x8412402) and move them there.
+
