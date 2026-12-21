@@ -38,6 +38,7 @@ int region_clean_or_matches(const uint8_t*a,const uint8_t*b,size_t n){(void)a;(v
 void ps5_sys_init_clock(void){} unsigned long elapsed_ms(void){return 0;} void ps5_log_open(const char*a,const char*b){(void)a;(void)b;} void ps5_sys_cleanup(void){}
 void notify(const char*f,...){(void)f;} void notify_raw(const char*f,...){(void)f;}
 int lock_instance(const char*a,uint16_t p,int*r){(void)a;(void)p;*r=0;return 0;}
+void ps5_set_name(const char*n){(void)n;}
 int eboot_base(uint32_t p,uint64_t*b){(void)p;*b=0;return 0;}
 #include "core/ps5_sys.h"
 #include "core/logrot.h"
