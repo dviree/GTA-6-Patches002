@@ -83,4 +83,4 @@ Waiting on hardware results from the user. Do not change patch code before these
 - Web UI white (port?): not explained yet; FGNG's page renders on the host with no API. Ask which page after test3.
 - Earlier: user sent ps5-fg-ng-1.0.1-test1-e47d61f.elf (FGNG, HSgod + Lilpez) and said it worked well. Embedded unchanged (fgng_blob.S .incbin), sent to the loader at ELF start; frame_gen=1 default skips our fps/res/hz and the launch freeze. Its web page port 8111 (default from its settings table).
 - Risk: FGNG puts its code in the .text padding and looks for free room; our Max Strength / Cardio / Focus caves (0x8F6AE80, 0x8F6AF60, 0x8F6B630) are inside LPZ Framegen's range 0x8F6A600..0x8F6BD31. Next step: own block (Pouya 1.6 / VI-Patch method: mmap at RVA 0xE800000 by a one-shot loader on the pad site 0x8412402) and move them there.
-
+- v1.0.6 released from the branch (test6 + web port retry). Still to confirm on hardware: frame_gen=1 cooperation (cave patches APPLIED(by FGNG)).
