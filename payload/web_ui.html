@@ -51,7 +51,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 .x{background:none;border:0;color:var(--dim);cursor:pointer;font-size:15px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:9px 16px;border-radius:9px;display:none}
 .hide{display:none}
-@media (max-width:600px){nav{margin-left:0;width:100%}nav button{flex:1;padding:8px 4px}main{padding:12px}.ctl{flex-wrap:wrap}.ctl input[type=range]{min-width:160px}}
+@media (max-width:600px){header h1{font-size:17px;white-space:nowrap}#ver{display:block;font-size:12px}nav{margin-left:0;width:100%}nav button{flex:1;padding:8px 4px}main{padding:12px}.ctl{flex-wrap:wrap}.ctl input[type=range]{min-width:160px}}
 </style>
 </head>
 <body>
@@ -151,7 +151,9 @@ function render(){
  for(const c of cfg){if(HIDE.includes(c.k))continue;
   const row=`<div class="row"><label>${esc(WX[c.k]||LBL[c.k]||c.d||c.k)}<small>${esc(c.k)}</small></label>${field(c)}</div>`;
   (c.k in WX?wx:pt).push(row)}
- $('wx').innerHTML=wx.join('');$('pt').innerHTML=pt.join('');
+ $('wx').innerHTML=wx.join('')+'<div class="dim" style="margin-top:8px">Snö och Markov-väder går inte samtidigt: med snön på står vädret still. Slår du på den ena stängs den andra av.</div>';$('pt').innerHTML=pt.join('');
+ const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
+ if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
  const g=k=>(cfg.find(c=>c.k==k)||{}).v;
  $('r_on').checked=g('custom_radio')=='1';$('mode').value=g('radio_mode')||'car';
  if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}

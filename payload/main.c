@@ -931,6 +931,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
 
 #include "radio.h"
 #include "web.h"
+#include "tile.h"
 
 /* ------------------------------------------------------------- crash guard */
 
@@ -998,7 +999,7 @@ int main(void) {
         config_defaults();
         if (config_save() == 0) logmsg("INFO", "created default config at %s", XP_CONFIG_PATH);
     }
-    if (g_web) web_start();
+    if (g_web && !web_start()) tile_setup();
     notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
