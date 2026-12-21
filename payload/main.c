@@ -52,6 +52,9 @@
 #define XP_GUARD_PATH  XP_DATA_DIR "/applying.guard"
 #endif
 #define XP_GUARD_MS    60000ul
+#ifndef XP_FG_WAIT_MS
+#define XP_FG_WAIT_MS  45000ul
+#endif
 #define XP_SNOW_DELAY_MS 20000ul
 
 /* Cave area of the XML (RVA): a cave line is only written over 0x00/0xCC. */
@@ -1008,6 +1011,8 @@ int main(void) {
     int replaced = 0;
     unsigned long last_scan = 0, last_update = 0;
     time_t cfg_mtime = 0;
+    uint32_t fg_wait_pid = 0;
+    unsigned long fg_wait_since = 0;
     int update_checked = 0;
 
     ps5_sys_init_clock();
@@ -1044,6 +1049,17 @@ int main(void) {
         if (now - last_scan >= (pid ? 500ul : (!g_fg && g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
+            /* frame_gen=1: FGNG stops the game at its launch and writes its code and our cave patches then; this ELF
+             * keeps out of the game until that is long done (test3 on hardware: both in the game at once at its
+             * start, then the console went down). 45 s, as the ELF attached when FGNG ran beside it without trouble */
+            if (g_fg && p && p != pid) {
+                if (p != fg_wait_pid) {
+                    fg_wait_pid = p; fg_wait_since = now;
+                    logmsg("INFO", "frame_gen=1: GTA VI pid %u seen; waiting %lu s for FGNG's start before attaching",
+                           p, XP_FG_WAIT_MS / 1000ul);
+                }
+                if (now - fg_wait_since < XP_FG_WAIT_MS) p = 0;
+            }
             /* config.txt changed while no game runs: FGNG's copy of our patches made anew for the next start */
             struct stat cst;
             if (!pid && !p && !stat(XP_CONFIG_PATH, &cst) && cst.st_mtime != cfg_mtime) {
