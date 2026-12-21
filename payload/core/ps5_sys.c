@@ -4,6 +4,7 @@
 #include "ps5_sys.h"
 #include "proc_io.h"
 #include "ptwalk.h"
+#include "logrot.h"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -63,11 +64,22 @@ void ps5_log_open(const char *log_dir, const char *log_path) {
         fclose(g_log);
         g_log = NULL;
     }
+    char summary[300], tail[XP_LOG_TAIL_LINES][256];
+    int ntail = 0;
+    int last = xp_log_rotate(log_path, tail, &ntail, summary, sizeof summary);
     g_log = fopen(log_path, "w");
     pthread_mutex_unlock(&g_log_mtx);
+    if (last >= 0) {
+        logmsg(last ? "INFO" : "WARN", "%s", summary);
+        pthread_mutex_lock(&g_log_mtx);
+        for (int i = 0; g_log && i < ntail; i++) fprintf(g_log, "    | %s\n", tail[i]);
+        if (g_log) { fflush(g_log); fsync(fileno(g_log)); }
+        pthread_mutex_unlock(&g_log_mtx);
+    }
 }
 
 void ps5_sys_cleanup(void) {
+    logmsg("INFO", XP_LOG_END);
     if (g_lock >= 0) {
         close(g_lock);
         g_lock = -1;
@@ -90,7 +102,11 @@ void logmsg(const char *lvl, const char *fmt, ...) {
 
     pthread_mutex_lock(&g_log_mtx);
     if (g_log) {
-        fprintf(g_log, "[%4lu.%03lu] %-4s %s\n", ms / 1000, ms % 1000, lvl, msg);
+        time_t t = time(NULL);
+        struct tm tm;
+        char clock[16] = "--:--:--";
+        if (t > 0 && localtime_r(&t, &tm)) strftime(clock, sizeof clock, "%H:%M:%S", &tm);
+        fprintf(g_log, "%s [%4lu.%03lu] %-4s %s\n", clock, ms / 1000, ms % 1000, lvl, msg);
         fflush(g_log);
         fsync(fileno(g_log));
     }
@@ -173,6 +189,31 @@ static void stop_old_instance(const char *proc_name, int sig) {
 #else
     (void)proc_name;
     (void)sig;
+#endif
+}
+
+int ps5_proc_named(const char *name) {
+#ifndef HOST_TEST
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
+    size_t size = 0;
+    uint8_t *buf, *ptr;
+    int found = 0;
+    pid_t me = getpid();
+    if (sysctl(mib, 4, NULL, &size, NULL, 0) || !size || !(buf = malloc(size + size / 4))) return 0;
+    size += size / 4;
+    if (!sysctl(mib, 4, buf, &size, NULL, 0))
+        for (ptr = buf; ptr < buf + size && !found;) {
+            struct kinfo_proc *ki = (struct kinfo_proc *)ptr;
+            if (ki->ki_structsize <= 0) break;
+            ptr += ki->ki_structsize;
+            found = ki->ki_pid > 0 && ki->ki_pid != me &&
+                    (!strncmp(ki->ki_comm, name, sizeof ki->ki_comm - 1) || !strncmp(ki->ki_tdname, name, sizeof ki->ki_tdname - 1));
+        }
+    free(buf);
+    return found;
+#else
+    (void)name;
+    return 0;
 #endif
 }
 

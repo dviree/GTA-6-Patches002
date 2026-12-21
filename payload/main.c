@@ -106,11 +106,14 @@ static uint32_t g_snow = 1, g_snow_lv = 3;
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
 static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
-/* frame generation: FGNG (fg.h) */
+/* frame_gen: work beside FGNG when it runs (fg.h) */
 static uint32_t g_fg = 1;
 /* pro_auto: on a PS5 Pro the PSSR sky flash fix is applied too (fg.h xp_is_pro) */
 static uint32_t g_pro_auto = 1;
 static int xp_is_pro(void);
+/* 1 while FGNG (ps5-fg-ng.elf) runs beside this ELF with frame_gen=1 (fg.h) */
+static int g_fg_on;
+static int xp_has_cave(const struct xp_group *g);
 /* web UI (web.h) */
 static uint32_t g_web = 1;
 /* config.txt is also written by the web UI thread */
@@ -185,9 +188,9 @@ static int config_save(void) {
                "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
-    fprintf(f, "# --- Frame generation: FGNG 1.0.0 built in (Swordpdf, after LPZ Framegen by HSgod and Lilpez; settings on http://<PS5 IP>:8111/) ---\n"
-               "# frame_gen: 1 = run FGNG inside this ELF (load the ELF before the game); fps / res_pct / refresh_hz below\n"
-               "# are then not applied (FGNG sets FPS and 120 Hz). 0 = off, our FPS patches as before\nframe_gen=%u\n"
+    fprintf(f, "# --- Frame generation: FGNG (ps5-fg-ng.elf by Swordpdf, after LPZ Framegen by HSgod and Lilpez), sent as its own payload ---\n"
+               "# frame_gen: 1 = when ps5-fg-ng.elf runs, work beside it: fps / res_pct / refresh_hz below not applied (FGNG sets\n"
+               "# FPS and 120 Hz), our cave patches go in through FGNG, attach 45 s after the game starts. 0 = ignore FGNG\nframe_gen=%u\n"
                "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too (FGNG's AUTO: 40 -> 120, PSSR 35 %%)\n"
                "pro_auto=%u\n\n", g_fg, g_pro_auto);
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
@@ -253,6 +256,16 @@ static int all_byte(const uint8_t *b, uint32_t n, uint8_t v) {
 }
 
 /* 1 applied, 2 already, 0 skipped */
+/* 1 = every line of the patch is in the game */
+static int check_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
+    uint8_t cur[2048];
+    for (uint32_t i = 0; i < g->count; i++) {
+        const struct xp_line *l = &g->lines[i];
+        if (l->len > sizeof(cur) || proc_read(pid, base + l->rva, cur, l->len) || memcmp(cur, l->data, l->len)) return 0;
+    }
+    return 1;
+}
+
 static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
     uint8_t cur[2048];
     int already = 1;
@@ -308,9 +321,20 @@ static int apply_all(uint32_t pid, uint64_t base) {
     int n = 0;
     uint8_t on[XP_GROUP_COUNT];
     effective_on(on, 1);
+    int want = 0;
+    for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) want += on[i];
+    logmsg("INFO", "patches: writing %d into the game (pid %u); each line below once it is in", want, pid);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
         if (!on[i]) continue;
-        int r = apply_group(pid, base, &XP_GROUPS[i]);
+        int r;
+        if (g_fg_on && xp_has_cave(&XP_GROUPS[i])) { /* FGNG's to write (fg.h): only looked at */
+            r = check_group(pid, base, &XP_GROUPS[i]);
+            logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
+                   r ? "APPLIED(by FGNG)" : "NOT IN: FGNG did not apply it (no room beside its code? /data/ps5-fg-ng/patches.txt says why)");
+            if (r) n++;
+            continue;
+        }
+        r = apply_group(pid, base, &XP_GROUPS[i]);
         logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
                r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
         if (r) n++;
@@ -1031,8 +1055,23 @@ int main(void) {
         if (config_save() == 0) logmsg("INFO", "created default config at %s", XP_CONFIG_PATH);
     }
     if (g_web && !web_start()) tile_setup();
+    {
+        uint8_t on[XP_GROUP_COUNT];
+        char list[1024];
+        size_t L = 0;
+        effective_on(on, 0);
+        list[0] = 0;
+        for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
+            if (on[i] && L < sizeof list - 64) L += (size_t)snprintf(list + L, sizeof list - L, "%s%s", L ? " " : "", XP_GROUPS[i].key);
+        int pro = xp_is_pro();
+        logmsg("INFO", "start: v" XP_VERSION ", console %s, frame_gen=%u, weather_markov=%u lock=%s, snow=%u, radio=%u, web=%u",
+               pro == 1 ? "PS5 Pro" : pro == 0 ? "base PS5" : "not known", g_fg, g_markov, wx_lock_name(g_wx_lock), g_snow,
+               g_radio, g_web);
+        logmsg("INFO", "start: patches on: %s", L ? list : "none");
+    }
     fg_write_xml();
-    fg_start();
+    fg_look();
+    if (g_fg) fg_settings_xml();
     notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
@@ -1046,13 +1085,19 @@ int main(void) {
             now = elapsed_ms();
         }
         /* 50 ms while waiting for the game when 120 Hz is on: the hook must be in before sceVideoOutOpen */
-        if (now - last_scan >= (pid ? 500ul : (!g_fg && g_refresh_hz != 60 ? 50ul : 1000ul))) {
+        if (now - last_scan >= (pid ? 500ul : (!g_fg_on && g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
+            if (!pid) {
+                int was = g_fg_on;
+                fg_look();
+                if (g_fg_on && !was) { fg_settings_xml(); fg_write_xml(); }
+            }
+            if (g_fg_on) fg_bb_tick();
             /* frame_gen=1: FGNG stops the game at its launch and writes its code and our cave patches then; this ELF
              * keeps out of the game until that is long done (test3 on hardware: both in the game at once at its
              * start, then the console went down). 45 s, as the ELF attached when FGNG ran beside it without trouble */
-            if (g_fg && p && p != pid) {
+            if (g_fg_on && p && p != pid) {
                 if (p != fg_wait_pid) {
                     fg_wait_pid = p; fg_wait_since = now;
                     logmsg("INFO", "frame_gen=1: GTA VI pid %u seen; waiting %lu s for FGNG's start before attaching",
@@ -1066,6 +1111,7 @@ int main(void) {
                 if (cfg_mtime) {
                     if (config_load() != 0) { config_defaults(); config_save(); }
                     fg_write_xml();
+                    if (g_fg) fg_settings_xml();
                 }
                 if (!stat(XP_CONFIG_PATH, &cst)) cfg_mtime = cst.st_mtime;
             }
@@ -1076,7 +1122,7 @@ int main(void) {
                 if (p) {
                     int frozen = 0;
                     if (config_load() != 0) { config_defaults(); config_save(); }
-                    if (!g_fg && g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
+                    if (!g_fg_on && g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
                     if (eboot_base(p, &base) == 0 && base) {
                         pid = p;
                         g_attach_ms = now;
@@ -1085,7 +1131,7 @@ int main(void) {
                         logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
                                frozen ? " (frozen for 120 Hz)" : "");
                         int n = apply_all(pid, base);
-                        if (g_fg) logmsg("INFO", "frame_gen=1: fps / res_pct / refresh_hz left to FGNG");
+                        if (g_fg_on) logmsg("INFO", "FGNG runs: fps / res_pct / refresh_hz left to it");
                         else { hz_boot(pid, base, &frozen); n += vt_apply_all(pid, base); }
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
