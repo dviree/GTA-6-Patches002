@@ -125,7 +125,7 @@ static const char XP_WEB_HTML[] =
     "const $=id=>document.getElementById(id);\n"
     "const WX={weather_markov:'Markov-v\303\244der (byter v\303\244der sj\303\244lv)',weather_lock:'L\303\245s v\303\244dret',weather_hold_hours:'Timmar i spelet per v\303\244der',\n"
     " weather_interval_min:'Minuter per v\303\244der (om timmar = 0)',weather_seed:'Seed (0 = slump)',weather_snow:'Sn\303\266',snow_intensity:'Sn\303\266m\303\244ngd'};\n"
-    "const LBL={frame_gen:'Frame generation (FGNG, inst\303\244llningar p\303\245 port 8111)',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',fps:'FPS-tak (30\342\200\22360, 0 = av)',\n"
+    "const LBL={frame_gen:'Frame generation (FGNG inbyggd, inst\303\244llningar p\303\245 port 8111)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',fps:'FPS-tak (30\342\200\22360, 0 = av)',\n"
     " res_pct:'Uppl\303\266sning i % av 4K (25\342\200\22366, 0 = av)',refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};\n"
     "const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];\n"
     "const HIDE=['custom_radio','radio_volume','radio_mode'];\n"

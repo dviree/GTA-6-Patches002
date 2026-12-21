@@ -323,8 +323,18 @@ int main(void){
     config_load(); CHECK(strstr(out,"200 OK") && g_wx_lock==1, "web: config saved through POST");
     HTTP("POST /api/radio?vol=33 HTTP/1.1\r\n\r\n", out);
     config_load(); CHECK(strstr(out,"200 OK") && g_radio_vol==33, "web: radio volume set and saved");
-    g_fg=1; g_fg_sent=0; CHECK(fg_start()==-1 && g_fg_sent==1, "frame_gen: no loader -> not sent (file left for the user)");
-    CHECK(fg_start()==-1, "frame_gen: sent only once");
+    g_fg=1; g_fg_started=0; CHECK(fg_start()==0 && g_fg_started==1, "frame_gen: FGNG thread started");
+    CHECK(fg_start()==-1, "frame_gen: started only once");
+    g_fg=0; g_fg_started=0; CHECK(fg_start()==-1, "frame_gen=0: FGNG not started"); g_fg=1;
+    xp_test_direct_mem=13654ll<<20; CHECK(xp_is_pro()==1, "PS5 Pro told apart (13654 MiB)");
+    xp_test_direct_mem=12438ll<<20; CHECK(xp_is_pro()==0, "base PS5 told apart (12438 MiB)");
+    { int sk=group_index("pssr_sky_flash_fix_ps5_pro"); const struct xp_line *L=&XP_GROUPS[sk].lines[0];
+      memset(MEM+L->rva,0,L->len); g_on[sk]=0; g_pro_auto=1; xp_test_direct_mem=12438ll<<20; apply_all(1,0);
+      CHECK(memcmp(MEM+L->rva,L->data,L->len)!=0, "pro_auto: base PS5 -> PSSR sky flash fix not applied");
+      xp_test_direct_mem=13654ll<<20; apply_all(1,0);
+      CHECK(memcmp(MEM+L->rva,L->data,L->len)==0, "pro_auto: PS5 Pro -> PSSR sky flash fix applied");
+      memset(MEM+L->rva,0,L->len); g_pro_auto=0; apply_all(1,0);
+      CHECK(memcmp(MEM+L->rva,L->data,L->len)!=0, "pro_auto=0: not applied on a Pro"); g_pro_auto=1; xp_test_direct_mem=12438ll<<20; }
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
     config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }

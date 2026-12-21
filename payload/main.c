@@ -105,6 +105,9 @@ static uint32_t g_auto_update = 1;
 static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
 /* frame generation: FGNG (fg.h) */
 static uint32_t g_fg = 1;
+/* pro_auto: on a PS5 Pro the PSSR sky flash fix is applied too (fg.h xp_is_pro) */
+static uint32_t g_pro_auto = 1;
+static int xp_is_pro(void);
 /* web UI (web.h) */
 static uint32_t g_web = 1;
 /* config.txt is also written by the web UI thread */
@@ -148,6 +151,7 @@ static void config_defaults(void) {
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
     g_web = 1;
     g_fg = 1;
+    g_pro_auto = 1;
 }
 
 static int config_save(void) {
@@ -178,9 +182,11 @@ static int config_save(void) {
                "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
-    fprintf(f, "# --- Frame generation: FGNG by HSgod and Lilpez (its settings on http://<PS5 IP>:8111/) ---\n"
-               "# frame_gen: 1 = start FGNG with this ELF (load the ELF before the game); fps / res_pct / refresh_hz below\n"
-               "# are then not applied (FGNG sets FPS and 120 Hz). 0 = off, our FPS patches as before\nframe_gen=%u\n\n", g_fg);
+    fprintf(f, "# --- Frame generation: FGNG 1.0.0 built in (Swordpdf, after LPZ Framegen by HSgod and Lilpez; settings on http://<PS5 IP>:8111/) ---\n"
+               "# frame_gen: 1 = run FGNG inside this ELF (load the ELF before the game); fps / res_pct / refresh_hz below\n"
+               "# are then not applied (FGNG sets FPS and 120 Hz). 0 = off, our FPS patches as before\nframe_gen=%u\n"
+               "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too (FGNG's AUTO: 40 -> 120, PSSR 35 %%)\n"
+               "pro_auto=%u\n\n", g_fg, g_pro_auto);
     fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
                "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
                "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
@@ -197,7 +203,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 16;
+    int missing = (int)XP_GROUP_COUNT + 17;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -218,6 +224,7 @@ static int config_load(void) {
         else if (!strcmp(p, "radio_mode")) { g_radio_mode = strstr(eq + 1, "always") != NULL; missing--; }
         else if (!strcmp(p, "web_ui")) { g_web = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "frame_gen")) { g_fg = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "pro_auto")) { g_pro_auto = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
         else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
@@ -287,6 +294,11 @@ static int apply_all(uint32_t pid, uint64_t base) {
     if (g_markov && wf >= 0 && on[wf]) {
         logmsg("WARN", "weather_fix uses the weather_markov hook: weather_fix SKIPPED");
         on[wf] = 0;
+    }
+    int sky = group_index("pssr_sky_flash_fix_ps5_pro");
+    if (g_pro_auto && sky >= 0 && !on[sky] && xp_is_pro() == 1) {
+        logmsg("INFO", "PS5 Pro: pssr_sky_flash_fix_ps5_pro on (pro_auto=1)");
+        on[sky] = 1;
     }
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
         if (!on[i]) continue;
