@@ -41,5 +41,5 @@ GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov wea
 - Real Snow (payload/snow.h, ported from Pouya v1.6.0-test by reverse engineering: snowfall, ground SnowManager stages 1-3, weather-type FX) + Crash Guard (/data/gtavi_xml/applying.guard, 60 s) added on the branch. Host-tested only; NOT tested on hardware, not released.
 - User asked for a separate repo: source for itsPLK's PS5 Payload Manager + Payload API auto update. ELF side done (payload/update.h, catalog id gtavi-xml-patch, auto_update=1). Source repo content drafted in scratchpad/srcrepo (payloads.json, build_source.py, hourly workflow + Pages); new-repo form offered (must be PUBLIC), push it once the user names the repo.
 - test9 (branch): weather now set directly (Pouya method, 13 presets, weather_lock=hurricane etc.). Waiting for the user: does the weather change visibly? Is snow visible?
-- test10 (branch): web UI (port 8095) + Custom radio (VI-Patch player, standalone, not in the radio wheel). Waiting for hardware result.
+- test11 (branch): home-screen icon + manifest for the web UI. test10: web UI (port 8095) + Custom radio (VI-Patch player, standalone, not in the radio wheel). Waiting for hardware result.
 - Open offers: version guard in the ELF (before any game update), No Camera Shake, No Bloom. Ask before merge/release.

@@ -365,6 +365,11 @@ static void web_handle(int fd) {
 
     if (!strcmp(path, "/") || !strcmp(path, "/index.html"))
         web_reply(fd, 200, "text/html; charset=utf-8", XP_WEB_HTML, sizeof(XP_WEB_HTML) - 1);
+    else if (!strcmp(path, "/icon-180.png") || !strcmp(path, "/apple-touch-icon.png") || !strcmp(path, "/favicon.ico"))
+        web_reply(fd, 200, "image/png", (const char *)XP_WEB_ICON180, sizeof(XP_WEB_ICON180));
+    else if (!strcmp(path, "/icon-512.png")) web_reply(fd, 200, "image/png", (const char *)XP_WEB_ICON512, sizeof(XP_WEB_ICON512));
+    else if (!strcmp(path, "/manifest.json"))
+        web_reply(fd, 200, "application/manifest+json", XP_WEB_MANIFEST, sizeof(XP_WEB_MANIFEST) - 1);
     else if (!strcmp(path, "/api/status")) web_status(fd);
     else if (!strcmp(path, "/api/log")) web_log(fd);
     else if (!strcmp(path, "/api/songs")) web_songs(fd);

@@ -2,13 +2,21 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" type="image/png" href="/icon-180.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GTAVI Patch">
+<meta name="theme-color" content="#0f1115">
 <title>GTAVI XML Patch</title>
 <style>
 :root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--text:#e8eaf0;--dim:#9aa3b2;--acc:#ff5fa2;--ok:#3ecf8e;--warn:#f5a524}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
 header h1{font-size:18px;margin:0;font-weight:650}
 .chip{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
 .chip.on{background:rgba(62,207,142,.15);color:var(--ok)}
@@ -43,6 +51,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 .x{background:none;border:0;color:var(--dim);cursor:pointer;font-size:15px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:9px 16px;border-radius:9px;display:none}
 .hide{display:none}
+@media (max-width:600px){nav{margin-left:0;width:100%}nav button{flex:1;padding:8px 4px}main{padding:12px}.ctl{flex-wrap:wrap}.ctl input[type=range]{min-width:160px}}
 </style>
 </head>
 <body>

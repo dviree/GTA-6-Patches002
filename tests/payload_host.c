@@ -305,6 +305,10 @@ int main(void){
     static char out[300000];
     HTTP("GET / HTTP/1.1\r\nHost: x\r\n\r\n", out);
     CHECK(strstr(out,"200 OK") && strstr(out,"<!DOCTYPE html>") && strstr(out,"Custom radio"), "web: page served");
+    HTTP("GET /icon-180.png HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"image/png") && strstr(out,"\r\n\r\n\x89PNG"), "web: home screen icon served");
+    HTTP("GET /manifest.json HTTP/1.1\r\n\r\n", out);
+    CHECK(strstr(out,"\"display\":\"standalone\""), "web: manifest served");
     HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);
     CHECK(strstr(out,"\"songs\":1") && strstr(out,"\"radio_on\":1"), "web: status JSON");
     HTTP("POST /api/upload?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
