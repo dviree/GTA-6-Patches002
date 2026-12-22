@@ -242,6 +242,36 @@
     }
    ],
    "note": "the older VI-Patch weather fix (season from the game month), not the story version"
+  },
+  "sky_and_side_lighting_fix": {
+   "source": "HSgod/ViceTuner v2.4.1 VT_SKY_FIX_SITES_003 (same 5 loads as Pouya's fix, reading its 1.0 x4 / 0.0 constants)",
+   "lines": [
+    {
+     "rva": "0x063cd689",
+     "orig": "c5f810054f842e07",
+     "patch": "c5f810050f406503"
+    },
+    {
+     "rva": "0x063cd6a4",
+     "orig": "c5fa100550842e07",
+     "patch": "c5fa1005c42a7603"
+    },
+    {
+     "rva": "0x063cd6b2",
+     "orig": "c5f8c60545842e074c",
+     "patch": "c5f8c605b52a76034c"
+    },
+    {
+     "rva": "0x063cd76e",
+     "orig": "c5fa1005de832e07",
+     "patch": "c5fa1005fa297603"
+    },
+    {
+     "rva": "0x063cd77c",
+     "orig": "c5f8c605d3832e074c",
+     "patch": "c5f8c605eb2976034c"
+    }
+   ]
   }
  },
  "relocate": {
