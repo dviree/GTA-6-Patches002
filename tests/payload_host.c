@@ -328,25 +328,17 @@ int main(void){
     config_load(); CHECK(strstr(out,"200 OK") && g_wx_lock==1, "web: config saved through POST");
     HTTP("POST /api/radio?vol=33 HTTP/1.1\r\n\r\n", out);
     config_load(); CHECK(strstr(out,"200 OK") && g_radio_vol==33, "web: radio volume set and saved");
-    g_fg=1; xp_test_fgng_running=0; fg_look(); CHECK(g_fg_on==0, "frame_gen: FGNG not running -> not with it");
-    xp_test_fgng_running=1; fg_look(); CHECK(g_fg_on==1, "frame_gen: ps5-fg-ng.elf running -> with it");
-    g_fg=0; fg_look(); CHECK(g_fg_on==0, "frame_gen=0: FGNG ignored"); g_fg=1;
+    xp_test_fgng_running=0; fg_look(); CHECK(g_fg_on==0, "FGNG not running -> not with it");
+    xp_test_fgng_running=1; fg_look(); CHECK(g_fg_on==1, "ps5-fg-ng.elf running -> with it");
     { int st=group_index("smooth_steering"); const struct xp_line *L=&XP_GROUPS[st].lines[0]; uint8_t keep[600];
       memcpy(keep,MEM+L->rva,L->len); memset(MEM+L->rva,0,L->len); g_on[st]=1; xp_test_fgng_running=1; fg_look(); apply_all(1,0);
-      CHECK(all_byte(MEM+L->rva,L->len,0), "with FGNG: our cave patch not written by us (FGNG's to write)");
+      CHECK(!memcmp(MEM+L->rva,L->data,L->len), "with FGNG: our cave patch written by us (no hand-over)");
+      memset(MEM+L->rva,0x5a,L->len); apply_all(1,0);
+      CHECK(all_byte(MEM+L->rva,L->len,0x5a), "with FGNG: a cave FGNG holds is skipped, not written over");
       memcpy(MEM+L->rva,keep,L->len); xp_test_fgng_running=0; fg_look(); }
     system("rm -rf /tmp/xp_host_fgdir; mkdir -p /tmp/xp_host_fgdir/state");
     { FILE *c=fopen("/tmp/xp_host_fgdir/state/console.txt","w"); fprintf(c,"pro\n"); fclose(c);
       xp_test_direct_mem=1ll<<30; CHECK(xp_is_pro()==1, "Pro from FGNG's console.txt before a game runs"); xp_test_direct_mem=12438ll<<20; }
-    { CHECK(fg_settings_xml()==-1, "FGNG settings.txt not there: left alone");
-      FILE *c=fopen("/tmp/xp_host_fgdir/settings.txt","w"); fprintf(c,"version=3\nmode=1\nxml_patches=0\nweb=1\n"); fclose(c);
-      CHECK(fg_settings_xml()==1, "FGNG xml_patches=0 -> 1");
-      char t[256]={0}; c=fopen("/tmp/xp_host_fgdir/settings.txt","r"); fread(t,1,255,c); fclose(c);
-      CHECK(!strcmp(t,"version=3\nmode=1\nxml_patches=1\nweb=1\n"), "FGNG settings: other lines kept");
-      CHECK(fg_settings_xml()==0, "FGNG xml_patches already 1: unchanged");
-      c=fopen("/tmp/xp_host_fgdir/settings.txt","w"); fprintf(c,"version=3\nmode=1"); fclose(c); fg_settings_xml();
-      memset(t,0,sizeof t); c=fopen("/tmp/xp_host_fgdir/settings.txt","r"); fread(t,1,255,c); fclose(c);
-      CHECK(!strcmp(t,"version=3\nmode=1\nxml_patches=1\n"), "FGNG settings: xml_patches=1 added"); }
     xp_test_direct_mem=13654ll<<20; CHECK(xp_is_pro()==1, "PS5 Pro told apart (13654 MiB)");
     xp_test_direct_mem=12438ll<<20; CHECK(xp_is_pro()==0, "base PS5 told apart (12438 MiB)");
     { int sk=group_index("pssr_sky_flash_fix_ps5_pro"); const struct xp_line *L=&XP_GROUPS[sk].lines[0];
@@ -356,11 +348,8 @@ int main(void){
       CHECK(memcmp(MEM+L->rva,L->data,L->len)==0, "pro_auto: PS5 Pro -> PSSR sky flash fix applied");
       memset(MEM+L->rva,0,L->len); g_pro_auto=0; apply_all(1,0);
       CHECK(memcmp(MEM+L->rva,L->data,L->len)!=0, "pro_auto=0: not applied on a Pro"); g_pro_auto=1; xp_test_direct_mem=12438ll<<20; }
-    { system("rm -rf /tmp/xp_host_fgng; mkdir -p /tmp/xp_host_fgng"); g_fg=1; config_defaults();
-      int k=fg_write_xml(); FILE *xf=fopen(XP_FG_XML,"r"); static char xb[200000]; size_t xl=xf?fread(xb,1,sizeof xb-1,xf):0; if(xf)fclose(xf); xb[xl]=0;
-      int st=group_index("smooth_steering"); char want[64]; snprintf(want,sizeof want,"Address=\"0x%08x\"",XP_GROUPS[st].lines[0].rva+0x400000u);
-      CHECK(k==6 && strstr(xb,"GTAVI XML Patch: ") && strstr(xb,want) && !strstr(xb,"AppVer") && !strstr(xb,"No Motion Blur"), "frame_gen: the 6 cave patches on handed to FGNG as XML (no AppVer, not FGNG's built-ins)");
-      system("cp " XP_FG_XML " /tmp/xp_host_fgng_last.xml"); g_fg=0; fg_write_xml(); struct stat xs; CHECK(stat(XP_FG_XML,&xs)!=0, "frame_gen=0: FGNG's copy removed"); g_fg=1; }
+    { system("rm -rf /tmp/xp_host_fgng; mkdir -p /tmp/xp_host_fgng"); FILE *xf=fopen(XP_FG_XML,"w"); fprintf(xf,"<Patch/>\n"); fclose(xf);
+      fg_remove_old_xml(); struct stat xs; CHECK(stat(XP_FG_XML,&xs)!=0, "FGNG: our old hand-over XML removed"); }
     { FILE *l=fopen("/tmp/xp_host_rot.log","w"); fprintf(l,"a\nb\nlast line before the crash\n"); fclose(l);
       char tl[XP_LOG_TAIL_LINES][256], sm[300]; int nt=0; int r=xp_log_rotate("/tmp/xp_host_rot.log",tl,&nt,sm,sizeof sm);
       struct stat rs; CHECK(r==0 && nt==3 && !strcmp(tl[2],"last line before the crash") && strstr(sm,"NOT end cleanly") && !stat("/tmp/xp_host_rot-prev.log",&rs) && stat("/tmp/xp_host_rot.log",&rs)!=0, "log: last run without end line -> kept as -prev.log, its last lines carried over");
@@ -375,5 +364,36 @@ int main(void){
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
     config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }
+  { /* game build detection and the newer build's table */
+    uint8_t keep[4*1024]; memset(keep,0,sizeof keep);
+    memset(MEM+0x04477f50u,0,16); memset(MEM+0x062e6fb5u,0,sizeof XP_SITE);
+    CHECK(xp_build_detect(1,0)==0, "build: no known code -> not known (nothing written)");
+    memcpy(MEM+0x061f5ad5u, XP_SITE, sizeof XP_SITE);
+    for (unsigned i=0;i<sizeof XP_SIG3/sizeof XP_SIG3[0];i++) memcpy(MEM+XP_SIG3[i].rva, XP_SIG3[i].b, 16);
+    CHECK(xp_build_detect(1,0)==3, "build: newer update detected");
+    MEM[0x061f5ad5u+14]=0x03; CHECK(xp_build_detect(1,0)==3, "build: newer update detected with the PSSR fix in");
+    for (unsigned i=0;i<sizeof XP_SIG3/sizeof XP_SIG3[0];i++) memset(MEM+XP_SIG3[i].rva, 0, 16);
+    memset(MEM+0x061f5ad5u,0,sizeof XP_SITE);
+    memcpy(MEM+0x062e6fb5u, XP_SITE, sizeof XP_SITE); CHECK(xp_build_detect(1,0)==2, "build: older build detected (PSSR site)");
+    memset(MEM+0x062e6fb5u,0,sizeof XP_SITE); memcpy(MEM+0x04477f50u, XP_SIG2_PATCH, 16);
+    CHECK(xp_build_detect(1,0)==2, "build: older build detected (Skip intro place, patched)");
+    for (unsigned i=0;i<sizeof XP_SIG3/sizeof XP_SIG3[0];i++) memcpy(MEM+XP_SIG3[i].rva, XP_SIG3[i].b, 16);
+    memset(MEM+0x062e6fb5u,0,sizeof XP_SITE); memset(MEM+0x04477f50u,0,16);
+    g_build=3;
+    for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0;
+    int cg=group_index("close_game_fix"), as=group_index("autosave_every_5_minutes"), ss=group_index("smooth_steering"), fp=group_index("first_person");
+    const struct xp3_group *g3=xp3_find("close_game_fix"); const struct xp3_group *s3=xp3_find("smooth_steering");
+    MEM[g3->lines[0].rva]=g3->lines[0].orig[0]; memcpy(MEM+s3->lines[1].rva, s3->lines[1].orig, s3->lines[1].len);
+    g_on[cg]=g_on[as]=g_on[ss]=g_on[fp]=1;
+    uint8_t as_keep[8]; memcpy(as_keep, MEM+XP_GROUPS[as].lines[1].rva, 8);
+    apply_all(1,0);
+    CHECK(MEM[g3->lines[0].rva]==g3->lines[0].patch[0], "newer build: close game fix written at its own place");
+    CHECK(!memcmp(MEM+s3->lines[0].rva, s3->lines[0].patch, s3->lines[0].len) && !memcmp(MEM+s3->lines[1].rva, s3->lines[1].patch, 5), "newer build: smooth steering cave + hook written");
+    CHECK(!memcmp(MEM+XP_GROUPS[as].lines[1].rva, as_keep, 8), "newer build: a patch not mapped is not written at the older build's place");
+    const struct xp3_group *f3=xp3_find("first_person");
+    CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
+    CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: FPS / 120 Hz / weather addresses switched");
+    g_build=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0; config_defaults();
+  }
   printf("FAILS: %d\n",fails); return fails;
 }
