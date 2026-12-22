@@ -5,14 +5,14 @@
       "id": "gtavi-xml-patch-002",
       "name": "GTA VI XML Patch 002",
       "filename": "GTAVI_XML_Patch.elf",
-      "url": "https://github.com/dviree/GTA-6-Patches002/releases/download/v1.0.6/GTAVI_XML_Patch.elf",
+      "url": "https://github.com/dviree/GTA-6-Patches002/releases/download/v1.0.7/GTAVI_XML_Patch.elf",
       "description": "GTA VI patches for PPSA38500 on PS5 and PS5 Pro: XML patch features, weather (13 weathers, Markov), real snow, Custom radio, FPS settings and a web UI on port 8095 (also a tile in the Media tab). Load before starting GTA VI. Use the ELF or the XML, not both; do not combine duplicate FPS patches.",
-      "version": "v1.0.6",
+      "version": "v1.0.7",
       "last_update": "2026-12-21",
       "category": "Game Patches",
-      "checksum": "d0a019ace71e7bd9280811fdb8544b3fb902fc22b46fde8f47aed62919794cda",
+      "checksum": "41d3482689eca54d2d060ee42799ac66fdc5614d9de63a48c281448d60434671",
       "author": "dviree",
-      "details_url": "https://github.com/dviree/GTA-6-Patches002/releases/tag/v1.0.6",
+      "details_url": "https://github.com/dviree/GTA-6-Patches002/releases/tag/v1.0.7",
       "source": "https://github.com/dviree/GTA-6-Patches002"
     }
   ]
