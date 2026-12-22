@@ -15,7 +15,7 @@ CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore -DXP_VERSION='"$(XP_VERSION)"'
 LIBS := -lSceSystemService -lSceUserService -lSceAppInstUtil
 SRCS := main.c core/ps5_sys.c core/ptwalk.c
 OBJS := $(SRCS:.c=.o)
-HDRS := patches.h fg.h radio.h web.h web_ui.h tile.h snow.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h core/logrot.h
+HDRS := patches.h patches_b3.h fg.h radio.h web.h web_ui.h tile.h snow.h update.h core/ps5_sys.h core/proc_io.h core/ptwalk.h core/logrot.h
 
 all: $(ELF)
 

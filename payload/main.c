@@ -26,6 +26,7 @@
 #include "core/ps5_sys.h"
 #include "core/proc_io.h"
 #include "patches.h"
+#include "patches_b3.h"
 
 #include <pthread.h>
 #include <signal.h>
@@ -117,6 +118,10 @@ static uint32_t g_web = 1;
 static pthread_mutex_t g_cfg_mx = PTHREAD_MUTEX_INITIALIZER;
 /* 1 while snow is written into the game: Markov weather waits (a weather change then crashed the game) */
 static int g_snow_live;
+/* Game build of the attached game (xp_build_detect): 2 = the build this ELF was made for, 3 = the newer update,
+ * 0 = not known (nothing is written). */
+static int g_build;
+#define B3 (g_build == 3)
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -302,6 +307,82 @@ static void effective_on(uint8_t on[XP_GROUP_COUNT], int log) {
     }
 }
 
+/* ------------------------------------------------------------ game build */
+
+/* mov [r15+0x130],1.0f / mov [rbp-0x48],FLAGS / mov qword [rbp-0x5c],0: immediates only, the same bytes in both
+ * builds (Maksio2019/gta6-sky-fix-pssr); byte 14 is the PSSR flag a patch may have set to 03 */
+static const uint8_t XP_SITE[26] = { 0x41,0xc7,0x87,0x30,0x01,0x00,0x00,0x00,0x00,0x80,0x3f, 0xc7,0x45,0xb8,0x01,0x00,
+                                     0x00,0x00, 0x48,0xc7,0x45,0xa4,0x00,0x00,0x00,0x00 };
+/* the newer build: unpatched code at the entry path, weather update and profile update (Leonida Enhanced Edition) */
+static const struct { uint32_t rva; uint8_t b[16]; } XP_SIG3[] = {
+    { 0x0421af88u, { 0xe8,0x53,0xb5,0xca,0x04,0xe8,0x7e,0x50,0xde,0xfb,0x44,0x89,0xf7,0x4c,0x89,0xfe } },
+    { 0x014ca532u, { 0x80,0x3d,0xe7,0xb8,0x1e,0x0d,0x00,0x75,0x16,0x80,0x3d,0x70,0xa8,0x1a,0x0d,0x00 } },
+    { 0x05d32e7au, { 0x48,0x8b,0x05,0xaf,0xfc,0x54,0x06,0x48,0x85,0xc0,0x0f,0x84,0x35,0x0a,0x00,0x00 } },
+};
+/* the older build: Skip intro logos' place, stock or patched */
+static const uint8_t XP_SIG2_STOCK[16] = { 0xe9,0x4b,0xe8,0xff,0xff,0xcc,0xcc,0xcc,0xcc,0xcc,0xcc,0xcc,0xcc,0xcc,0xcc,0xcc };
+static const uint8_t XP_SIG2_PATCH[16] = { 0x81,0x7f,0x04,0xa4,0x5f,0x0e,0x05,0x75,0x02,0xeb,0xe8,0xe9,0x40,0xe8,0xff,0xff };
+
+static int xp_site_at(uint32_t pid, uint64_t base, uint32_t rva) {
+    uint8_t b[sizeof XP_SITE];
+    if (proc_read(pid, base + rva, b, sizeof b)) return 0;
+    if (b[14] == 0x03) b[14] = 0x01;
+    return !memcmp(b, XP_SITE, sizeof b);
+}
+
+/* 3 when all of the newer build's windows match; 2 when the older build's PSSR site or its Skip intro logos place
+ * (stock or patched) is there (either: another mod may have changed one); 0 = neither (another update: nothing is
+ * written) */
+static int xp_build_detect(uint32_t pid, uint64_t base) {
+    uint8_t b[16];
+    unsigned m3 = 0;
+    for (unsigned i = 0; i < sizeof XP_SIG3 / sizeof XP_SIG3[0]; i++)
+        if (!proc_read(pid, base + XP_SIG3[i].rva, b, 16) && !memcmp(b, XP_SIG3[i].b, 16)) m3++;
+    if (m3 == sizeof XP_SIG3 / sizeof XP_SIG3[0]) return 3;
+    if (xp_site_at(pid, base, 0x062e6fb5u)) return 2;
+    if (!proc_read(pid, base + 0x04477f50u, b, 16) && (!memcmp(b, XP_SIG2_STOCK, 16) || !memcmp(b, XP_SIG2_PATCH, 16)))
+        return 2;
+    return 0;
+}
+
+static const struct xp3_group *xp3_find(const char *key) {
+    for (uint32_t i = 0; i < XP3_GROUP_COUNT; i++)
+        if (!strcmp(XP3_GROUPS[i].key, key)) return &XP3_GROUPS[i];
+    return NULL;
+}
+
+/* newer build: every line must hold orig (a cave: all 00 or all CC) or patch, else nothing is written.
+ * 1 applied, 2 already, 0 skipped */
+static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) {
+    uint8_t cur[2048];
+    int already = 1;
+    for (uint32_t i = 0; i < g->count; i++) {
+        const struct xp3_line *l = &g->lines[i];
+        if (l->len > sizeof cur || proc_read(pid, base + l->rva, cur, l->len)) {
+            logmsg("WARN", "patch=%s 0x%08x read failed: SKIPPED", g->key, l->rva);
+            return 0;
+        }
+        if (!memcmp(cur, l->patch, l->len)) continue;
+        already = 0;
+        int cave = all_byte(l->orig, l->len, 0x00);
+        if (cave ? !(all_byte(cur, l->len, 0x00) || all_byte(cur, l->len, 0xcc)) : memcmp(cur, l->orig, l->len) != 0) {
+            logmsg("WARN", "patch=%s 0x%08x %s: SKIPPED", g->key, l->rva,
+                   cave ? "cave busy (another mod?)" : "not the expected game code (another mod, or not this build)");
+            return 0;
+        }
+    }
+    if (already) return 2;
+    for (uint32_t i = 0; i < g->count; i++) {
+        const struct xp3_line *l = &g->lines[i];
+        if (proc_write(pid, base + l->rva, l->patch, l->len) ||
+            proc_read(pid, base + l->rva, cur, l->len) || memcmp(cur, l->patch, l->len)) {
+            logmsg("WARN", "patch=%s 0x%08x write failed", g->key, l->rva);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int apply_all(uint32_t pid, uint64_t base) {
     int n = 0;
     uint8_t on[XP_GROUP_COUNT];
@@ -312,6 +393,18 @@ static int apply_all(uint32_t pid, uint64_t base) {
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
         if (!on[i]) continue;
         int r;
+        if (B3) {
+            const struct xp3_group *g3 = xp3_find(XP_GROUPS[i].key);
+            if (!g3) {
+                logmsg("WARN", "patch=%s not mapped on this game update yet: SKIPPED", XP_GROUPS[i].key);
+                continue;
+            }
+            r = apply_group3(pid, base, g3);
+            logmsg(r ? "OK" : "WARN", "patch=%s %s%s%s", XP_GROUPS[i].key,
+                   r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED", g3->note[0] ? ": " : "", g3->note);
+            if (r) n++;
+            continue;
+        }
         r = apply_group(pid, base, &XP_GROUPS[i]);
         logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
                r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
@@ -355,12 +448,38 @@ static struct vt_site VT_HZ[] = {
     { "hz3_div", 0x0852228bu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
     { "hz3_cmp", 0x085222a5u, 4, { 0x83,0xfe,0x3d,0x44 }, { 0x83,0xfe,0x79,0x44 } },
 };
+/* The same sites on the newer build (HSgod/ViceTuner v2.4.1 build profile, Leonida Enhanced Edition). Each is
+ * written only where the game holds the stock bytes. */
+static struct vt_site VT_FPS3[] = {
+    { "fps_writer1", 0x03d1dd04u, 6, { 0x8b,0x83,0x1c,0x0e,0x00,0x00 }, { 0xb8,0,0,0,0,0x90 } },
+    { "fps_writer2", 0x03fc24f1u, 7, { 0x41,0x8b,0x86,0x04,0x02,0x00,0x00 }, { 0xb8,0,0,0,0,0x66,0x90 } },
+    { "fwtimer_floor", 0x03d1dd80u, 6, { 0x8b,0x80,0x14,0x06,0x00,0x00 }, { 0xb8,0xb8,0x0b,0x00,0x00,0x90 } },
+    { "fwtimer_floor2", 0x0409e2a1u, 8, { 0xc5,0xfa,0x11,0x05,0x37,0x3d,0xa6,0x06 }, { 0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90 } },
+};
+static struct vt_site VT_RES3[] = {
+    { "taa2u_scale", 0x061f98e0u, 18,
+      { 0xc4,0xe2,0x79,0x18,0x05,0x1b,0x09,0x9e,0x03,0xc5,0xf8,0x13,0x87,0x90,0x00,0x00,0x00,0xc3 },
+      { 0xb8,0,0,0,0,0x89,0x87,0x90,0x00,0x00,0x00,0x89,0x87,0x94,0x00,0x00,0x00,0xc3 } },
+    { "pssr_scale", 0x061f56e5u, 11,
+      { 0x41,0x81,0xf8,0x70,0x08,0x00,0x00,0x75,0x1a,0x81,0xf9 },
+      { 0xb8,0,0,0,0,0xc5,0xf9,0x6e,0xc0,0xeb,0x37 } },
+};
+static struct vt_site VT_HZ3[] = {
+    { "hz1_div", 0x043581adu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
+    { "hz1_cmp", 0x043581c6u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
+    { "hz2_div", 0x084915cdu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
+    { "hz2_cmp", 0x084915e6u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
+    { "hz3_div", 0x0849703bu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
+    { "hz3_cmp", 0x08497055u, 4, { 0x83,0xfe,0x3d,0x44 }, { 0x83,0xfe,0x79,0x44 } },
+};
 #define VT_N(a) (sizeof(a) / sizeof((a)[0]))
+#define VT_SEL(a) (B3 ? a##3 : a)
+#define VT_SELN(a) (B3 ? VT_N(a##3) : VT_N(a))
 
-#define VT_G_TARGET_FRAMETIME_US 0x0e3be220u /* uint32: 1000000 / fps */
-#define VT_G_REQUESTED_FRAMELOCK 0x0e7bbb08u /* uint8: 0xff = auto */
-#define VT_G_MIN_FRAME_SEC       0x0abab49cu /* float: fwTimer min dt */
-#define VT_G_TARGET_FRAME_SEC    0x0abab4a0u /* float: fwTimer floor dt */
+#define VT_G_TARGET_FRAMETIME_US (B3 ? 0x0e2da8a0u : 0x0e3be220u) /* uint32: 1000000 / fps */
+#define VT_G_REQUESTED_FRAMELOCK (B3 ? 0x0e6d8228u : 0x0e7bbb08u) /* uint8: 0xff = auto */
+#define VT_G_MIN_FRAME_SEC       (B3 ? 0x0ab01fdcu : 0x0abab49cu) /* float: fwTimer min dt */
+#define VT_G_TARGET_FRAME_SEC    (B3 ? 0x0ab01fe0u : 0x0abab4a0u) /* float: fwTimer floor dt */
 
 /* ViceTuner's compute_resolution for 4K output: closest scale to pct whose width
  * and height are divisible by 4, with the game's single-precision math. */
@@ -418,14 +537,16 @@ static int vt_apply_all(uint32_t pid, uint64_t base) {
         uint32_t w = 0, h = 0, bits;
         float sc = vt_scale(g_res_pct, &w, &h);
         memcpy(&bits, &sc, 4);
-        for (unsigned i = 0; i < VT_N(VT_RES); i++) put32(VT_RES[i].patch + 1, bits);
+        struct vt_site *res = VT_SEL(VT_RES);
+        for (unsigned i = 0; i < VT_SELN(VT_RES); i++) put32(res[i].patch + 1, bits);
         logmsg("INFO", "res_pct=%u: internal resolution %ux%u (scale %.5f)", g_res_pct, w, h, (double)sc);
-        n += vt_log("res_pct", vt_apply(pid, base, "res_pct", VT_RES, VT_N(VT_RES)));
+        n += vt_log("res_pct", vt_apply(pid, base, "res_pct", res, VT_SELN(VT_RES)));
     }
     if (g_fps) {
-        put32(VT_FPS[0].patch + 1, g_fps);
-        put32(VT_FPS[1].patch + 1, g_fps);
-        int r = vt_apply(pid, base, "fps", VT_FPS, VT_N(VT_FPS));
+        struct vt_site *fps = VT_SEL(VT_FPS);
+        put32(fps[0].patch + 1, g_fps);
+        put32(fps[1].patch + 1, g_fps);
+        int r = vt_apply(pid, base, "fps", fps, VT_SELN(VT_FPS));
         if (r) {
             /* live globals, as ViceTuner does, so it also takes effect mid-session */
             uint8_t fl[4], lock = 0xffu;
@@ -447,14 +568,15 @@ static int vt_apply_all(uint32_t pid, uint64_t base) {
 
 /* ----------------------------------------------------- 120 Hz (ViceTuner) */
 
-#define HZ_CAVE_RVA    0x08f69500u /* .text tail padding (reserved in tools/build.py) */
-#define HZ_CAVE_START  0x08f68000u
-#define HZ_CAVE_END    0x08f6a000u
-#define HZ_SYM_RVA     0x0a3eda00u /* 24 B in RELRO padding: open / is_supported / configure */
-#define HZ_STATUS_RVA  0x0dc86600u /* .bss: 0 pending, 1 = 120 Hz active, 2 = 60 Hz fallback */
-#define HZ_GOT_RVA     0x0a3eaa00u /* sceVideoOutOpen GOT slot */
-#define HZ_GOT_START   0x09ecc000u
-#define HZ_GOT_END     0x0a3ed000u
+/* second value: the newer build (HSgod/ViceTuner v2.4.1 build profile) */
+#define HZ_CAVE_RVA    (B3 ? 0x08ec9500u : 0x08f69500u) /* .text tail padding (reserved in tools/build.py) */
+#define HZ_CAVE_START  (B3 ? 0x08ec9300u : 0x08f68000u)
+#define HZ_CAVE_END    (B3 ? 0x08eca000u : 0x08f6a000u)
+#define HZ_SYM_RVA     (B3 ? 0x0a349ba0u : 0x0a3eda00u) /* 24 B in RELRO padding: open / is_supported / configure */
+#define HZ_STATUS_RVA  (B3 ? 0x0dba2c80u : 0x0dc86600u) /* .bss: 0 pending, 1 = 120 Hz active, 2 = 60 Hz fallback */
+#define HZ_GOT_RVA     (B3 ? 0x0a346af8u : 0x0a3eaa00u) /* sceVideoOutOpen GOT slot */
+#define HZ_GOT_START   (B3 ? 0x0a346000u : 0x09ecc000u)
+#define HZ_GOT_END     (B3 ? 0x0a348000u : 0x0a3ed000u)
 
 /* ViceTuner's wrapper:
  *   h = sceVideoOutOpen(...);
@@ -512,6 +634,14 @@ static int clean_or_match(const uint8_t *cur, const uint8_t *want, uint32_t n) {
 
 /* Does [rva, rva+n) overlap a line of an XML patch? */
 static int hz_hits_xml(uint32_t rva, uint32_t n) {
+    if (B3) {
+        for (uint32_t g = 0; g < XP3_GROUP_COUNT; g++)
+            for (uint32_t i = 0; i < XP3_GROUPS[g].count; i++) {
+                const struct xp3_line *l = &XP3_GROUPS[g].lines[i];
+                if (rva < l->rva + l->len && l->rva < rva + n) return 1;
+            }
+        return 0;
+    }
     for (uint32_t g = 0; g < XP_GROUP_COUNT; g++)
         for (uint32_t i = 0; i < XP_GROUPS[g].count; i++) {
             const struct xp_line *l = &XP_GROUPS[g].lines[i];
@@ -609,7 +739,7 @@ static struct { int pending; unsigned long deadline; } hz;
 
 static int hz_apply(uint32_t pid, uint64_t base) {
     uint8_t lock = 0xffu;
-    int r = vt_apply(pid, base, "refresh_hz", VT_HZ, VT_N(VT_HZ));
+    int r = vt_apply(pid, base, "refresh_hz", VT_SEL(VT_HZ), VT_SELN(VT_HZ));
     if (r) proc_write(pid, base + VT_G_REQUESTED_FRAMELOCK, &lock, 1); /* SetFlipRate recalculates */
     return vt_log("refresh_hz", r);
 }
@@ -692,9 +822,12 @@ static const uint8_t WX_MK2P[WX_N] = { WXP_SUNNY, WXP_RAIN, WXP_FOG, WXP_THUNDER
 static const uint8_t WX_P2MK[WXP_N] = { WX_SUNNY, WX_SUNNY, WX_SUNNY, WX_RAIN, WX_FOG, WX_FOG, WX_RAIN,
                                         WX_RAIN, WX_RAIN, WX_STORM, WX_STORM, WX_STORM, WX_STORM };
 
-#define WX_TCNT_RVA 0x0d796a00u /* u32: weather types */
-#define WX_TTBL_RVA 0x0d796a38u /* ptr: weather types, 56 B each, u32 hash at +0 */
-#define WX_TCUR_RVA 0x0d796d10u /* {prev idx, next idx, float blend} */
+/* The weather block. Newer build: CWeather state at 0x0d6b2750 (HSgod/ViceTuner v2.4.1), the block around it
+ * assumed unchanged (wx_resolve must find the weather table there before anything is written). */
+#define WX_B        (B3 ? 0x0d6b2440u : 0x0d796a00u)
+#define WX_TCNT_RVA (WX_B + 0x000u) /* u32: weather types */
+#define WX_TTBL_RVA (WX_B + 0x038u) /* ptr: weather types, 56 B each, u32 hash at +0 */
+#define WX_TCUR_RVA (WX_B + 0x310u) /* {prev idx, next idx, float blend} */
 
 static uint32_t wx_rand(void) {
     wx.rng ^= wx.rng << 13; wx.rng ^= wx.rng >> 17; wx.rng ^= wx.rng << 5;
@@ -781,15 +914,15 @@ static void wx_hold(uint32_t pid, uint64_t base) {
     if (wx.tidx[p] < 0) p = WXP_SUNNY;
     int32_t idx = wx.tidx[p], v = 0, m1 = -1;
     uint8_t b = 0, one = 1;
-    if (!rd(pid, base + 0xd796d68u, &v, 4) && v != -1) {
+    if (!rd(pid, base + WX_B + 0x368u, &v, 4) && v != -1) {
         uint8_t z[20]; int32_t a[2] = { -1, -1 }; float f[2] = { 0.0f, 45.0f }; uint32_t zero = 0;
         memcpy(z, a, 8); memcpy(z + 8, f, 8); memcpy(z + 16, &zero, 4);
-        wr(pid, base + 0xd796d68u, z, 20);
+        wr(pid, base + WX_B + 0x368u, z, 20);
     }
-    if (!rd(pid, base + 0xd796d30u, &v, 4) && v != -1) wr(pid, base + 0xd796d30u, &m1, 4);
-    if (!rd(pid, base + 0xd796d4cu, &v, 4) && v != -1) wr(pid, base + 0xd796d4cu, &m1, 4);
-    if (!rd(pid, base + 0xd796f98u, &v, 4) && v != -1) wr(pid, base + 0xd796f98u, &m1, 4);
-    if (!rd(pid, base + 0xd796d50u, &b, 1) && b != 1) wr(pid, base + 0xd796d50u, &one, 1);
+    if (!rd(pid, base + WX_B + 0x330u, &v, 4) && v != -1) wr(pid, base + WX_B + 0x330u, &m1, 4);
+    if (!rd(pid, base + WX_B + 0x34cu, &v, 4) && v != -1) wr(pid, base + WX_B + 0x34cu, &m1, 4);
+    if (!rd(pid, base + WX_B + 0x598u, &v, 4) && v != -1) wr(pid, base + WX_B + 0x598u, &m1, 4);
+    if (!rd(pid, base + WX_B + 0x350u, &b, 1) && b != 1) wr(pid, base + WX_B + 0x350u, &one, 1);
     uint8_t cur[12], want[12]; float zf = 0.0f;
     memcpy(want, &idx, 4); memcpy(want + 4, &idx, 4); memcpy(want + 8, &zf, 4);
     int rf = rd(pid, base + WX_TCUR_RVA, cur, 12);
@@ -828,7 +961,8 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
         wx.res_ms = now - 5000ul;
     }
     if (!wx.res && now - wx.res_ms >= 5000ul) { wx.res_ms = now; wx.res = wx_resolve(pid, base); }
-    if (!wx.res) { /* mailbox fallback until the weather table is readable */
+    if (!wx.res) { /* mailbox fallback until the weather table is readable (older build only) */
+        if (B3) return;
         if (wx.hooked < 0) return;
         if (!wx.hooked) {
             wx.hooked = wx_install(pid, base);
@@ -838,7 +972,7 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
     /* game clock: count hours on the current weather (also during missions) */
     {
         uint32_t h = 99;
-        if (!rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23) {
+        if (!B3 && !rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23) { /* clock not mapped on the newer build */
             if (wx.last_hour >= 0 && (int)h != wx.last_hour) {
                 wx.hours += (uint32_t)((h + 24 - (uint32_t)wx.last_hour) % 24); /* also a jump (sleep, skip) */
                 wx.retries = 0; /* re-assert at most 3 times per game hour */
@@ -856,8 +990,8 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
 
     /* Mailbox method: respect mission / script weather (the direct method overrides it, as GTAVI CustomPatch) */
     uint8_t ovr = 0; int32_t force_w = -1, script_w = -1;
-    int rf = rd(pid, base + 0xd796d50u, &ovr, 1) | rd(pid, base + 0xd796d68u, &force_w, 4) |
-             rd(pid, base + 0xd796d4cu, &script_w, 4);
+    int rf = rd(pid, base + WX_B + 0x350u, &ovr, 1) | rd(pid, base + WX_B + 0x368u, &force_w, 4) |
+             rd(pid, base + WX_B + 0x34cu, &script_w, 4);
     if (!wx.res && (rf || ovr || force_w != -1 || script_w >= 0)) {
         if (!wx.wait_ms || now - wx.wait_ms >= 300000ul) {
             wx.wait_ms = now ? now : 1;
@@ -925,6 +1059,11 @@ static int g_guard_armed;
 static void guard_arm(unsigned long now);
 
 static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
+    static int b3_logged;
+    if (g_build != 2) { /* snow's addresses are only known on the older build */
+        if (g_snow && !b3_logged) { b3_logged = 1; logmsg("INFO", "weather_snow: not mapped on this game update: off"); }
+        return;
+    }
     if (now - g_attach_ms < XP_SNOW_DELAY_MS || now - g_snow_ms < 500ul) return;
     g_snow_ms = now;
     /* weather_snow and snow_intensity can be changed in the config while playing */
@@ -1102,8 +1241,15 @@ int main(void) {
                         guard_check();
                         logmsg("INFO", "attached PPSA38500 pid=%u base=0x%llx%s", pid, (unsigned long long)base,
                                frozen ? " (frozen for 120 Hz)" : "");
-                        int n = apply_all(pid, base);
-                        if (g_fg_on) logmsg("INFO", "FGNG runs: fps / res_pct / refresh_hz left to it");
+                        g_build = xp_build_detect(pid, base);
+                        logmsg(g_build ? "INFO" : "WARN", "game build: %s", g_build == 3 ? "newer update (003): its own patch table"
+                               : g_build == 2 ? "the build the patches were made for (002)"
+                               : "not known (another game update?): no patch is written");
+                        int n = 0;
+                        if (!g_build) notify_raw("GTAVI XML Patch | unknown game update: patches off");
+                        else n = apply_all(pid, base);
+                        if (!g_build) ;
+                        else if (g_fg_on) logmsg("INFO", "FGNG runs: fps / res_pct / refresh_hz left to it");
                         else { hz_boot(pid, base, &frozen); n += vt_apply_all(pid, base); }
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
@@ -1113,10 +1259,12 @@ int main(void) {
                 }
             }
         }
-        if (pid) {
+        if (pid && g_build) {
             hz_tick(pid, base, now);
             wx_tick(pid, base, now);
             snow_tick(pid, base, now);
+        }
+        if (pid) {
             guard_tick(now);
             radio_tick(pid, now);
         }

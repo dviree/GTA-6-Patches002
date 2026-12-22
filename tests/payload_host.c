@@ -364,5 +364,36 @@ int main(void){
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
     config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }
+  { /* game build detection and the newer build's table */
+    uint8_t keep[4*1024]; memset(keep,0,sizeof keep);
+    memset(MEM+0x04477f50u,0,16); memset(MEM+0x062e6fb5u,0,sizeof XP_SITE);
+    CHECK(xp_build_detect(1,0)==0, "build: no known code -> not known (nothing written)");
+    memcpy(MEM+0x061f5ad5u, XP_SITE, sizeof XP_SITE);
+    for (unsigned i=0;i<sizeof XP_SIG3/sizeof XP_SIG3[0];i++) memcpy(MEM+XP_SIG3[i].rva, XP_SIG3[i].b, 16);
+    CHECK(xp_build_detect(1,0)==3, "build: newer update detected");
+    MEM[0x061f5ad5u+14]=0x03; CHECK(xp_build_detect(1,0)==3, "build: newer update detected with the PSSR fix in");
+    for (unsigned i=0;i<sizeof XP_SIG3/sizeof XP_SIG3[0];i++) memset(MEM+XP_SIG3[i].rva, 0, 16);
+    memset(MEM+0x061f5ad5u,0,sizeof XP_SITE);
+    memcpy(MEM+0x062e6fb5u, XP_SITE, sizeof XP_SITE); CHECK(xp_build_detect(1,0)==2, "build: older build detected (PSSR site)");
+    memset(MEM+0x062e6fb5u,0,sizeof XP_SITE); memcpy(MEM+0x04477f50u, XP_SIG2_PATCH, 16);
+    CHECK(xp_build_detect(1,0)==2, "build: older build detected (Skip intro place, patched)");
+    for (unsigned i=0;i<sizeof XP_SIG3/sizeof XP_SIG3[0];i++) memcpy(MEM+XP_SIG3[i].rva, XP_SIG3[i].b, 16);
+    memset(MEM+0x062e6fb5u,0,sizeof XP_SITE); memset(MEM+0x04477f50u,0,16);
+    g_build=3;
+    for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0;
+    int cg=group_index("close_game_fix"), as=group_index("autosave_every_5_minutes"), ss=group_index("smooth_steering"), fp=group_index("first_person");
+    const struct xp3_group *g3=xp3_find("close_game_fix"); const struct xp3_group *s3=xp3_find("smooth_steering");
+    MEM[g3->lines[0].rva]=g3->lines[0].orig[0]; memcpy(MEM+s3->lines[1].rva, s3->lines[1].orig, s3->lines[1].len);
+    g_on[cg]=g_on[as]=g_on[ss]=g_on[fp]=1;
+    uint8_t as_keep[8]; memcpy(as_keep, MEM+XP_GROUPS[as].lines[1].rva, 8);
+    apply_all(1,0);
+    CHECK(MEM[g3->lines[0].rva]==g3->lines[0].patch[0], "newer build: close game fix written at its own place");
+    CHECK(!memcmp(MEM+s3->lines[0].rva, s3->lines[0].patch, s3->lines[0].len) && !memcmp(MEM+s3->lines[1].rva, s3->lines[1].patch, 5), "newer build: smooth steering cave + hook written");
+    CHECK(!memcmp(MEM+XP_GROUPS[as].lines[1].rva, as_keep, 8), "newer build: a patch not mapped is not written at the older build's place");
+    const struct xp3_group *f3=xp3_find("first_person");
+    CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
+    CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: FPS / 120 Hz / weather addresses switched");
+    g_build=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0; config_defaults();
+  }
   printf("FAILS: %d\n",fails); return fails;
 }
