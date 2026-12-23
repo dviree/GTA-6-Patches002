@@ -14,25 +14,21 @@ import sys
 
 CODE = {  # name: older RVA
     'control: weather story hook (want 14cb4ce)': 0x0151bf25,
-    'control: Max Relationship hook (want 434a7db)': 0x04495f8b,
     'control: censorship (want 83f26a4)': 0x0847b8a4,
     'stats hook (want 1fab7c7)': 0x01ffb087,
-    'SETSTAT': 0x01a4aa80,
-    'autosave hook': 0x06574f70,
-    'F_SAVE': 0x06574ef0,
-    'F_SLOT': 0x06575940,
+    'SETSTAT (want 19d09a0)': 0x01a4aa80,
 }
+SHOW = ('CHARTAB', 'G_STATE')   # print the code of the first references in both builds
 DATA = {
     'control: weather block +34c (want d6b278c)': 0x0d796d4c,
     'control: frame lock (want e6d8228)': 0x0e7bbb08,
-    'CHARTAB': 0x0b143d30, 'G_STATE': 0x0c042f20, 'G_TIME': 0x0e799610, 'B1': 0x0c043071, 'B2': 0x0c342d72,
-    'D1': 0x0c05d778, 'D2': 0x0c359740, 'P': 0x0e76f510, 'CLOCK': 0x0dce66e0,
+    'control: G_TIME (want e6b5d30)': 0x0e799610, 'control: P (want e68bc40)': 0x0e76f510,
+    'CHARTAB': 0x0b143d30, 'G_STATE': 0x0c042f20, 'B1': 0x0c043071, 'CLOCK': 0x0dce66e0,
     'SN_COVER': 0x0d796f88, 'SN_A4': 0x0d42bcfc, 'SN_A8': 0x0d42c030, 'SN_AC': 0x0d42c034, 'SN_INT': 0x0d42c03c,
     'SN_B4': 0x0d42c040, 'SN_B8': 0x0d42c044, 'SN_PIDX': 0x0d42c048, 'SN_PCNT': 0x0d42bcbc, 'SN_PTBL': 0x0d42bcc0,
     'SN_PTBL2': 0x0d42b148, 'SN_MGR': 0x0d6663e8, 'SN_TEXSLOT': 0x0cd2a1b8, 'SN_TEXSRC': 0x0e53fcd0,
     'SN_GTPL': 0x0cd2a230, 'SN_GALT': 0x0cd2a1c0, 'SN_WOBJN': 0x0d796a04, 'SN_WOBJ': 0x0d796a18,
 }
-NEAR = 0x1000   # with no direct reference: also show what is around
 
 
 def text(path, raw_ok=False):
@@ -62,10 +58,10 @@ def text(path, raw_ok=False):
     sys.exit(f'{path}: no code part')
 
 
-def moved(a, b, rva, before=96, after=160, span=0x400000):
+def moved(a, b, rva, before=96, after=160, span=0x600000, step=2):
     """[(new rva, votes)] best first"""
     v = collections.Counter()
-    for p in range(max(0, rva - before), min(len(a) - 8, rva + after), 2):
+    for p in range(max(0, rva - before), min(len(a) - 8, rva + after), step):
         k = a[p:p + 8]
         if len(set(k)) < 4:
             continue
@@ -92,10 +88,6 @@ def main():
     for n, r in CODE.items():
         m = moved(a, b, r)
         print(n, f'{r:x} ->', ' '.join(f'{x:x}:{c}' for x, c in m) or 'not found')
-        if 'control' not in n:
-            print('  old', a[r - 16:r + 96].hex())
-            if m:
-                print('  new', b[m[0][0] - 16:m[0][0] + 96].hex(), flush=True)
     refs = collections.defaultdict(list)
     want = {}
     for n, r in DATA.items():
@@ -109,18 +101,28 @@ def main():
             refs[want[t]].append(p)
     print('== data')
     for n, r in DATA.items():
-        votes, total = collections.Counter(), 0
-        for tail in (0, 1, 2, 4):
-            ps = refs.get((n, tail), [])
-            total += len(ps)
-            for p in ps[:10]:
-                m = moved(a, b, p, 48, 64)
-                if not m or m[0][1] < 4 or (len(m) > 1 and m[1][1] * 2 > m[0][1]):
+        ps = [(p, tail) for tail in (0, 1, 2, 4) for p in refs.get((n, tail), [])]
+        total = len(ps)
+        votes, pairs = collections.Counter(), []
+        for span, most in ((0x600000, 10), (len(b), 3)):    # near first, then anywhere
+            for p, tail in ps[::max(1, total // most)][:most]:
+                m = moved(a, b, p, 48, 64, span, 4)
+                if not m or m[0][1] < 3 or (len(m) > 1 and m[1][1] * 2 > m[0][1]):
                     continue
                 q = m[0][0]
                 if a[p - 2:p] == b[q - 2:q]:
                     votes[q + 4 + tail + struct.unpack_from('<i', b, q)[0]] += 1
+                    pairs.append((p, q))
+            if votes:
+                break
         print(n, f'{r:x} refs {total} ->', ' '.join(f'{t:x}:{c}' for t, c in votes.most_common(4)) or 'not found', flush=True)
+        if n in SHOW:
+            for p, q in pairs[:3]:
+                print(f'  old {p:x}', a[p - 40:p + 40].hex())
+                print(f'  new {q:x}', b[q - 40:q + 40].hex(), flush=True)
+            if not pairs:
+                for p, tail in ps[:3]:
+                    print(f'  old {p:x}', a[p - 40:p + 40].hex())
     print('== done')
 
 
