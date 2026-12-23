@@ -328,6 +328,11 @@ int main(void){
     CHECK(strstr(out,"\"display\":\"standalone\""), "web: manifest served");
     HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);
     CHECK(strstr(out,"\"songs\":1") && strstr(out,"\"radio_on\":1"), "web: status JSON");
+    { int kb=g_build; uint32_t kp=g_st_pid; char want[32];
+      for(int v=0;v<=3;v++){ if(v==1) continue; g_build=v; g_st_pid=77; HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);
+        snprintf(want,sizeof want,"\"game\":1,\"build\":%d,",v); CHECK(strstr(out,want), v==3?"web: status shows build 3":v==2?"web: status shows build 2":"web: status shows an unknown build"); }
+      g_st_pid=0; HTTP("GET /api/status HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"\"game\":0,\"build\":0,"), "web: no game -> no build");
+      g_build=kb; g_st_pid=kp; }
     HTTP("POST /api/upload?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
     struct stat st; CHECK(strstr(out,"200 OK") && !stat("/tmp/xp_host_radio/Jul/b c.mp3",&st) && st.st_size==5, "web: song uploaded into the folder");
     HTTP("POST /api/upload?folder=Jul&name=..%2Fx.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);

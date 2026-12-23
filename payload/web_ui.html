@@ -19,6 +19,8 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-a
 header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
 header h1{font-size:18px;margin:0;font-weight:650}
 .chip{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--line);color:var(--dim)}
+.chip.bad{background:rgba(245,165,36,.15);color:var(--warn)}
+[hidden]{display:none!important}
 .chip.on{background:rgba(62,207,142,.15);color:var(--ok)}
 nav{display:flex;gap:6px;margin-left:auto}
 nav button{background:none;border:1px solid var(--line);color:var(--dim);padding:6px 12px;border-radius:8px;cursor:pointer}
@@ -58,6 +60,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 <header>
   <h1>GTAVI XML Patch <span id="ver" class="dim"></span></h1>
   <span id="game" class="chip">Inget spel</span>
+  <span class="chip" id="build" hidden></span>
   <nav>
     <button data-p="radio" class="act">Radio</button>
     <button data-p="weather">Väder</button>
@@ -165,6 +168,7 @@ async function rc(c){try{await api('/api/radio?c='+c,{method:'POST'});setTimeout
 async function rset(k,v){if(k=='vol')$('volv').textContent=v;try{await api('/api/radio?'+k+'='+encodeURIComponent(v),{method:'POST'});loadCfg()}catch(e){toast('Fel: '+e.message)}}
 async function status(){try{const s=await (await api('/api/status')).json();
  $('ver').textContent='v'+s.version;const g=$('game');g.textContent=s.game?'Spelet körs · '+s.patches+' patchar':'Inget spel';g.classList.toggle('on',!!s.game);
+ const b=$('build');b.hidden=!s.game;b.textContent=s.build?'Spelversion 00'+s.build:'Okänd spelversion · patchar av';b.classList.toggle('on',!!s.build);b.classList.toggle('bad',!s.build);
  const m=/^(playing|paused) (\d+)\/(\d+) vol (\d+) mode (\w+) ?(.*)$/.exec(s.radio||'');
  if(m){playing=m[1]=='playing';$('title').textContent=m[6]||'–';$('rstate').textContent=(playing?'Spelar':'Pausad')+' · låt '+m[2]+' av '+m[3]+(m[5]=='car'?' · bara i bil':'')}
  else{playing=false;$('title').textContent='–';$('rstate').textContent=s.radio_on?(s.songs?'Spelaren är inte igång (startar när spelet går)':'Inga låtar uppladdade'):'Radio av'}
