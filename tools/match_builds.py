@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Find places of the older game build in the newer one. Only reads both files.
 
-  python3 match_builds.py text-002.bin eboot-003.bin
+  python3 match_builds.py eboot-002.bin eboot-003.bin
 
-text-002.bin: the older build's code from RVA 0 (payload/dump.c). eboot-003.bin: decrypted eboot.bin of the newer one.
+Both are decrypted eboot.bin files; the older one may also be only its code from RVA 0 (payload/dump.c).
 Code: 8-byte pieces around the place are looked for in the newer code and vote for the distance moved. Data: every
 instruction that reaches the address is followed to the newer build the same way, and its target there is a vote."""
 import collections
@@ -35,7 +35,7 @@ DATA = {
 NEAR = 0x1000   # with no direct reference: also show what is around
 
 
-def text003(path):
+def text(path, raw_ok=False):
     f = open(path, 'rb')
     m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
     o, parts = 0, None
@@ -46,16 +46,20 @@ def text003(path):
         for i in range(n):
             p, off, sz, _ = struct.unpack_from('<4Q', m, 0x20 + i * 0x20)
             if p & 0x800:
+                if p & 0xa:
+                    sys.exit(f'{path}: part {i} is still encrypted or compressed (flags {p:#x})')
                 parts[p >> 20 & 0xfff] = off
     if m[o:o + 4] != b'\x7fELF':
-        sys.exit('the newer file is not a readable ELF')
+        if raw_ok and parts is None:
+            return m[:], 0
+        sys.exit(f'{path}: not a readable ELF')
     ph = struct.unpack_from('<Q', m, o + 0x20)[0]
     for i in range(struct.unpack_from('<H', m, o + 0x38)[0]):
         t, fl, off, va, _, sz, _, _ = struct.unpack_from('<2I6Q', m, o + ph + i * 56)
         if t == 1 and fl & 1:
             off = off if parts is None else parts[i]
             return m[off:off + sz], va
-    sys.exit('no code part in the newer file')
+    sys.exit(f'{path}: no code part')
 
 
 def moved(a, b, rva, before=96, after=160, span=0x400000):
@@ -77,10 +81,12 @@ def moved(a, b, rva, before=96, after=160, span=0x400000):
 
 
 def main():
-    a = open(sys.argv[1], 'rb').read()
-    b, va = text003(sys.argv[2])
-    if va:
-        sys.exit(f'code part starts at {va:#x}, expected 0')
+    a, va = text(sys.argv[1], True)
+    b, vb = text(sys.argv[2])
+    if va or vb:
+        sys.exit(f'code starts at {va:#x} / {vb:#x}, expected 0')
+    if a[0x04477f50:0x04477f55] != b'\xe9\x4b\xe8\xff\xff':
+        sys.exit(f'the first file is not the older build (code {len(a):#x} bytes)')
     print(f'older code {len(a):#x}, newer code {len(b):#x}', flush=True)
     print('== code')
     for n, r in CODE.items():
