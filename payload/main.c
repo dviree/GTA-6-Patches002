@@ -387,38 +387,6 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
     return 1;
 }
 
-/* Remove Regional Censorship on the newer build. The function lies between two places known in both builds, so the
- * hook (mov ecx,edi / or ecx,0x1000) is looked for in the range they leave, and used only when it is there once.
- * Same cave as asm/censorship.s: mov ecx,edi / or ecx,0x1000 / and ecx,0xfffbffff / jmp back */
-#define CENS3_START 0x083f2000u
-#define CENS3_END   0x083f3800u
-#define CENS3_CAVE  0x08ecaaf0u
-static int apply_censor3(uint32_t pid, uint64_t base) {
-    static const uint8_t ORIG[8] = { 0x89,0xf9,0x81,0xc9,0x00,0x10,0x00,0x00 };
-    static uint8_t buf[CENS3_END - CENS3_START];
-    uint8_t cave[19] = { 0x89,0xf9, 0x81,0xc9,0x00,0x10,0x00,0x00, 0x81,0xe1,0xff,0xff,0xfb,0xff, 0xe9 };
-    uint8_t hook[8] = { 0xe9,0,0,0,0,0x90,0x90,0x90 }, zero[19] = {0};
-    if (proc_read(pid, base + CENS3_START, buf, sizeof buf)) return 0;
-    uint32_t at = 0, hits = 0;
-    for (uint32_t i = 0; i + 8 <= sizeof buf; i++) {
-        uint32_t rva = CENS3_START + i;
-        put32(hook + 1, CENS3_CAVE - (rva + 5));
-        if (!memcmp(buf + i, hook, 8)) return 2;
-        if (!memcmp(buf + i, ORIG, 8)) { at = rva; hits++; }
-    }
-    if (hits != 1) {
-        logmsg("WARN", "patch=remove_regional_censorship: its code found %u time(s) on this game update, 1 needed", hits);
-        return 0;
-    }
-    put32(hook + 1, CENS3_CAVE - (at + 5));
-    put32(cave + 15, at + 8 - (CENS3_CAVE + 19));
-    struct xp3_line l[2] = { { CENS3_CAVE, 19, zero, cave }, { at, 8, ORIG, hook } };
-    struct xp3_group g = { "remove_regional_censorship", "", 2, l };
-    int r = apply_group3(pid, base, &g);
-    if (r) logmsg("INFO", "patch=remove_regional_censorship: hook at 0x%08x", at);
-    return r;
-}
-
 static int apply_all(uint32_t pid, uint64_t base) {
     int n = 0;
     uint8_t on[XP_GROUP_COUNT];
@@ -431,13 +399,6 @@ static int apply_all(uint32_t pid, uint64_t base) {
         int r;
         if (B3) {
             const struct xp3_group *g3 = xp3_find(XP_GROUPS[i].key);
-            if (!strcmp(XP_GROUPS[i].key, "remove_regional_censorship")) {
-                r = apply_censor3(pid, base);
-                logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
-                       r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
-                if (r) n++;
-                continue;
-            }
             if (!g3) {
                 logmsg("WARN", "patch=%s not mapped on this game update yet: SKIPPED", XP_GROUPS[i].key);
                 continue;
