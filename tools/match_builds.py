@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find places of the older game build in the newer one. Only reads both files.
 
-  python3 match_builds.py eboot-002.bin eboot-003.bin
+  python3 match_builds.py eboot-002.bin eboot-003.bin [NAME=older data RVA ...]
 
 Both are decrypted eboot.bin files; the older one may also be only its code from RVA 0 (payload/dump.c).
 Code: 8-byte pieces around the place are looked for in the newer code and vote for the distance moved. Data: every
@@ -77,6 +77,11 @@ def moved(a, b, rva, before=96, after=160, span=0x600000, step=2):
 
 
 def main():
+    global CODE, DATA, SHOW
+    if sys.argv[3:]:    # only these, with two controls
+        ask = {k: int(v, 16) for k, v in (x.split('=') for x in sys.argv[3:])}
+        CODE, SHOW = {}, tuple(ask)
+        DATA = {**{k: v for k, v in DATA.items() if 'G_TIME' in k or 'frame lock' in k}, **ask}
     a, va = text(sys.argv[1], True)
     b, vb = text(sys.argv[2])
     if va or vb:

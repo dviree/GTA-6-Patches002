@@ -126,10 +126,9 @@ ul.songs li b{color:var(--acc);font-weight:600}
 const $=id=>document.getElementById(id);
 const WX={weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lås vädret',weather_hold_hours:'Timmar i spelet per väder',
  weather_interval_min:'Minuter per väder (om timmar = 0)',weather_seed:'Seed (0 = slump)',weather_snow:'Snö',snow_intensity:'Snömängd'};
-const LBL={pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',fps:'FPS-tak (30–60, 0 = av)',
+const LBL={max_stats:'Max stats 4/4 (sparas i din sparfil, ta en kopia först)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',fps:'FPS-tak (30–60, 0 = av)',
  res_pct:'Upplösning i % av 4K (25–66, 0 = av)',refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
-const STATS=['max_strength','max_cardio','max_focus'];
 const HIDE=['custom_radio','radio_volume','radio_mode'];
 let cfg=[],playing=false;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
@@ -154,10 +153,8 @@ function render(){
  const wx=[],pt=[];
  for(const c of cfg){if(HIDE.includes(c.k))continue;
   const row=`<div class="row"><label>${esc(WX[c.k]||LBL[c.k]||c.d||c.k)}<small>${esc(c.k)}</small></label>${field(c)}</div>`;
-  (c.k in WX?wx:pt).push(row)}
- $('wx').innerHTML=wx.join('')+'<div class="dim" style="margin-top:8px">Snö och Markov-väder går inte samtidigt: med snön på står vädret still. Slår du på den ena stängs den andra av.</div>';$('pt').innerHTML='<div class="row"><label>Max stats<small>Strength, Cardio och Focus på en gång</small></label><input type="checkbox" class="sw" id="allstats"></div>'+pt.join('');
- const as=$('allstats'),st=STATS.map(k=>$('pt').querySelector(`[data-k=${k}]`)).filter(Boolean),sync=()=>as.checked=st.length>0&&st.every(e=>e.checked);
- as.onchange=()=>st.forEach(e=>e.checked=as.checked);st.forEach(e=>e.onchange=sync);sync();
+  if(c.k=='max_stats')pt.unshift(row);else (c.k in WX?wx:pt).push(row)}
+ $('wx').innerHTML=wx.join('')+'<div class="dim" style="margin-top:8px">Snö och Markov-väder går inte samtidigt: med snön på står vädret still. Slår du på den ena stängs den andra av.</div>';$('pt').innerHTML=pt.join('');
  const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
  if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
  const g=k=>(cfg.find(c=>c.k==k)||{}).v;

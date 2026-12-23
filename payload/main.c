@@ -118,6 +118,8 @@ static int xp_is_pro(void);
 static int g_fg_on;
 /* web UI (web.h) */
 static uint32_t g_web = 1;
+/* max_stats (stats.h): writes the levels in the save, so off by default */
+static uint32_t g_max_stats;
 /* config.txt is also written by the web UI thread */
 static pthread_mutex_t g_cfg_mx = PTHREAD_MUTEX_INITIALIZER;
 /* 1 while snow is written into the game: Markov weather waits (a weather change then crashed the game) */
@@ -164,6 +166,7 @@ static void config_defaults(void) {
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
     g_web = 1;
+    g_max_stats = 0;
     g_pro_auto = 1;
 }
 
@@ -205,6 +208,8 @@ static int config_save(void) {
                "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
                "# 120 = the same; 60 = off\nrefresh_hz=%s\n\n",
             g_fps, g_res_pct, g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
+    fprintf(f, "# max_stats: 1 = Strength, Cardio and Focus 4/4 for Jason and Lucia in the stats menu. Goes into your save\n"
+               "# at the next save and stays there when this is turned off: keep a copy of the save\nmax_stats=%u\n\n", g_max_stats);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
@@ -215,7 +220,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 16;
+    int missing = (int)XP_GROUP_COUNT + 17;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -234,6 +239,7 @@ static int config_load(void) {
         else if (!strcmp(p, "custom_radio")) { g_radio = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "radio_volume")) { g_radio_vol = v > 100 ? 100 : v; missing--; }
         else if (!strcmp(p, "radio_mode")) { g_radio_mode = strstr(eq + 1, "always") != NULL; missing--; }
+        else if (!strcmp(p, "max_stats")) { g_max_stats = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "web_ui")) { g_web = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "frame_gen")) { } /* old key: no frame generation in this ELF any more */
         else if (!strcmp(p, "pro_auto")) { g_pro_auto = v ? 1 : 0; missing--; }
@@ -1120,6 +1126,7 @@ static uint32_t find_gtavi(void) {
 
 #include "snow.h"
 #include "update.h"
+#include "stats.h"
 
 static unsigned long g_attach_ms, g_snow_ms, g_cfg_ms;
 
@@ -1329,6 +1336,7 @@ int main(void) {
             hz_tick(pid, base, now);
             wx_tick(pid, base, now);
             snow_tick(pid, base, now);
+            stats_tick(pid, base, now);
         }
         if (pid) {
             guard_tick(now);

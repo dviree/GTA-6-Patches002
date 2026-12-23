@@ -30,7 +30,11 @@ static uint8_t *MEM; static uint64_t MBASE=0, MSIZE=0x10000000;
 /* plus a high region (heap above 4 GiB, as the game's snow tables) */
 static uint8_t HI[0x10000];
 #define HIB 0x100000000ull
-static uint8_t *xp_at(uint64_t a, uint32_t n){ if(a>=MBASE&&a+n<=MBASE+MSIZE) return MEM+(a-MBASE); if(a>=HIB&&a+n<=HIB+sizeof HI) return HI+(a-HIB); return NULL; }
+/* the game's heap and script heap (max_stats) */
+static uint8_t SH[0x40000], SG[0x200000];
+#define SHB 0x1000000000ull
+#define SGB 0xf000300000ull
+static uint8_t *xp_at(uint64_t a, uint32_t n){ if(a>=MBASE&&a+n<=MBASE+MSIZE) return MEM+(a-MBASE); if(a>=HIB&&a+n<=HIB+sizeof HI) return HI+(a-HIB); if(a>=SHB&&a+n<=SHB+sizeof SH) return SH+(a-SHB); if(a>=SGB&&a+n<=SGB+sizeof SG) return SG+(a-SGB); return NULL; }
 int proc_read(uint32_t pid, uint64_t a, uint8_t *o, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(o,m,n); return 0;}
 int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(m,d,n); return 0;}
 int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){return proc_write(p,a,d,n);}
@@ -67,6 +71,7 @@ int main(void){
   memset(g_on,0,sizeof g_on); g_markov=0;
   g_fps=0; g_res_pct=0; g_refresh_hz=60;
   CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
+  g_max_stats=1; config_save(); g_max_stats=0; CHECK(config_load()==0 && g_max_stats==1, "config: max_stats saved and read"); config_defaults(); CHECK(g_max_stats==0, "config: max_stats off by default"); config_save();
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==12, "config: 12 patches on by default");
   int n=apply_all(1,0);
@@ -140,6 +145,30 @@ int main(void){
     CHECK(wx.hours==47 && wx.state==st0, "markov: weather held for 47 game hours (game clock)");
     set_hour(0); t+=2000; wx_tick(1,0,t); t+=16000; mb[0]=0; set_cycle(0x1); wx_tick(1,0,t);
     CHECK(mb[0]==1 && wx.hours==0, "markov: after 48 game hours a new weather is requested"); }
+  /* max_stats: levels in the story script's records */
+  { int kb=g_build; g_build=2; unsigned long t=1000; uint64_t q; uint32_t u;
+    #define P64(m,o,v) do{ q=(v); memcpy((m)+(o),&q,8);}while(0)
+    #define P32(m,o,v) do{ u=(v); memcpy((m)+(o),&u,4);}while(0)
+    #define REC(o,ch,a,b,c) do{ P64(SG,o,0x080012345678ull); P32(SG,(o)+8,ch); P32(SG,(o)+0x1c,a); P32(SG,(o)+0x20,55); P32(SG,(o)+0x28,b); P32(SG,(o)+0x2c,56); P32(SG,(o)+0x34,c); P32(SG,(o)+0x38,57); \
+      for(int k=0;k<6;k++) P64(SG,(o)+0x48+k*8,SGB+0x5000+k*0x18); }while(0)
+    #define LV(o,i) (*(uint32_t*)(SG+(o)+0x1c+(i)*12))
+    #define RUN(ms) do{ unsigned long e=t+(ms); for(;t<e;t+=200) stats_tick(9,0,t);}while(0)
+    sts.pid=0; g_max_stats=1; RUN(70000); CHECK(sts.said==1, "max_stats: story not loaded -> waits");
+    P32(MEM,ST_CAP_RVA,8); P64(MEM,ST_CAP_RVA+8,SHB+0x100); P32(SH,0x100+3*16,77); P64(SH,0x100+3*16+8,SHB+0x1000);
+    P32(SH,0x1000+0x2b8,ST_STORY); P64(SH,0x1000+0x2c0,SHB+0x2000); P64(SH,0x2000+0x40,SGB+0x5000); P64(SH,0x2000+50160,SGB+0x100000+0x88);
+    REC(0xfff0,0x072b3ff4u,0,1,3); REC(0x100000+0x6ab0,0xd058819fu,2,0,1);
+    P32(SG,0x20008,0x072b3ff4u);                       /* the hash alone is no record */
+    static uint8_t keep[0x200000]; memcpy(keep,SG,sizeof SG);
+    g_max_stats=0; RUN(60000); CHECK(!memcmp(keep,SG,sizeof SG), "max_stats=0: nothing written");
+    g_max_stats=1; RUN(20000); int d=0; for(unsigned i=0;i<sizeof SG;i++) if(SG[i]!=keep[i]) d++;
+    CHECK(LV(0xfff0,0)==3 && LV(0xfff0,1)==3 && LV(0xfff0,2)==3 && LV(0x106ab0,0)==3 && LV(0x106ab0,1)==3 && LV(0x106ab0,2)==3, "max_stats: both characters 4/4 (record across a chunk edge too)");
+    CHECK(*(uint32_t*)(SG+0xfff0+0x38)==57 && d==10, "max_stats: a skill already at 4/4 and everything else untouched");
+    P32(SG,0xfff0+0x1c,1); RUN(20000); CHECK(LV(0xfff0,0)==3, "max_stats: an older save loaded -> raised again");
+    memcpy(SG,keep,sizeof SG); REC(0x30000,0x072b3ff4u,0,0,0); memcpy(keep,SG,sizeof SG); memset(&sts,0,sizeof sts); RUN(80000);
+    CHECK(!memcmp(keep,SG,0x100000) && LV(0x106ab0,0)==3, "max_stats: two records for one character -> that one is not written");
+    REC(0x30000,0x072b3ff4u,9,0,0); memcpy(keep,SG,sizeof SG); memset(&sts,0,sizeof sts); g_build=3; RUN(80000);
+    CHECK(!memcmp(keep,SG,sizeof SG), "max_stats: newer build -> nothing written");
+    g_max_stats=0; g_build=kb; memset(&sts,0,sizeof sts); P32(MEM,ST_CAP_RVA,0); P64(MEM,ST_CAP_RVA+8,0); }
   /* clock guard: an hour that stands still for 10 minutes -> real time counts, a moving hour takes over again */
   { memset(&wx,0,sizeof wx); unsigned long t=5000000; set_hour(5); wx_tick(1,0,t);
     for(int i=0;i<9;i++){ t+=60000; wx_tick(1,0,t); }

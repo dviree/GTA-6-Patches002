@@ -2,7 +2,7 @@
 
 ## >RESUME HERE
 Waiting on hardware results from the user. Do not change patch code before these arrive.
-1. **Max Strength / Cardio / Focus show no change** in the fitness app or stats menu. Diagnostics sent:
+1. **Max Strength / Cardio / Focus show no change** in the fitness app or stats menu. Likely reason: the menu reads the story script's own records, not the values our caves set; `max_stats` in the ELF (test8) writes those. Waiting for the user's test. Diagnostics sent:
    - `diagnostics/PPSA38500-F1-hook-reached.xml`: crashes when the Strength hook runs. No crash after sprinting/fighting => hook never reached on the user's build.
    - `diagnostics/PPSA38500-F2-character-found.xml`: crashes when a character entry is found. F1 crash + F2 no crash => table `0x0b543d30` is wrong.
    - `diagnostics/PPSA38500-C-HEN-original-stats.xml`: TeeKay87's original caves, byte for byte.
