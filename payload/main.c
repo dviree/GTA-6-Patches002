@@ -9,8 +9,7 @@
  *   cycle (Sunny, Rain, Fog, Storm) by a Markov chain. It respects mission and
  *   script weather, and re-asserts the cycle (3 tries, 15 s apart) if the game
  *   overrides it.
- * - FPS patches taken from ViceTuner v1.32 (HSgod): FPS cap (fps=60), internal
- *   resolution (res_pct=55, TAA2U/PSSR scale) and 120 Hz output (refresh_hz=auto: 120 Hz when the TV supports it).
+ * - 120 Hz output taken from ViceTuner v1.32 (HSgod): refresh_hz=auto, 120 Hz when the TV supports it.
  *   Byte patches with a stock-byte check; no ViceTuner program runs. For 120 Hz
  *   the game is frozen for a moment at launch while ViceTuner's 111-byte
  *   sceVideoOutOpen wrapper is put in place; once HDMI 120 Hz is negotiated the
@@ -101,10 +100,9 @@ static uint32_t wx_lock_parse(const char *q) {
     uint32_t v = (uint32_t)strtoul(w, NULL, 10);
     return v <= WXP_N ? v : 0;
 }
-/* ViceTuner FPS patches: the user's ViceTuner settings (fps 60, res 55 %, 120 Hz). */
 /* refresh_hz: HZ_AUTO (default) and 120 both try HDMI 120 Hz and fall back to 60 Hz, as in ViceTuner; 60 = off. */
 #define HZ_AUTO 0u
-static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
+static uint32_t g_refresh_hz = HZ_AUTO;
 /* Real Snow: on, level 3 (heavy) */
 static uint32_t g_snow = 1, g_snow_lv = 3;
 /* auto update through Payload Manager */
@@ -161,7 +159,7 @@ static void config_defaults(void) {
         if (g >= 0) g_on[g] = 1;
     }
     g_markov = 1; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
-    g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
+    g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
@@ -199,15 +197,13 @@ static int config_save(void) {
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
     fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, this ELF writes its patches 45 s after the game\n"
-               "# starts and leaves fps / res_pct / refresh_hz below to it ---\n"
+               "# starts and leaves refresh_hz below to it ---\n"
                "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too\n"
                "pro_auto=%u\n\n", g_pro_auto);
-    fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
-               "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
-               "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
+    fprintf(f, "# --- 120 Hz output from ViceTuner v1.32 ---\n"
                "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
                "# 120 = the same; 60 = off\nrefresh_hz=%s\n\n",
-            g_fps, g_res_pct, g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
+            g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
     fprintf(f, "# max_stats: 1 = Strength, Cardio and Focus 4/4 for Jason and Lucia in the stats menu. Goes into your save\n"
                "# at the next save and stays there when this is turned off: keep a copy of the save\nmax_stats=%u\n\n", g_max_stats);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
@@ -220,7 +216,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 17;
+    int missing = (int)XP_GROUP_COUNT + 15, old_keys = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -245,8 +241,7 @@ static int config_load(void) {
         else if (!strcmp(p, "pro_auto")) { g_pro_auto = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
-        else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
-        else if (!strcmp(p, "res_pct")) { g_res_pct = v == 0 ? 0 : (v < 25 ? 25 : (v > 66 ? 66 : v)); missing--; }
+        else if (!strcmp(p, "fps") || !strcmp(p, "res_pct")) old_keys = 1; /* gone: the file is written again without them */
         else if (!strcmp(p, "refresh_hz")) {
             const char *q = eq + 1;
             while (*q == ' ' || *q == '\t') q++;
@@ -256,7 +251,7 @@ static int config_load(void) {
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
-    if (missing > 0) config_save(); /* add keys of new patches */
+    if (missing > 0 || old_keys) config_save(); /* add keys of new patches */
     return 0;
 }
 
@@ -470,30 +465,13 @@ static int apply_all(uint32_t pid, uint64_t base) {
     return n;
 }
 
-/* ------------------------------------------------- FPS patches (ViceTuner) */
+/* ------------------------------------------------- 120 Hz sites (ViceTuner) */
 
 /* From ViceTuner v1.32 (HSgod/ViceTuner, tag v1.32): RVAs, stock bytes and
- * replacements of its fps / res_pct / motion_blur sites. */
+ * replacements of its sceVideoOutSetFlipRate sites. */
 struct vt_site { const char *name; uint32_t rva, len; uint8_t stock[18], patch[18]; };
 
 
-/* FPS cap writers + fwTimer floor (game speed stays 1.0x above 30 FPS). */
-static struct vt_site VT_FPS[] = {
-    { "fps_writer1", 0x03f73e51u, 6, { 0x8b,0x83,0x1c,0x0e,0x00,0x00 }, { 0xb8,0,0,0,0,0x90 } },
-    { "fps_writer2", 0x040d2be1u, 7, { 0x41,0x8b,0x86,0x04,0x02,0x00,0x00 }, { 0xb8,0,0,0,0,0x66,0x90 } },
-    { "fwtimer_floor", 0x03f73ecdu, 6, { 0x8b,0x80,0x14,0x06,0x00,0x00 }, { 0xb8,0xb8,0x0b,0x00,0x00,0x90 } },
-    { "fwtimer_floor2", 0x041ec831u, 8, { 0xc5,0xfa,0x11,0x05,0x67,0xec,0x9b,0x06 }, { 0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90 } },
-};
-/* TAA2U::Update (mov eax, scale; store to [rdi+0x90]/[rdi+0x94]; ret) and
- * PSSR::GetRenderDimensions (PS5 Pro: mov eax, scale; vmovd xmm0, eax; jmp +0x37). */
-static struct vt_site VT_RES[] = {
-    { "taa2u_scale", 0x062eadc0u, 18,
-      { 0xc4,0xe2,0x79,0x18,0x05,0x23,0x0c,0x99,0x03,0xc5,0xf8,0x13,0x87,0x90,0x00,0x00,0x00,0xc3 },
-      { 0xb8,0,0,0,0,0x89,0x87,0x90,0x00,0x00,0x00,0x89,0x87,0x94,0x00,0x00,0x00,0xc3 } },
-    { "pssr_scale", 0x062e6bc5u, 11,
-      { 0x41,0x81,0xf8,0x70,0x08,0x00,0x00,0x75,0x1a,0x81,0xf9 },
-      { 0xb8,0,0,0,0,0xc5,0xf9,0x6e,0xc0,0xeb,0x37 } },
-};
 /* 60 Hz constants of the sceVideoOutSetFlipRate divider: mov eax, 60 -> 120 and
  * cmp esi, 61 -> 121 (3 places). Only applied once HDMI 120 Hz is active. */
 static struct vt_site VT_HZ[] = {
@@ -506,20 +484,6 @@ static struct vt_site VT_HZ[] = {
 };
 /* The same sites on the newer build (HSgod/ViceTuner v2.4.1 build profile, Leonida Enhanced Edition). Each is
  * written only where the game holds the stock bytes. */
-static struct vt_site VT_FPS3[] = {
-    { "fps_writer1", 0x03d1dd04u, 6, { 0x8b,0x83,0x1c,0x0e,0x00,0x00 }, { 0xb8,0,0,0,0,0x90 } },
-    { "fps_writer2", 0x03fc24f1u, 7, { 0x41,0x8b,0x86,0x04,0x02,0x00,0x00 }, { 0xb8,0,0,0,0,0x66,0x90 } },
-    { "fwtimer_floor", 0x03d1dd80u, 6, { 0x8b,0x80,0x14,0x06,0x00,0x00 }, { 0xb8,0xb8,0x0b,0x00,0x00,0x90 } },
-    { "fwtimer_floor2", 0x0409e2a1u, 8, { 0xc5,0xfa,0x11,0x05,0x37,0x3d,0xa6,0x06 }, { 0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90 } },
-};
-static struct vt_site VT_RES3[] = {
-    { "taa2u_scale", 0x061f98e0u, 18,
-      { 0xc4,0xe2,0x79,0x18,0x05,0x1b,0x09,0x9e,0x03,0xc5,0xf8,0x13,0x87,0x90,0x00,0x00,0x00,0xc3 },
-      { 0xb8,0,0,0,0,0x89,0x87,0x90,0x00,0x00,0x00,0x89,0x87,0x94,0x00,0x00,0x00,0xc3 } },
-    { "pssr_scale", 0x061f56e5u, 11,
-      { 0x41,0x81,0xf8,0x70,0x08,0x00,0x00,0x75,0x1a,0x81,0xf9 },
-      { 0xb8,0,0,0,0,0xc5,0xf9,0x6e,0xc0,0xeb,0x37 } },
-};
 static struct vt_site VT_HZ3[] = {
     { "hz1_div", 0x043581adu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
     { "hz1_cmp", 0x043581c6u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
@@ -534,27 +498,6 @@ static struct vt_site VT_HZ3[] = {
 
 #define VT_G_TARGET_FRAMETIME_US (B3 ? 0x0e2da8a0u : 0x0e3be220u) /* uint32: 1000000 / fps */
 #define VT_G_REQUESTED_FRAMELOCK (B3 ? 0x0e6d8228u : 0x0e7bbb08u) /* uint8: 0xff = auto */
-#define VT_G_MIN_FRAME_SEC       (B3 ? 0x0ab01fdcu : 0x0abab49cu) /* float: fwTimer min dt */
-#define VT_G_TARGET_FRAME_SEC    (B3 ? 0x0ab01fe0u : 0x0abab4a0u) /* float: fwTimer floor dt */
-
-/* ViceTuner's compute_resolution for 4K output: closest scale to pct whose width
- * and height are divisible by 4, with the game's single-precision math. */
-static float vt_scale(uint32_t pct, uint32_t *w, uint32_t *h) {
-    const uint32_t ow = 3840u, oh = 2160u;
-    int h0 = (int)(oh * pct / 100u) & ~3;
-    for (int k = 0; k <= 40; k++) {
-        int d = k ? (((k + 1) / 2) * 4 * ((k & 1) ? 1 : -1)) : 0, hh = h0 + d;
-        volatile float s, fw, fh;
-        if (hh < 64) continue;
-        s = ((float)hh + 0.25f) / (float)oh;
-        fw = (float)ow * s; fh = (float)oh * s;
-        if (((uint32_t)fw & 3u) || (uint32_t)fh != (uint32_t)hh) continue;
-        *w = (uint32_t)fw; *h = (uint32_t)fh;
-        return s;
-    }
-    *w = ow * pct / 100u; *h = oh * pct / 100u;
-    return (float)pct / 100.0f;
-}
 
 /* 1 applied, 2 already, 0 skipped. All sites must hold stock or patched bytes. */
 static int vt_apply(uint32_t pid, uint64_t base, const char *key, struct vt_site *s, unsigned n) {
@@ -585,41 +528,6 @@ static int vt_apply(uint32_t pid, uint64_t base, const char *key, struct vt_site
 static int vt_log(const char *key, int r) {
     logmsg(r ? "OK" : "WARN", "patch=%s %s", key, r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
     return r ? 1 : 0;
-}
-
-static int vt_apply_all(uint32_t pid, uint64_t base) {
-    int n = 0;
-    if (g_res_pct) {
-        uint32_t w = 0, h = 0, bits;
-        float sc = vt_scale(g_res_pct, &w, &h);
-        memcpy(&bits, &sc, 4);
-        struct vt_site *res = VT_SEL(VT_RES);
-        for (unsigned i = 0; i < VT_SELN(VT_RES); i++) put32(res[i].patch + 1, bits);
-        logmsg("INFO", "res_pct=%u: internal resolution %ux%u (scale %.5f)", g_res_pct, w, h, (double)sc);
-        n += vt_log("res_pct", vt_apply(pid, base, "res_pct", res, VT_SELN(VT_RES)));
-    }
-    if (g_fps) {
-        struct vt_site *fps = VT_SEL(VT_FPS);
-        put32(fps[0].patch + 1, g_fps);
-        put32(fps[1].patch + 1, g_fps);
-        int r = vt_apply(pid, base, "fps", fps, VT_SELN(VT_FPS));
-        if (r) {
-            /* live globals, as ViceTuner does, so it also takes effect mid-session */
-            uint8_t fl[4], lock = 0xffu;
-            uint32_t cur_us = 0, want_us = 1000000u / g_fps;
-            put32(fl, 0x39aec33eu); /* 1/3000 s */
-            proc_write(pid, base + VT_G_MIN_FRAME_SEC, fl, 4);
-            proc_write(pid, base + VT_G_TARGET_FRAME_SEC, fl, 4);
-            if (!proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&cur_us, 4) &&
-                cur_us != 0 && cur_us != want_us) {
-                put32(fl, want_us);
-                proc_write(pid, base + VT_G_TARGET_FRAMETIME_US, fl, 4);
-                proc_write(pid, base + VT_G_REQUESTED_FRAMELOCK, &lock, 1);
-            }
-        }
-        n += vt_log("fps", r);
-    }
-    return n;
 }
 
 /* ----------------------------------------------------- 120 Hz (ViceTuner) */
@@ -1322,8 +1230,8 @@ int main(void) {
                         if (!g_build) notify_raw("GTAVI XML Patch | unknown game update: patches off");
                         else n = apply_all(pid, base);
                         if (!g_build) ;
-                        else if (g_fg_on) logmsg("INFO", "FGNG runs: fps / res_pct / refresh_hz left to it");
-                        else { hz_boot(pid, base, &frozen); n += vt_apply_all(pid, base); }
+                        else if (g_fg_on) logmsg("INFO", "FGNG runs: refresh_hz left to it");
+                        else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
                         notify_raw("GTAVI XML Patch | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");

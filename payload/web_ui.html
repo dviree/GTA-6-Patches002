@@ -126,8 +126,8 @@ ul.songs li b{color:var(--acc);font-weight:600}
 const $=id=>document.getElementById(id);
 const WX={weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lås vädret',weather_hold_hours:'Timmar i spelet per väder',
  weather_interval_min:'Minuter per väder (om timmar = 0)',weather_seed:'Seed (0 = slump)',weather_snow:'Snö',snow_intensity:'Snömängd'};
-const LBL={max_stats:'Max stats 4/4 (sparas i din sparfil, ta en kopia först)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',fps:'FPS-tak (30–60, 0 = av)',
- res_pct:'Upplösning i % av 4K (25–66, 0 = av)',refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
+const LBL={max_stats:'Max stats 4/4 (sparas i din sparfil, ta en kopia först)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',
+ refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
 const HIDE=['custom_radio','radio_volume','radio_mode'];
 let cfg=[],playing=false;
@@ -145,7 +145,7 @@ function field(c){
  if(c.k=='weather_lock')return `<select data-k="${c.k}">${LOCKS.map(n=>`<option ${n==c.v?'selected':''}>${n}</option>`).join('')}</select>`;
  if(c.k=='snow_intensity')return `<select data-k="${c.k}">${[1,2,3].map(n=>`<option value="${n}" ${n==c.v?'selected':''}>${['Lite','Normal','Mycket'][n-1]}</option>`).join('')}</select>`;
  if(c.k=='refresh_hz')return `<select data-k="${c.k}">${['auto','120','60'].map(n=>`<option ${n==c.v?'selected':''}>${n}</option>`).join('')}</select>`;
- if((c.v=='0'||c.v=='1')&&!/^(fps|res_pct|weather_seed|weather_hold_hours|weather_interval_min)$/.test(c.k))
+ if((c.v=='0'||c.v=='1')&&!/^(weather_seed|weather_hold_hours|weather_interval_min)$/.test(c.k))
   return `<input type="checkbox" class="sw" data-k="${c.k}" ${c.v=='1'?'checked':''}>`;
  return `<input type="number" data-k="${c.k}" value="${c.v}">`}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}

@@ -69,8 +69,8 @@ int main(void){
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
   memset(g_on,0,sizeof g_on); g_markov=0;
-  g_fps=0; g_res_pct=0; g_refresh_hz=60;
-  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_fps==60 && g_res_pct==55 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
+  g_refresh_hz=60;
+  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
   g_max_stats=1; config_save(); g_max_stats=0; CHECK(config_load()==0 && g_max_stats==1, "config: max_stats saved and read"); config_defaults(); CHECK(g_max_stats==0, "config: max_stats off by default"); config_save();
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==12, "config: 12 patches on by default");
@@ -79,21 +79,11 @@ int main(void){
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
   CHECK(apply_all(1,0)==12, "apply: second pass reports already-applied");
-  /* ViceTuner FPS patches */
-  for(unsigned i=0;i<VT_N(VT_FPS);i++) memcpy(MEM+VT_FPS[i].rva, VT_FPS[i].stock, VT_FPS[i].len);
-  for(unsigned i=0;i<VT_N(VT_RES);i++) memcpy(MEM+VT_RES[i].rva, VT_RES[i].stock, VT_RES[i].len);
-  *(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)=33333;
-  CHECK(g_fps==60 && g_res_pct==55 && g_refresh_hz==HZ_AUTO, "vt: defaults fps 60, res 55, refresh auto");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
-  CHECK(vt_apply_all(1,0)==2, "vt: fps + res applied on stock bytes");
-  CHECK(!memcmp(MEM+0x3f73e51,"\xb8\x3c\x00\x00\x00\x90",6) && !memcmp(MEM+0x40d2be1,"\xb8\x3c\x00\x00\x00\x66\x90",7), "vt: fps writers = mov eax, 60");
-  uint32_t w=0,h=0; float sc=vt_scale(55,&w,&h); uint32_t bits; memcpy(&bits,&sc,4);
-  CHECK(w==2112 && h==1188 && *(uint32_t*)(MEM+0x62eadc1)==bits && *(uint32_t*)(MEM+0x62e6bc6)==bits, "vt: res 55 -> 2112x1188, scale in TAA2U and PSSR");
-  CHECK(*(uint32_t*)(MEM+VT_G_TARGET_FRAMETIME_US)==16666 && MEM[VT_G_REQUESTED_FRAMELOCK]==0xff && *(uint32_t*)(MEM+VT_G_MIN_FRAME_SEC)==0x39aec33eu, "vt: live frametime 16666 us + fwTimer floor");
-  CHECK(vt_apply_all(1,0)==2, "vt: second pass reports already-applied");
-  memcpy(MEM+0x3f73e51,"\xb8\x78\x00\x00\x00\x90",6);
-  CHECK(vt_apply(1,0,"fps",VT_FPS,VT_N(VT_FPS))==0 && MEM[0x40d2be2]==0x3c, "vt: foreign bytes (ViceTuner 120) -> fps skipped");
+  { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\n",cf); fclose(cf); config_load();
+    cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
+    CHECK(!strstr(buf,"fps=") && !strstr(buf,"res_pct") && strstr(buf,"\nrefresh_hz=auto\n"), "config: old fps / res_pct lines are taken out of the file"); }
   /* refresh_hz parsing: 120 / auto / 0 / 60 */
   { const char *in[]={"refresh_hz=120\n","refresh_hz=auto\n","refresh_hz=0\n","refresh_hz=60\n"}; uint32_t want[]={120,HZ_AUTO,60,60}; int good=1;
     for(int i=0;i<4;i++){ FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs(in[i],cf); fclose(cf); config_load(); if(g_refresh_hz!=want[i]) good=0; }
@@ -317,8 +307,8 @@ int main(void){
   { config_defaults(); config_save(); g_radio_mode=1; g_radio_vol=40; config_save(); config_load();
     CHECK(g_radio==1 && g_radio_vol==40 && g_radio_mode==1 && g_web==1, "config: custom_radio / radio_volume / radio_mode / web_ui saved and read");
     config_defaults(); config_save();
-    CHECK(cfg_update("weather_lock=hurricane\nradio_volume=55\nbogus=1\nfps=4;5\n")==3, "web: config keys changed (unknown key ignored)");
-    config_load(); CHECK(g_wx_lock==12 && g_radio_vol==55 && g_fps==45, "web: changed config reads back (value sanitized)");
+    CHECK(cfg_update("weather_lock=hurricane\nradio_volume=55\nbogus=1\nfps=45\nsnow_intensity=;2\n")==3, "web: config keys changed (unknown key ignored)");
+    config_load(); CHECK(g_wx_lock==12 && g_radio_vol==55 && g_snow_lv==2, "web: changed config reads back (value sanitized)");
     CHECK(cfg_update("weather_lock=hurricane\n")==0, "web: same value = nothing changed");
     char v[64]; web_q("x=1&folder=Jul%20s%C3%A5nger&name=a+b.mp3","folder",v,sizeof v);
     CHECK(!strcmp(v,"Jul s\xc3\xa5nger"), "web: query value URL-decoded");
@@ -452,7 +442,7 @@ int main(void){
     { __auto_type fw=xp3_find("full_weather_fix_181_days"); CHECK(fw->count==3 && fw->lines[2].rva==0x0529beb0u, "newer build: full weather fix has the forecast skip"); }
     const struct xp3_group *f3=xp3_find("first_person");
     CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
-    CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: FPS / 120 Hz / weather addresses switched");
+    CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: 120 Hz / weather addresses switched");
     CHECK(WX_CLOCK_RVA==0x0dc08a20u, "newer build: game clock address switched");
     { const char *ks[]={"remove_regional_censorship","weather_fix","no_clothing","mandy_replaces_lucia","max_criminal_profile","autosave_every_5_minutes","max_strength","max_cardio","max_focus"};
       g_markov=0; g_wx_lock=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0;
