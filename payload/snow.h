@@ -12,29 +12,31 @@
  *      amount pair (Pouya's "SnowVeh").
  * snow_intensity 1..3 (light, normal, heavy). Included by main.c. */
 
-#define SN_COVER   0x0d796f88u /* float: snow cover */
-#define SN_A4      0x0d42bcfcu
-#define SN_A8      0x0d42c030u
-#define SN_AC      0x0d42c034u
-#define SN_INT     0x0d42c03cu /* float: precipitation intensity */
-#define SN_B4      0x0d42c040u
-#define SN_B8      0x0d42c044u
-#define SN_PIDX    0x0d42c048u /* int: precipitation type override */
-#define SN_PCNT    0x0d42bcbcu /* u32: precipitation types */
-#define SN_PTBL    0x0d42bcc0u /* ptr: precipitation table, 0x240 per entry */
-#define SN_PTBL2   0x0d42b148u /* ptr: precipitation particle settings */
-#define SN_MGR     0x0d6663e8u /* ptr: SnowManager */
-#define SN_TEXSLOT 0x0cd2a1b8u /* ptr: bound snow texture (0 = none) */
-#define SN_TEXSRC  0x0e53fcd0u /* ptr: the snow texture */
-#define SN_GTPL    0x0cd2a230u /* 0x68 B: stock ground cover settings */
-#define SN_GALT    0x0cd2a1c0u /* 0x68 B: alternative ground cover settings */
-#define SN_WCNT    0x0d796a00u /* u32: weather types */
-#define SN_WOBJN   0x0d796a04u
-#define SN_WOBJ    0x0d796a18u
-#define SN_WTBL    0x0d796a38u /* ptr: weather types, 56 B each */
-#define SN_WCUR0   0x0d796d10u /* int: current weather type indices */
-#define SN_WCUR1   0x0d796d14u
-#define SN_WCUR2   0x0d796d4cu
+/* Newer build: from the code of both builds side by side (tools/match_builds.py and a second,
+ * separate match). The offsets inside the game's objects are assumed unchanged. */
+#define SN_COVER   (B3 ? 0x0d6b29c8u : 0x0d796f88u) /* float: snow cover */
+#define SN_A4      (B3 ? 0x0d34763cu : 0x0d42bcfcu)
+#define SN_A8      (B3 ? 0x0d347970u : 0x0d42c030u)
+#define SN_AC      (B3 ? 0x0d347974u : 0x0d42c034u)
+#define SN_INT     (B3 ? 0x0d34797cu : 0x0d42c03cu) /* float: precipitation intensity */
+#define SN_B4      (B3 ? 0x0d347980u : 0x0d42c040u)
+#define SN_B8      (B3 ? 0x0d347984u : 0x0d42c044u)
+#define SN_PIDX    (B3 ? 0x0d347988u : 0x0d42c048u) /* int: precipitation type override */
+#define SN_PCNT    (B3 ? 0x0d3475fcu : 0x0d42bcbcu) /* u32: precipitation types */
+#define SN_PTBL    (B3 ? 0x0d347600u : 0x0d42bcc0u) /* ptr: precipitation table, 0x240 per entry */
+#define SN_PTBL2   (B3 ? 0x0d346a88u : 0x0d42b148u) /* ptr: precipitation particle settings */
+#define SN_MGR     (B3 ? 0x0d581d28u : 0x0d6663e8u) /* ptr: SnowManager */
+#define SN_TEXSLOT (B3 ? 0x0cc45958u : 0x0cd2a1b8u) /* ptr: bound snow texture (0 = none) */
+#define SN_TEXSRC  (B3 ? 0x0e45c350u : 0x0e53fcd0u) /* ptr: the snow texture */
+#define SN_GTPL    (B3 ? 0x0cc459d0u : 0x0cd2a230u) /* 0x68 B: stock ground cover settings */
+#define SN_GALT    (B3 ? 0x0cc45960u : 0x0cd2a1c0u) /* 0x68 B: alternative ground cover settings */
+#define SN_WCNT    (B3 ? 0x0d6b2440u : 0x0d796a00u) /* u32: weather types */
+#define SN_WOBJN   (B3 ? 0x0d6b2444u : 0x0d796a04u)
+#define SN_WOBJ    (B3 ? 0x0d6b2458u : 0x0d796a18u)
+#define SN_WTBL    (B3 ? 0x0d6b2478u : 0x0d796a38u) /* ptr: weather types, 56 B each */
+#define SN_WCUR0   (B3 ? 0x0d6b2750u : 0x0d796d10u) /* int: current weather type indices */
+#define SN_WCUR1   (B3 ? 0x0d6b2754u : 0x0d796d14u)
+#define SN_WCUR2   (B3 ? 0x0d6b278cu : 0x0d796d4cu)
 #define SN_H_SNOW  0x0b98d9aau
 #define SN_H_ALT   0xfa37e4e2u
 #define SN_FX1     0x4da6041bu

@@ -1062,11 +1062,7 @@ static int g_guard_armed;
 static void guard_arm(unsigned long now);
 
 static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
-    static int b3_logged;
-    if (g_build != 2) { /* snow's addresses are only known on the older build */
-        if (g_snow && !b3_logged) { b3_logged = 1; logmsg("INFO", "weather_snow: not mapped on this game update: off"); }
-        return;
-    }
+    if (!g_build) return;
     if (now - g_attach_ms < XP_SNOW_DELAY_MS || now - g_snow_ms < 500ul) return;
     g_snow_ms = now;
     /* weather_snow and snow_intensity can be changed in the config while playing */
