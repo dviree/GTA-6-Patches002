@@ -85,6 +85,7 @@ static uint32_t g_wx_lock = 0;
 static uint32_t g_hold_h = 48;
 /* u32 0..23, the game clock hour (from GTAVI CustomPatch). Newer build: worked out from the data around it, which
  * moved by the same amount on both sides; only read, and a value above 23 falls back to real minutes */
+#define WX_CLOCK_STILL_MS 600000ul /* no hour change for this long = the clock can't be trusted */
 #define WX_GAME_HOUR_RVA (B3 ? 0x0dc02a30u : 0x0dce66e0u)
 static const char *wx_lock_name(uint32_t l) { return l && l <= WXP_N ? WXP[l - 1].name : "off"; }
 static uint32_t wx_lock_parse(const char *q) {
@@ -810,7 +811,10 @@ static struct {
     int      started;
     int      last_hour;  /* -1 = unknown */
     uint32_t hours;      /* game hours on the current weather */
-    unsigned long hour_ms; /* real time of the last hour change (fallback when the clock can't be read) */
+    unsigned long hour_ms; /* real time of the last hour change */
+    unsigned long tick_ms; /* real time of the last counted hour (clock or fallback) */
+    unsigned long seen_ms; /* last look at the clock */
+    int      clk;        /* 0 = not seen moving yet, 1 = moves, 2 = stands still: fallback */
     unsigned long wait_ms; /* last "waiting" log; 0 = not waiting */
     int      cur;        /* WXP preset in force */
     int      res;        /* 1 = weather-type indices resolved: direct method (no mailbox) */
@@ -959,7 +963,8 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
         wx.cur = g_wx_lock ? (int)g_wx_lock - 1 : WX_MK2P[wx.state];
         wx.next_switch = now + 30000ul;      /* first weather 30 s after attach */
         wx.last_hour = -1;
-        wx.hour_ms = now;
+        wx.hour_ms = wx.tick_ms = wx.seen_ms = now;
+        wx.clk = 0;
         wx.applied = -1;
         wx.res_ms = now - 5000ul;
     }
@@ -975,16 +980,26 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
     /* game clock: count hours on the current weather (also during missions) */
     {
         uint32_t h = 99;
-        if (!rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23) {
-            if (wx.last_hour >= 0 && (int)h != wx.last_hour) {
+        unsigned long gap = now - wx.seen_ms;
+        wx.seen_ms = now;
+        if (gap > 60000ul) { wx.hour_ms += gap; wx.tick_ms += gap; } /* rest mode: that time does not count */
+        int ok = !rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23;
+        if (ok && (int)h != wx.last_hour) {
+            if (wx.last_hour >= 0) {
+                if (wx.clk != 1) logmsg("INFO", "game clock: moves (hour %d -> %u)", wx.last_hour, h);
+                wx.clk = 1;
                 wx.hours += (uint32_t)((h + 24 - (uint32_t)wx.last_hour) % 24); /* also a jump (sleep, skip) */
                 wx.retries = 0; /* re-assert at most 3 times per game hour */
             }
             wx.last_hour = (int)h;
-            wx.hour_ms = now;
-        } else if (now - wx.hour_ms >= 120000ul) { /* no clock: 1 game hour = 2 real minutes */
+            wx.hour_ms = wx.tick_ms = now;
+        } else if (ok && wx.clk != 2 && now - wx.hour_ms >= WX_CLOCK_STILL_MS) {
+            wx.clk = 2;
+            logmsg("WARN", "game clock: hour %u has not changed for 10 minutes (paused, or wrong address): counting 2 real minutes per game hour", h);
+        }
+        if ((!ok || wx.clk == 2) && now - wx.tick_ms >= 120000ul) { /* no clock: 1 game hour = 2 real minutes */
             wx.hours++;
-            wx.hour_ms = now;
+            wx.tick_ms = now;
             wx.retries = 0;
         }
     }

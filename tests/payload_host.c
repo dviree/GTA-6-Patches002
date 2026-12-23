@@ -138,6 +138,16 @@ int main(void){
     CHECK(wx.hours==47 && wx.state==st0, "markov: weather held for 47 game hours (game clock)");
     *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=0; t+=2000; wx_tick(1,0,t); t+=16000; mb[0]=0; set_cycle(0x1); wx_tick(1,0,t);
     CHECK(mb[0]==1 && wx.hours==0, "markov: after 48 game hours a new weather is requested"); }
+  /* clock guard: an hour that stands still for 10 minutes -> real time counts, a moving hour takes over again */
+  { memset(&wx,0,sizeof wx); unsigned long t=5000000; *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=5; wx_tick(1,0,t);
+    for(int i=0;i<9;i++){ t+=60000; wx_tick(1,0,t); }
+    CHECK(wx.clk==0 && wx.hours==0, "clock: still for 9 minutes -> nothing counted");
+    t+=60000; wx_tick(1,0,t); CHECK(wx.clk==2 && wx.hours==1, "clock: still for 10 minutes -> fallback on");
+    for(int i=0;i<10;i++){ t+=60000; wx_tick(1,0,t); } CHECK(wx.hours==6, "clock: fallback counts one hour per 2 minutes");
+    *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=6; t+=60000; wx_tick(1,0,t); t+=60000; wx_tick(1,0,t);
+    CHECK(wx.clk==1 && wx.hours==7, "clock: hour moves again -> back to the game clock");
+    *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=99; for(int i=0;i<2;i++){ t+=60000; wx_tick(1,0,t); } CHECK(wx.hours==8, "clock: bad value -> real time counts at once");
+    memset(&wx,0,sizeof wx); }
   /* distribution */
   int cnt[WX_N][WX_N]={{0}}; wx.rng=12345;
   for(int i=0;i<40000;i++){int a=i%WX_N; cnt[a][wx_next(a)]++;}
