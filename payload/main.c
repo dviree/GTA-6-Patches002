@@ -86,7 +86,8 @@ static uint32_t g_hold_h = 48;
 /* u32 0..23, the game clock hour (from GTAVI CustomPatch). Newer build: worked out from the data around it, which
  * moved by the same amount on both sides; only read, and a value above 23 falls back to real minutes */
 #define WX_CLOCK_STILL_MS 600000ul /* no hour change for this long = the clock can't be trusted */
-#define WX_GAME_HOUR_RVA (B3 ? 0x0dc02a30u : 0x0dce66e0u)
+/* game clock: i32 weekday, day, month 0-11, year, hour, minute, second, ms (address and layout: Leonida Enhanced Edition) */
+#define WX_CLOCK_RVA (B3 ? 0x0dc08a20u : 0x0dcec6d0u)
 static const char *wx_lock_name(uint32_t l) { return l && l <= WXP_N ? WXP[l - 1].name : "off"; }
 static uint32_t wx_lock_parse(const char *q) {
     char w[24]; size_t n = 0;
@@ -983,10 +984,14 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
         unsigned long gap = now - wx.seen_ms;
         wx.seen_ms = now;
         if (gap > 60000ul) { wx.hour_ms += gap; wx.tick_ms += gap; } /* rest mode: that time does not count */
-        int ok = !rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23;
+        int32_t c[8];
+        int ok = !rd(pid, base + WX_CLOCK_RVA, c, sizeof(c)) && c[0] >= 0 && c[0] <= 7 && c[1] >= 1 && c[1] <= 31 &&
+                 c[2] >= 0 && c[2] <= 11 && c[3] >= 1970 && c[3] <= 2038 && c[4] >= 0 && c[4] <= 23 &&
+                 c[5] >= 0 && c[5] <= 59 && c[6] >= 0 && c[6] <= 59;
+        if (ok) h = (uint32_t)c[4];
         if (ok && (int)h != wx.last_hour) {
             if (wx.last_hour >= 0) {
-                if (wx.clk != 1) logmsg("INFO", "game clock: moves (hour %d -> %u)", wx.last_hour, h);
+                if (wx.clk != 1) logmsg("INFO", "game clock: moves (hour %d -> %u, %04d-%02d-%02d)", wx.last_hour, h, c[3], c[2] + 1, c[1]);
                 wx.clk = 1;
                 wx.hours += (uint32_t)((h + 24 - (uint32_t)wx.last_hour) % 24); /* also a jump (sleep, skip) */
                 wx.retries = 0; /* re-assert at most 3 times per game hour */

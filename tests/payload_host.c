@@ -55,6 +55,7 @@ static void set_cycle(uint32_t cyc){
   *(uint32_t*)(MEM+arr1+2*40)=cyc;
 }
 #define CHECK(c,m) do{ if(c) printf("ok   %s\n",m); else {printf("FAIL %s\n",m); fails++;} }while(0)
+static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+WX_CLOCK_RVA,c,sizeof c); }
 int main(void){
   MEM=calloc(1,MSIZE); int fails=0;
   memcpy(MEM+0x151bf25, XP_WX_STOCK, 7);
@@ -116,7 +117,7 @@ int main(void){
   CHECK(memcmp(MEM+0x151bf25, XP_WX_STOCK, 7)==0 && memcmp(MEM+XP_GROUPS[wf].lines[0].rva, XP_GROUPS[wf].lines[0].data, 8)!=0, "markov: weather_fix skipped, weather hook still stock");
   g_on[nd]=0; g_on[wf]=0;
   /* markov */
-  g_seed=7;
+  g_seed=7; set_hour(0);
   wx_tick(1,0,1000);
   CHECK(wx.hooked==1 && !memcmp(MEM+0x151bf25, XP_WX_HOOK, 7) && !memcmp(MEM+XP_WX_CAVE_RVA, XP_WX_CAVE, sizeof XP_WX_CAVE), "markov: hook + cave installed");
   CHECK(*(uint32_t*)(MEM+XP_WX_MBOX_RVA)==0, "markov: no request before the first 30 s");
@@ -134,19 +135,20 @@ int main(void){
   CHECK(wx.state==st && mb[0]==0, "markov: mission weather override -> nothing changes");
   *(uint8_t*)(MEM+0xd796d50)=0;
   { unsigned long t=31000+600000+2000; int st0=wx.state;
-    for(int h=1;h<=47;h++){ *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=(uint32_t)(h%24); t+=2000; mb[0]=0; wx_tick(1,0,t); }
+    for(int h=1;h<=47;h++){ set_hour(h%24); t+=2000; mb[0]=0; wx_tick(1,0,t); }
     CHECK(wx.hours==47 && wx.state==st0, "markov: weather held for 47 game hours (game clock)");
-    *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=0; t+=2000; wx_tick(1,0,t); t+=16000; mb[0]=0; set_cycle(0x1); wx_tick(1,0,t);
+    set_hour(0); t+=2000; wx_tick(1,0,t); t+=16000; mb[0]=0; set_cycle(0x1); wx_tick(1,0,t);
     CHECK(mb[0]==1 && wx.hours==0, "markov: after 48 game hours a new weather is requested"); }
   /* clock guard: an hour that stands still for 10 minutes -> real time counts, a moving hour takes over again */
-  { memset(&wx,0,sizeof wx); unsigned long t=5000000; *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=5; wx_tick(1,0,t);
+  { memset(&wx,0,sizeof wx); unsigned long t=5000000; set_hour(5); wx_tick(1,0,t);
     for(int i=0;i<9;i++){ t+=60000; wx_tick(1,0,t); }
     CHECK(wx.clk==0 && wx.hours==0, "clock: still for 9 minutes -> nothing counted");
     t+=60000; wx_tick(1,0,t); CHECK(wx.clk==2 && wx.hours==1, "clock: still for 10 minutes -> fallback on");
     for(int i=0;i<10;i++){ t+=60000; wx_tick(1,0,t); } CHECK(wx.hours==6, "clock: fallback counts one hour per 2 minutes");
-    *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=6; t+=60000; wx_tick(1,0,t); t+=60000; wx_tick(1,0,t);
+    set_hour(6); t+=60000; wx_tick(1,0,t); t+=60000; wx_tick(1,0,t);
     CHECK(wx.clk==1 && wx.hours==7, "clock: hour moves again -> back to the game clock");
-    *(uint32_t*)(MEM+WX_GAME_HOUR_RVA)=99; for(int i=0;i<2;i++){ t+=60000; wx_tick(1,0,t); } CHECK(wx.hours==8, "clock: bad value -> real time counts at once");
+    set_hour(99); for(int i=0;i<2;i++){ t+=60000; wx_tick(1,0,t); } CHECK(wx.hours==8, "clock: bad value -> real time counts at once");
+    set_hour(7); *(int32_t*)(MEM+WX_CLOCK_RVA+12)=0; for(int i=0;i<2;i++){ t+=60000; wx_tick(1,0,t); } CHECK(wx.hours==9 && wx.last_hour==6, "clock: an hour without a valid date is not trusted");
     memset(&wx,0,sizeof wx); }
   /* distribution */
   int cnt[WX_N][WX_N]={{0}}; wx.rng=12345;
@@ -406,7 +408,7 @@ int main(void){
     const struct xp3_group *f3=xp3_find("first_person");
     CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
     CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: FPS / 120 Hz / weather addresses switched");
-    CHECK(WX_GAME_HOUR_RVA==0x0dc02a30u, "newer build: game clock address switched");
+    CHECK(WX_CLOCK_RVA==0x0dc08a20u, "newer build: game clock address switched");
     { const char *ks[]={"remove_regional_censorship","weather_fix","no_clothing","mandy_replaces_lucia","max_criminal_profile","autosave_every_5_minutes","max_strength","max_cardio","max_focus"};
       g_markov=0; g_wx_lock=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0;
       for (int q=0;q<9;q++) { const struct xp3_group *k=xp3_find(ks[q]); g_on[group_index(ks[q])]=1;
