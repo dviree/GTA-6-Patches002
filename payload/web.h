@@ -192,9 +192,9 @@ static void web_status(int fd) {
     else rs[0] = 0;
     json_str(t, sizeof(t), rs);
     k = (size_t)snprintf(js, sizeof(js),
-                         "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"patches\":%d,\"radio_on\":%u,\"radio_running\":%d,"
+                         "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"radio_running\":%d,"
                          "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u}",
-                         XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_patches, g_radio, run, rd_music(), t, wx_lock_name(g_wx_lock),
+                         XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, run, rd_music(), t, wx_lock_name(g_wx_lock),
                          g_snow);
     web_reply(fd, 200, "application/json", js, k);
 }

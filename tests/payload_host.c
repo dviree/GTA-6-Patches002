@@ -18,6 +18,7 @@
 #define XP_RADIO_CTL_PORT 18112
 #define XP_RADIO_LOCK_PORT 18118
 #define XP_WEB_PORT 18095
+#define XP_PARAM_ROOT "/tmp/xp_host_root"
 #define XP_FG_DIR "/tmp/xp_host_fgdir"
 #define XP_FG_XML_DIR "/tmp/xp_host_fgng"
 #define XP_FG_BB "/tmp/xp_host_fgng_bb.txt"
@@ -328,9 +329,19 @@ int main(void){
     CHECK(strstr(out,"\"display\":\"standalone\""), "web: manifest served");
     HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);
     CHECK(strstr(out,"\"songs\":1") && strstr(out,"\"radio_on\":1"), "web: status JSON");
-    { int kb=g_build; uint32_t kp=g_st_pid; char want[32];
+    { char v[16]; const char *pp="/tmp/xp_host_root/user/appmeta/PPSA38500/param.json", *pm="/tmp/xp_host_root/mnt/sandbox/PPSA38500_001/app0/sce_sys/param.json";
+      #define PJ(path,ver) do{ FILE *f=fopen(path,"w"); fprintf(f,"{\n \"masterVersion\": \"01.00\",\n \"contentVersion\" : \"%s\",\n \"titleId\": \"PPSA38500\"}",ver); fclose(f);}while(0)
+      system("rm -rf /tmp/xp_host_root; mkdir -p /tmp/xp_host_root/user/appmeta/PPSA38500 /tmp/xp_host_root/mnt/sandbox/PPSA38500_001/app0/sce_sys");
+      xp_game_version(2,v); CHECK(!v[0], "game version: no param.json -> empty");
+      PJ(pp,"01.002.001"); xp_game_version(2,v); CHECK(!strcmp(v,"01.002.001"), "game version: read in full");
+      xp_game_version(3,v); CHECK(!v[0], "game version: file of another build is not shown");
+      PJ(pm,"01.003.001"); xp_game_version(3,v); CHECK(!strcmp(v,"01.003.001"), "game version: the mounted game's file");
+      xp_game_version(2,v); CHECK(!strcmp(v,"01.002.001"), "game version: the file that fits the build wins");
+      PJ(pm,"01.2\",\"x"); xp_game_version(0,v); CHECK(!strcmp(v,"01.002.001"), "game version: bad text skipped");
+      strcpy(g_game_ver,"01.002.001"); }
+    { int kb=g_build; uint32_t kp=g_st_pid; char want[64];
       for(int v=0;v<=3;v++){ if(v==1) continue; g_build=v; g_st_pid=77; HTTP("GET /api/status HTTP/1.1\r\n\r\n", out);
-        snprintf(want,sizeof want,"\"game\":1,\"build\":%d,",v); CHECK(strstr(out,want), v==3?"web: status shows build 3":v==2?"web: status shows build 2":"web: status shows an unknown build"); }
+        snprintf(want,sizeof want,"\"game\":1,\"build\":%d,\"game_version\":\"01.0",v); CHECK(strstr(out,want), v==3?"web: status shows build 3":v==2?"web: status shows build 2":"web: status shows an unknown build"); }
       g_st_pid=0; HTTP("GET /api/status HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"\"game\":0,\"build\":0,"), "web: no game -> no build");
       g_build=kb; g_st_pid=kp; }
     HTTP("POST /api/upload?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);

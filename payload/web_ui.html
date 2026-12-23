@@ -129,6 +129,7 @@ const WX={weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lå
 const LBL={pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',fps:'FPS-tak (30–60, 0 = av)',
  res_pct:'Upplösning i % av 4K (25–66, 0 = av)',refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
+const STATS=['max_strength','max_cardio','max_focus'];
 const HIDE=['custom_radio','radio_volume','radio_mode'];
 let cfg=[],playing=false;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
@@ -154,7 +155,9 @@ function render(){
  for(const c of cfg){if(HIDE.includes(c.k))continue;
   const row=`<div class="row"><label>${esc(WX[c.k]||LBL[c.k]||c.d||c.k)}<small>${esc(c.k)}</small></label>${field(c)}</div>`;
   (c.k in WX?wx:pt).push(row)}
- $('wx').innerHTML=wx.join('')+'<div class="dim" style="margin-top:8px">Snö och Markov-väder går inte samtidigt: med snön på står vädret still. Slår du på den ena stängs den andra av.</div>';$('pt').innerHTML=pt.join('');
+ $('wx').innerHTML=wx.join('')+'<div class="dim" style="margin-top:8px">Snö och Markov-väder går inte samtidigt: med snön på står vädret still. Slår du på den ena stängs den andra av.</div>';$('pt').innerHTML='<div class="row"><label>Max stats<small>Strength, Cardio och Focus på en gång</small></label><input type="checkbox" class="sw" id="allstats"></div>'+pt.join('');
+ const as=$('allstats'),st=STATS.map(k=>$('pt').querySelector(`[data-k=${k}]`)).filter(Boolean),sync=()=>as.checked=st.length>0&&st.every(e=>e.checked);
+ as.onchange=()=>st.forEach(e=>e.checked=as.checked);st.forEach(e=>e.onchange=sync);sync();
  const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
  if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
  const g=k=>(cfg.find(c=>c.k==k)||{}).v;
@@ -168,7 +171,7 @@ async function rc(c){try{await api('/api/radio?c='+c,{method:'POST'});setTimeout
 async function rset(k,v){if(k=='vol')$('volv').textContent=v;try{await api('/api/radio?'+k+'='+encodeURIComponent(v),{method:'POST'});loadCfg()}catch(e){toast('Fel: '+e.message)}}
 async function status(){try{const s=await (await api('/api/status')).json();
  $('ver').textContent='v'+s.version;const g=$('game');g.textContent=s.game?'Spelet körs · '+s.patches+' patchar':'Inget spel';g.classList.toggle('on',!!s.game);
- const b=$('build');b.hidden=!s.game;b.textContent=s.build?'Spelversion 00'+s.build:'Okänd spelversion · patchar av';b.classList.toggle('on',!!s.build);b.classList.toggle('bad',!s.build);
+ const b=$('build');b.hidden=!s.game;b.textContent=s.build?'Spelversion '+(s.game_version||'01.00'+s.build+'.x'):'Okänd spelversion '+(s.game_version?s.game_version+' ':'')+'· patchar av';b.classList.toggle('on',!!s.build);b.classList.toggle('bad',!s.build);
  const m=/^(playing|paused) (\d+)\/(\d+) vol (\d+) mode (\w+) ?(.*)$/.exec(s.radio||'');
  if(m){playing=m[1]=='playing';$('title').textContent=m[6]||'–';$('rstate').textContent=(playing?'Spelar':'Pausad')+' · låt '+m[2]+' av '+m[3]+(m[5]=='car'?' · bara i bil':'')}
  else{playing=false;$('title').textContent='–';$('rstate').textContent=s.radio_on?(s.songs?'Spelaren är inte igång (startar när spelet går)':'Inga låtar uppladdade'):'Radio av'}

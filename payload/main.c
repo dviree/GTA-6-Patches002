@@ -126,6 +126,8 @@ static int g_snow_live;
  * 0 = not known (nothing is written). */
 static int g_build;
 #define B3 (g_build == 3)
+/* Full version of the running game from its param.json, for the log and the web UI only; "" = not readable */
+static char g_game_ver[16];
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -347,6 +349,49 @@ static int xp_build_detect(uint32_t pid, uint64_t base) {
     if (!proc_read(pid, base + 0x04477f50u, b, 16) && (!memcmp(b, XP_SIG2_STOCK, 16) || !memcmp(b, XP_SIG2_PATCH, 16)))
         return 2;
     return 0;
+}
+
+#ifndef XP_PARAM_ROOT
+#define XP_PARAM_ROOT ""
+#endif
+/* "contentVersion" of one param.json (NN.NNN.NNN); it must belong to the build the code was recognised as */
+static int xp_param_version(const char *path, int build, char out[16]) {
+    static char b[65536];
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    size_t n = fread(b, 1, sizeof(b) - 1, f);
+    fclose(f);
+    b[n] = 0;
+    const char *p = strstr(b, "\"contentVersion\"");
+    if (!p) return 0;
+    p += 16;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ':') p++;
+    if (*p++ != '"') return 0;
+    for (int i = 0; i < 10; i++)
+        if (i == 2 || i == 6 ? p[i] != '.' : p[i] < '0' || p[i] > '9') return 0;
+    if (p[10] != '"') return 0;
+    if (build && (p[3] != '0' || p[4] != '0' || p[5] != '0' + build)) return 0;
+    memcpy(out, p, 10);
+    out[10] = 0;
+    return 1;
+}
+
+/* The mounted game first, then the console's own copies. */
+static void xp_game_version(int build, char out[16]) {
+    static const char *const at[] = {
+        "/user/appmeta/" XP_TITLE "/param.json", "/system_data/priv/appmeta/" XP_TITLE "/param.json",
+        "/user/patch/" XP_TITLE "/sce_sys/param.json", "/user/app/" XP_TITLE "/sce_sys/param.json",
+    };
+    char path[160];
+    out[0] = 0;
+    for (int i = 0; i < 10; i++) {
+        snprintf(path, sizeof(path), XP_PARAM_ROOT "/mnt/sandbox/" XP_TITLE "_%03d/app0/sce_sys/param.json", i);
+        if (xp_param_version(path, build, out)) return;
+    }
+    for (unsigned i = 0; i < sizeof(at) / sizeof(at[0]); i++) {
+        snprintf(path, sizeof(path), XP_PARAM_ROOT "%s", at[i]);
+        if (xp_param_version(path, build, out)) return;
+    }
 }
 
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
@@ -1264,6 +1309,8 @@ int main(void) {
                         logmsg(g_build ? "INFO" : "WARN", "game build: %s", g_build == 3 ? "newer update (003): its own patch table"
                                : g_build == 2 ? "the build the patches were made for (002)"
                                : "not known (another game update?): no patch is written");
+                        xp_game_version(g_build, g_game_ver);
+                        logmsg("INFO", "game version: %s", g_game_ver[0] ? g_game_ver : "param.json not readable");
                         int n = 0;
                         if (!g_build) notify_raw("GTAVI XML Patch | unknown game update: patches off");
                         else n = apply_all(pid, base);
