@@ -128,7 +128,7 @@ static const char XP_WEB_HTML[] =
     "const $=id=>document.getElementById(id);\n"
     "const WX={weather_markov:'Markov-v\303\244der (byter v\303\244der sj\303\244lv)',weather_lock:'L\303\245s v\303\244dret',weather_hold_hours:'Timmar i spelet per v\303\244der',\n"
     " weather_interval_min:'Minuter per v\303\244der (om timmar = 0)',weather_seed:'Seed (0 = slump)',weather_snow:'Sn\303\266',snow_intensity:'Sn\303\266m\303\244ngd'};\n"
-    "const LBL={max_stats:'Max stats 4/4 (sparas i din sparfil, ta en kopia f\303\266rst)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',\n"
+    "const LBL={max_stats:'Max stats 4/4 (st\303\244ng av och starta om spelet = dina egna niv\303\245er tillbaka)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',\n"
     " refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};\n"
     "const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];\n"
     "const HIDE=['custom_radio','radio_volume','radio_mode'];\n"

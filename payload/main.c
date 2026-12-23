@@ -204,8 +204,8 @@ static int config_save(void) {
                "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
                "# 120 = the same; 60 = off\nrefresh_hz=%s\n\n",
             g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
-    fprintf(f, "# max_stats: 1 = Strength, Cardio and Focus 4/4 for Jason and Lucia in the stats menu. Goes into your save\n"
-               "# at the next save and stays there when this is turned off: keep a copy of the save\nmax_stats=%u\n\n", g_max_stats);
+    fprintf(f, "# max_stats: 1 = Strength, Cardio and Focus 4/4 for Jason and Lucia in the stats menu. The game saves\n"
+               "# them. 0 = your own levels (kept in max_stats_backup.txt) are put back about a minute after the next game start\nmax_stats=%u\n\n", g_max_stats);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);

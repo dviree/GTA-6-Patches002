@@ -21,6 +21,7 @@ static struct {
     uint64_t arena[16];
     uint64_t at[2];                 /* the records in use, 0 = none */
     uint64_t hit[2]; int hits[2];   /* found by the running search */
+    uint64_t undone[2]; int did[2]; unsigned long low[2]; /* st_undo */
 } sts;
 
 static int st_heap(uint64_t p) { return p >= 0x1000000000ull && p < 0x2000000000ull && !(p & 7); }
@@ -94,13 +95,60 @@ static void st_scan(uint32_t pid, uint64_t arena) {
     }
 }
 
-/* Levels below 4/4 go to 4/4; the old ones are logged first. -1 = failed */
+/* ---- the player's own levels, kept in a file before anything is raised, so that turning max_stats off undoes it */
+#ifndef XP_STATS_BK
+#define XP_STATS_BK "/data/gtavi_xml/max_stats_backup.txt"
+#endif
+static struct { int have[2]; uint32_t lv[2][9]; } st_bk;
+
+static int st_bk_read(int have[2], uint32_t lv[2][9]) {
+    char line[200];
+    FILE *f = fopen(XP_STATS_BK, "r");
+    have[0] = have[1] = 0;
+    if (!f) return 0;
+    while (fgets(line, sizeof(line), f)) {
+        uint32_t h, v[9];
+        if (sscanf(line, "%x %u %u %u %u %u %u %u %u %u", &h, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8]) != 10 ||
+            v[0] > 3 || v[3] > 3 || v[6] > 3) continue;
+        for (int w = 0; w < 2; w++) if (h == ST_WHO[w].h) { have[w] = 1; memcpy(lv[w], v, sizeof(v)); }
+    }
+    fclose(f);
+    return have[0] || have[1];
+}
+
+/* 0 = on disk and read back the same */
+static int st_bk_write(void) {
+    int have[2];
+    uint32_t lv[2][9];
+    FILE *f = fopen(XP_STATS_BK ".tmp", "w");
+    if (!f) return -1;
+    fprintf(f, "# your own levels before max_stats: character, then level (0 = 1/4), xp, stage for Strength, Cardio, Focus\n");
+    for (int w = 0; w < 2; w++) {
+        const uint32_t *v = st_bk.lv[w];
+        if (st_bk.have[w])
+            fprintf(f, "%08x %u %u %u %u %u %u %u %u %u\n", ST_WHO[w].h, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]);
+    }
+    int bad = fflush(f) || fsync(fileno(f));
+    if (fclose(f) || bad || rename(XP_STATS_BK ".tmp", XP_STATS_BK)) return -1;
+    st_bk_read(have, lv);
+    for (int w = 0; w < 2; w++)
+        if (have[w] != st_bk.have[w] || (have[w] && memcmp(lv[w], st_bk.lv[w], sizeof(lv[w])))) return -1;
+    return 0;
+}
+
+/* Levels below 4/4 go to 4/4; the old ones go to the file first. -1 = failed */
 static int st_raise(uint32_t pid, int w) {
     static const uint32_t top[3] = { 3, 0, 0 };
-    uint32_t lv[9], back[9];
+    uint32_t lv[9], back[9], *own = st_bk.lv[w];
     if (!st_record(pid, sts.at[w], w, lv)) { sts.at[w] = 0; return 0; }
     if (lv[0] == 3 && lv[3] == 3 && lv[6] == 3) return 0;
-    logmsg("INFO", "max_stats: %s has Strength %u/4, Cardio %u/4, Focus %u/4", ST_WHO[w].name, lv[0] + 1, lv[3] + 1, lv[6] + 1);
+    for (int s = 0; s < 9; s += 3) {
+        if (st_bk.have[w] && (lv[s] == 3 || (own[s] < 3 && own[s] > lv[s]))) continue; /* 4/4 by us, or an older save */
+        memcpy(own + s, lv + s, 12);
+    }
+    st_bk.have[w] = 1;
+    if (st_bk_write()) { logmsg("WARN", "max_stats: cannot keep your own levels in %s: nothing changed", XP_STATS_BK); return -1; }
+    logmsg("INFO", "max_stats: %s has Strength %u/4, Cardio %u/4, Focus %u/4 (kept for undo)", ST_WHO[w].name, lv[0] + 1, lv[3] + 1, lv[6] + 1);
     for (int s = 0; s < 3; s++)
         if (lv[s * 3] != 3 && wr(pid, sts.at[w] + 0x1c + (unsigned)s * 12u, top, 12)) return -1;
     if (!st_record(pid, sts.at[w], w, back) || back[0] != 3 || back[3] != 3 || back[6] != 3) return -1;
@@ -108,15 +156,45 @@ static int st_raise(uint32_t pid, int w) {
     return 0;
 }
 
+/* max_stats=0 with levels in the file: put them back where the save still has our 4/4. The file stays until a later
+ * game start finds a save without them (5 minutes long); then it is renamed, so that levels earned by playing are
+ * never lowered. */
+static int st_undo(uint32_t pid, int w, unsigned long now) {
+    uint32_t lv[9], back[9], *own = st_bk.lv[w];
+    int ours = 0, still = 0;
+    if (!st_record(pid, sts.at[w], w, lv)) { sts.at[w] = 0; return 0; }
+    if (sts.undone[w] == sts.at[w]) return 0;
+    for (int s = 0; s < 9; s += 3) if (own[s] < 3) { ours++; still += lv[s] == 3; }
+    if (ours && still == ours) {
+        for (int s = 0; s < 9; s += 3)
+            if (own[s] < 3 && wr(pid, sts.at[w] + 0x1c + (unsigned)s * 4u, own + s, 12)) return -1;
+        if (!st_record(pid, sts.at[w], w, back)) return -1;
+        for (int s = 0; s < 9; s += 3) if (own[s] < 3 && back[s] != own[s]) return -1;
+        sts.undone[w] = sts.at[w];
+        sts.did[w] = 1;
+        logmsg("OK", "max_stats: off: %s back to Strength %u/4, Cardio %u/4, Focus %u/4 (save the game to keep it)",
+               ST_WHO[w].name, back[0] + 1, back[3] + 1, back[6] + 1);
+        return 0;
+    }
+    if (sts.did[w]) return 0;
+    if (!sts.low[w]) { sts.low[w] = now ? now : 1; return 0; }
+    if (now - sts.low[w] < 300000ul) return 0;
+    st_bk.have[w] = 0;
+    logmsg("INFO", "max_stats: %s has own levels in this save: nothing left to undo", ST_WHO[w].name);
+    if (st_bk.have[!w]) return st_bk_write();
+    rename(XP_STATS_BK, XP_STATS_BK ".old");
+    return 0;
+}
+
 static void stats_tick(uint32_t pid, uint64_t base, unsigned long now) {
-    if (!g_max_stats) return;
     if (sts.pid != pid) {
         memset(&sts, 0, sizeof(sts));
+        st_bk_read(st_bk.have, st_bk.lv);
         sts.pid = pid;
         sts.next = now + 60000ul;    /* the save must be loaded first */
         return;
     }
-    if (sts.stop) return;
+    if (sts.stop || (!g_max_stats && !st_bk.have[0] && !st_bk.have[1])) return;
     if (sts.idx < sts.n) {            /* searching */
         st_scan(pid, sts.arena[sts.idx++]);
         if (sts.idx < sts.n) return;
@@ -139,9 +217,9 @@ static void stats_tick(uint32_t pid, uint64_t base, unsigned long now) {
         }
     }
     for (int w = 0; w < 2; w++)
-        if (sts.at[w] && st_raise(pid, w)) {
+        if (sts.at[w] && (g_max_stats ? st_raise(pid, w) : st_bk.have[w] ? st_undo(pid, w, now) : 0)) {
             sts.stop = 1;
-            logmsg("WARN", "max_stats: write failed for %s: off until the next game start", ST_WHO[w].name);
+            logmsg("WARN", "max_stats: failed for %s: off until the next game start", ST_WHO[w].name);
             return;
         }
 }

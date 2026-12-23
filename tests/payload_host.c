@@ -18,11 +18,15 @@
 #define XP_RADIO_CTL_PORT 18112
 #define XP_RADIO_LOCK_PORT 18118
 #define XP_WEB_PORT 18095
+#ifndef XP_STATS_BK
+#define XP_STATS_BK "/tmp/xp_host_stats_bk.txt"
+#endif
 #define XP_PARAM_ROOT "/tmp/xp_host_root"
 #define XP_FG_DIR "/tmp/xp_host_fgdir"
 #define XP_FG_XML_DIR "/tmp/xp_host_fgng"
 #define XP_FG_BB "/tmp/xp_host_fgng_bb.txt"
 #include <sys/wait.h>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -136,7 +140,7 @@ int main(void){
     set_hour(0); t+=2000; wx_tick(1,0,t); t+=16000; mb[0]=0; set_cycle(0x1); wx_tick(1,0,t);
     CHECK(mb[0]==1 && wx.hours==0, "markov: after 48 game hours a new weather is requested"); }
   /* max_stats: levels in the story script's records */
-  { int kb=g_build; g_build=2; unsigned long t=1000; uint64_t q; uint32_t u;
+  { int kb=g_build; g_build=2; unsigned long t=1000; uint64_t q; uint32_t u; remove(XP_STATS_BK); remove(XP_STATS_BK ".old");
     #define P64(m,o,v) do{ q=(v); memcpy((m)+(o),&q,8);}while(0)
     #define P32(m,o,v) do{ u=(v); memcpy((m)+(o),&u,4);}while(0)
     #define REC(o,ch,a,b,c) do{ P64(SG,o,0x080012345678ull); P32(SG,(o)+8,ch); P32(SG,(o)+0x1c,a); P32(SG,(o)+0x20,55); P32(SG,(o)+0x28,b); P32(SG,(o)+0x2c,56); P32(SG,(o)+0x34,c); P32(SG,(o)+0x38,57); \
@@ -154,6 +158,21 @@ int main(void){
     CHECK(LV(0xfff0,0)==3 && LV(0xfff0,1)==3 && LV(0xfff0,2)==3 && LV(0x106ab0,0)==3 && LV(0x106ab0,1)==3 && LV(0x106ab0,2)==3, "max_stats: both characters 4/4 (record across a chunk edge too)");
     CHECK(*(uint32_t*)(SG+0xfff0+0x38)==57 && d==10, "max_stats: a skill already at 4/4 and everything else untouched");
     P32(SG,0xfff0+0x1c,1); RUN(20000); CHECK(LV(0xfff0,0)==3, "max_stats: an older save loaded -> raised again");
+    /* undo */
+    #define NEWGAME() memset(&sts,0,sizeof sts)
+    #define IS(o,a,b,c) (LV(o,0)==(a)&&LV(o,1)==(b)&&LV(o,2)==(c))
+    CHECK(st_bk.lv[0][0]==1 && st_bk.lv[0][3]==1 && st_bk.lv[0][6]==3 && st_bk.lv[1][0]==2, "max_stats: own levels kept (the higher of two saves, natural 4/4 as it is)");
+    P32(SG,0x106ab0+0x2c,99); g_max_stats=0; NEWGAME(); RUN(80000);
+    CHECK(IS(0xfff0,1,1,3) && IS(0x106ab0,2,0,1) && *(uint32_t*)(SG+0x106ab0+0x20)==55 && *(uint32_t*)(SG+0x106ab0+0x2c)==56 && *(uint32_t*)(SG+0x106ab0+0x38)==57, "max_stats off: own levels and xp back for both");
+    P32(SG,0x106ab0+0x1c,3); P32(SG,0x106ab0+0x28,3); P32(SG,0x106ab0+0x34,3); RUN(40000);
+    CHECK(IS(0x106ab0,3,3,3), "max_stats off: levels earned after the undo are left alone");
+    NEWGAME(); RUN(80000); CHECK(IS(0x106ab0,2,0,1), "max_stats off: closed without saving -> undone again at the next start");
+    NEWGAME(); RUN(400000); { FILE *bf=fopen(XP_STATS_BK,"r"); CHECK(!bf && !st_bk.have[0] && !st_bk.have[1], "max_stats off: save has own levels -> undo finished"); if(bf) fclose(bf); }
+    P32(SG,0x106ab0+0x1c,3); P32(SG,0x106ab0+0x28,3); P32(SG,0x106ab0+0x34,3); NEWGAME(); RUN(80000);
+    CHECK(IS(0x106ab0,3,3,3), "max_stats off: 4/4 earned by playing later is never lowered");
+    memcpy(SG,keep,sizeof SG); mkdir(XP_STATS_BK ".tmp",0755); g_max_stats=1; NEWGAME(); RUN(80000);
+    CHECK(!memcmp(keep,SG,sizeof SG), "max_stats: levels cannot be kept -> nothing changed"); rmdir(XP_STATS_BK ".tmp");
+    memset(&st_bk,0,sizeof st_bk);
     memcpy(SG,keep,sizeof SG); REC(0x30000,0x072b3ff4u,0,0,0); memcpy(keep,SG,sizeof SG); memset(&sts,0,sizeof sts); RUN(80000);
     CHECK(!memcmp(keep,SG,0x100000) && LV(0x106ab0,0)==3, "max_stats: two records for one character -> that one is not written");
     REC(0x30000,0x072b3ff4u,9,0,0); REC(0x106ab0,0xd058819fu,0,0,0); memcpy(keep,SG,sizeof SG); memset(&sts,0,sizeof sts); g_build=3; RUN(80000);
