@@ -156,8 +156,11 @@ int main(void){
     P32(SG,0xfff0+0x1c,1); RUN(20000); CHECK(LV(0xfff0,0)==3, "max_stats: an older save loaded -> raised again");
     memcpy(SG,keep,sizeof SG); REC(0x30000,0x072b3ff4u,0,0,0); memcpy(keep,SG,sizeof SG); memset(&sts,0,sizeof sts); RUN(80000);
     CHECK(!memcmp(keep,SG,0x100000) && LV(0x106ab0,0)==3, "max_stats: two records for one character -> that one is not written");
-    REC(0x30000,0x072b3ff4u,9,0,0); memcpy(keep,SG,sizeof SG); memset(&sts,0,sizeof sts); g_build=3; RUN(80000);
-    CHECK(!memcmp(keep,SG,sizeof SG), "max_stats: newer build -> nothing written");
+    REC(0x30000,0x072b3ff4u,9,0,0); REC(0x106ab0,0xd058819fu,0,0,0); memcpy(keep,SG,sizeof SG); memset(&sts,0,sizeof sts); g_build=3; RUN(80000);
+    CHECK(!memcmp(keep,SG,sizeof SG) && ST_CAP_RVA==0x0e4629d0u, "max_stats: newer build -> not read from the older build's table");
+    P32(MEM,ST_CAP_RVA,8); P64(MEM,ST_CAP_RVA+8,SHB+0x100); RUN(20000);
+    CHECK(LV(0xfff0,0)==3 && LV(0x106ab0,0)==3 && LV(0x106ab0,1)==3 && LV(0x106ab0,2)==3, "max_stats: newer build -> 4/4 through its own table");
+    P32(MEM,ST_CAP_RVA,0); P64(MEM,ST_CAP_RVA+8,0); g_build=2;
     g_max_stats=0; g_build=kb; memset(&sts,0,sizeof sts); P32(MEM,ST_CAP_RVA,0); P64(MEM,ST_CAP_RVA+8,0); }
   /* clock guard: an hour that stands still for 10 minutes -> real time counts, a moving hour takes over again */
   { memset(&wx,0,sizeof wx); unsigned long t=5000000; set_hour(5); wx_tick(1,0,t);

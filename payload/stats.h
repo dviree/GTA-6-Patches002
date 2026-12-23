@@ -5,7 +5,9 @@
  * script thread table -> story thread -> its globals -> the 1 MiB script heaps they point into -> one record per
  * character: +0 type, +8 character, +0x1c three times {level 0..3, xp, stage}, +0x48 six list pointers 0x18 apart.
  * A record is only used when all of that fits and there is exactly one for the character. */
-#define ST_CAP_RVA 0x0e546310u /* u32 slots; the table's pointer follows at +8 */
+/* u32 slots; the table's pointer follows at +8. Newer build: matched between both builds' code (tools/match_builds.py);
+ * the layout below is assumed unchanged there and checked before every write. */
+#define ST_CAP_RVA (B3 ? 0x0e4629d0u : 0x0e546310u)
 #define ST_STORY   0x5b5eeffeu
 #define ST_GLOBALS 50168u
 #define ST_ARENA   0x100000u
@@ -59,8 +61,14 @@ static int st_arenas(uint32_t pid, uint64_t base) {
         if (!id || !st_heap(thr) || rd(pid, thr + 0x2b8, &id, 4) || id != ST_STORY) continue;
         if (rd(pid, thr + 0x2c0, &glob, 8) || !st_heap(glob)) return 0;
     }
-    if (!glob || rd(pid, glob, g, sizeof(g))) return 0;
-    for (unsigned i = 0; i < ST_GLOBALS / 8 && n < 16; i++) {
+    if (!glob) return 0;
+    uint32_t got = 0;               /* the block may be shorter on another build */
+    while (got < ST_GLOBALS) {
+        uint32_t k = ST_GLOBALS - got < 4096 ? ST_GLOBALS - got : 4096;
+        if (rd(pid, glob + got, (uint8_t *)g + got, k)) break;
+        got += k;
+    }
+    for (unsigned i = 0; i < got / 8 && n < 16; i++) {
         uint64_t a = g[i] & ~(uint64_t)(ST_ARENA - 1);
         int k = 0;
         if (!st_gc(g[i])) continue;
@@ -106,7 +114,6 @@ static void stats_tick(uint32_t pid, uint64_t base, unsigned long now) {
         memset(&sts, 0, sizeof(sts));
         sts.pid = pid;
         sts.next = now + 60000ul;    /* the save must be loaded first */
-        if (g_build != 2) { sts.stop = 1; logmsg("WARN", "max_stats: not mapped on this game update yet: SKIPPED"); }
         return;
     }
     if (sts.stop) return;
