@@ -162,7 +162,7 @@
    ]
   },
   "full_weather_fix_181_days": {
-   "source": "as Weather fix Classic (Pouya's forecast skip not mapped on this build)",
+   "source": "as Weather fix Classic + Pouya's GetForecastForDate skip (place matched between the two builds, tools/check_layout.py; the 7 bytes after the 3 patched ones are only checked)",
    "lines": [
     {
      "rva": "0x014b8b01",
@@ -173,9 +173,13 @@
      "rva": "0x014b8b7f",
      "orig": "418b0c90",
      "patch": "89d16690"
+    },
+    {
+     "rva": "0x0529beb0",
+     "orig": "55415741564155415453",
+     "patch": "31c0c341564155415453"
     }
-   ],
-   "note": "forecast skip not mapped: the 181-day cycle only"
+   ]
   },
   "mandy_replaces_lucia": {
    "source": "VI-Patch (ZiZc3) ported to the newer update, XML pasted by the user 2026-12-23",

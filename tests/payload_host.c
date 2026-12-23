@@ -402,6 +402,7 @@ int main(void){
     CHECK(!memcmp(MEM+XP_GROUPS[as].lines[1].rva, as_keep, 8) && MEM[xp3_find("autosave_every_5_minutes")->lines[0].rva]==0, "newer build: autosave without the expected code -> nothing written, also not at the older build's place");
     { int all=1; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) if (!xp3_find(XP_GROUPS[i].key)) all=0; CHECK(all, "newer build: every patch has its own table entry"); }
     CHECK(SN_COVER==0x0d6b29c8u && SN_PTBL==0x0d347600u && SN_WCNT==WX_TCNT_RVA && SN_WTBL==WX_TTBL_RVA && SN_WCUR0==WX_TCUR_RVA, "newer build: snow addresses switched, agree with the weather block");
+    { __auto_type fw=xp3_find("full_weather_fix_181_days"); CHECK(fw->count==3 && fw->lines[2].rva==0x0529beb0u, "newer build: full weather fix has the forecast skip"); }
     const struct xp3_group *f3=xp3_find("first_person");
     CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
     CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: FPS / 120 Hz / weather addresses switched");
