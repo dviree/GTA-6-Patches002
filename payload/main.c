@@ -83,7 +83,9 @@ enum { WXP_SUNNY = 0, WXP_FOG = 5, WXP_RAIN = 8, WXP_THUNDERSTORM = 10 };
 static uint32_t g_wx_lock = 0;
 /* weather_hold_hours: game hours each weather lasts (game clock); 0 = use weather_interval_min (real minutes) */
 static uint32_t g_hold_h = 48;
-#define WX_GAME_HOUR_RVA 0x0dce66e0u /* u32 0..23, the game clock hour (from GTAVI CustomPatch) */
+/* u32 0..23, the game clock hour (from GTAVI CustomPatch). Newer build: worked out from the data around it, which
+ * moved by the same amount on both sides; only read, and a value above 23 falls back to real minutes */
+#define WX_GAME_HOUR_RVA (B3 ? 0x0dc02a30u : 0x0dce66e0u)
 static const char *wx_lock_name(uint32_t l) { return l && l <= WXP_N ? WXP[l - 1].name : "off"; }
 static uint32_t wx_lock_parse(const char *q) {
     char w[24]; size_t n = 0;
@@ -345,6 +347,8 @@ static int xp_build_detect(uint32_t pid, uint64_t base) {
     return 0;
 }
 
+static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+
 static const struct xp3_group *xp3_find(const char *key) {
     for (uint32_t i = 0; i < XP3_GROUP_COUNT; i++)
         if (!strcmp(XP3_GROUPS[i].key, key)) return &XP3_GROUPS[i];
@@ -383,6 +387,38 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
     return 1;
 }
 
+/* Remove Regional Censorship on the newer build. The function lies between two places known in both builds, so the
+ * hook (mov ecx,edi / or ecx,0x1000) is looked for in the range they leave, and used only when it is there once.
+ * Same cave as asm/censorship.s: mov ecx,edi / or ecx,0x1000 / and ecx,0xfffbffff / jmp back */
+#define CENS3_START 0x083f2000u
+#define CENS3_END   0x083f3800u
+#define CENS3_CAVE  0x08ecaaf0u
+static int apply_censor3(uint32_t pid, uint64_t base) {
+    static const uint8_t ORIG[8] = { 0x89,0xf9,0x81,0xc9,0x00,0x10,0x00,0x00 };
+    static uint8_t buf[CENS3_END - CENS3_START];
+    uint8_t cave[19] = { 0x89,0xf9, 0x81,0xc9,0x00,0x10,0x00,0x00, 0x81,0xe1,0xff,0xff,0xfb,0xff, 0xe9 };
+    uint8_t hook[8] = { 0xe9,0,0,0,0,0x90,0x90,0x90 }, zero[19] = {0};
+    if (proc_read(pid, base + CENS3_START, buf, sizeof buf)) return 0;
+    uint32_t at = 0, hits = 0;
+    for (uint32_t i = 0; i + 8 <= sizeof buf; i++) {
+        uint32_t rva = CENS3_START + i;
+        put32(hook + 1, CENS3_CAVE - (rva + 5));
+        if (!memcmp(buf + i, hook, 8)) return 2;
+        if (!memcmp(buf + i, ORIG, 8)) { at = rva; hits++; }
+    }
+    if (hits != 1) {
+        logmsg("WARN", "patch=remove_regional_censorship: its code found %u time(s) on this game update, 1 needed", hits);
+        return 0;
+    }
+    put32(hook + 1, CENS3_CAVE - (at + 5));
+    put32(cave + 15, at + 8 - (CENS3_CAVE + 19));
+    struct xp3_line l[2] = { { CENS3_CAVE, 19, zero, cave }, { at, 8, ORIG, hook } };
+    struct xp3_group g = { "remove_regional_censorship", "", 2, l };
+    int r = apply_group3(pid, base, &g);
+    if (r) logmsg("INFO", "patch=remove_regional_censorship: hook at 0x%08x", at);
+    return r;
+}
+
 static int apply_all(uint32_t pid, uint64_t base) {
     int n = 0;
     uint8_t on[XP_GROUP_COUNT];
@@ -395,6 +431,13 @@ static int apply_all(uint32_t pid, uint64_t base) {
         int r;
         if (B3) {
             const struct xp3_group *g3 = xp3_find(XP_GROUPS[i].key);
+            if (!strcmp(XP_GROUPS[i].key, "remove_regional_censorship")) {
+                r = apply_censor3(pid, base);
+                logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
+                       r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
+                if (r) n++;
+                continue;
+            }
             if (!g3) {
                 logmsg("WARN", "patch=%s not mapped on this game update yet: SKIPPED", XP_GROUPS[i].key);
                 continue;
@@ -419,7 +462,6 @@ static int apply_all(uint32_t pid, uint64_t base) {
  * replacements of its fps / res_pct / motion_blur sites. */
 struct vt_site { const char *name; uint32_t rva, len; uint8_t stock[18], patch[18]; };
 
-static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
 /* FPS cap writers + fwTimer floor (game speed stays 1.0x above 30 FPS). */
 static struct vt_site VT_FPS[] = {
@@ -972,7 +1014,7 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
     /* game clock: count hours on the current weather (also during missions) */
     {
         uint32_t h = 99;
-        if (!B3 && !rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23) { /* clock not mapped on the newer build */
+        if (!rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23) {
             if (wx.last_hour >= 0 && (int)h != wx.last_hour) {
                 wx.hours += (uint32_t)((h + 24 - (uint32_t)wx.last_hour) % 24); /* also a jump (sleep, skip) */
                 wx.retries = 0; /* re-assert at most 3 times per game hour */

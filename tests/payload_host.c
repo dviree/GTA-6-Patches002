@@ -393,6 +393,24 @@ int main(void){
     const struct xp3_group *f3=xp3_find("first_person");
     CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
     CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: FPS / 120 Hz / weather addresses switched");
+    CHECK(WX_GAME_HOUR_RVA==0x0dc02a30u, "newer build: game clock address switched");
+    { static const uint8_t O[8]={0x89,0xf9,0x81,0xc9,0,0x10,0,0}; int ce=group_index("remove_regional_censorship");
+      g_on[cg]=g_on[as]=g_on[ss]=g_on[fp]=0; g_on[ce]=1; memset(MEM+CENS3_CAVE,0,19); memset(MEM+CENS3_START,0,CENS3_END-CENS3_START);
+      CHECK(apply_censor3(1,0)==0 && MEM[CENS3_CAVE]==0, "newer build: censorship code not there -> nothing written");
+      memcpy(MEM+0x083f2300u,O,8); memcpy(MEM+0x083f3000u,O,8);
+      CHECK(apply_censor3(1,0)==0 && MEM[CENS3_CAVE]==0 && !memcmp(MEM+0x083f3000u,O,8), "newer build: censorship code there twice -> nothing written");
+      memset(MEM+0x083f3000u,0,8);
+      CHECK(apply_all(1,0)==1 && MEM[0x083f2300u]==0xe9, "newer build: censorship hook written where its code is found");
+      int32_t a,b; memcpy(&a,MEM+0x083f2301u,4); memcpy(&b,MEM+CENS3_CAVE+15,4);
+      CHECK(0x083f2305u+a==CENS3_CAVE && CENS3_CAVE+19+b==0x083f2308u, "newer build: censorship jumps to its cave and back");
+      CHECK(apply_censor3(1,0)==2, "newer build: censorship already in place"); }
+    for (uint32_t i=0;i<XP3_GROUP_COUNT;i++) for (uint32_t j=0;j<XP3_GROUPS[i].count;j++) { const struct xp3_line *l=&XP3_GROUPS[i].lines[j];
+      if (l->rva<CENS3_CAVE+19 && CENS3_CAVE<l->rva+l->len) CHECK(0, "newer build: censorship cave overlaps another"); }
+    { const struct xp3_group *k3=xp3_find("sky_and_side_lighting_fix"); int sk=group_index("sky_and_side_lighting_fix"), ok=1;
+      for (uint32_t j=0;j<k3->count;j++) memcpy(MEM+k3->lines[j].rva,k3->lines[j].orig,k3->lines[j].len);
+      for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0; g_on[sk]=1; apply_all(1,0);
+      for (uint32_t j=0;j<k3->count;j++) ok&=!memcmp(MEM+k3->lines[j].rva,k3->lines[j].patch,k3->lines[j].len);
+      CHECK(ok, "newer build: sky and side-lighting fix written"); }
     g_build=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0; config_defaults();
   }
   printf("FAILS: %d\n",fails); return fails;
