@@ -26,7 +26,14 @@ $(ELF): $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) $(LIBS) -o $@
 	$(STRIP) --strip-unneeded $@ || true
 
-clean:
-	rm -f $(OBJS) $(ELF)
+# one-time helper (not released): copies the running game's code to /data/gtavi_xml/text-002.bin
+DUMP_OBJS := dump.o core/ps5_sys.o core/ptwalk.o
+dump: GTAVI_Code_Copy.elf
+GTAVI_Code_Copy.elf: $(DUMP_OBJS)
+	$(CC) $(CFLAGS) $(DUMP_OBJS) $(LIBS) -o $@
+	$(STRIP) --strip-unneeded $@ || true
 
-.PHONY: all clean
+clean:
+	rm -f $(OBJS) $(ELF) dump.o GTAVI_Code_Copy.elf
+
+.PHONY: all dump clean
