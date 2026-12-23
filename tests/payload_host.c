@@ -394,13 +394,13 @@ int main(void){
     CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
     CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: FPS / 120 Hz / weather addresses switched");
     CHECK(WX_GAME_HOUR_RVA==0x0dc02a30u, "newer build: game clock address switched");
-    { const char *ks[]={"remove_regional_censorship","weather_fix","no_clothing","mandy_replaces_lucia"};
+    { const char *ks[]={"remove_regional_censorship","weather_fix","no_clothing","mandy_replaces_lucia","max_criminal_profile"};
       g_markov=0; g_wx_lock=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0;
-      for (int q=0;q<4;q++) { const struct xp3_group *k=xp3_find(ks[q]); g_on[group_index(ks[q])]=1;
+      for (int q=0;q<5;q++) { const struct xp3_group *k=xp3_find(ks[q]); g_on[group_index(ks[q])]=1;
         for (uint32_t j=0;j<k->count;j++) memcpy(MEM+k->lines[j].rva,k->lines[j].orig,k->lines[j].len); }
       int na=apply_all(1,0), ok=1;
-      for (int q=0;q<4;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) ok&=!memcmp(MEM+k->lines[j].rva,k->lines[j].patch,k->lines[j].len); }
-      CHECK(na==4 && ok, "newer build: censorship, story weather fix, No clothing 2.2 and Mandy 1.1 written together"); }
+      for (int q=0;q<5;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) ok&=!memcmp(MEM+k->lines[j].rva,k->lines[j].patch,k->lines[j].len); }
+      CHECK(na==5 && ok, "newer build: censorship, story weather fix, No clothing 2.2, Mandy 1.1 and criminal profile written together"); }
     for (uint32_t i=0;i<XP3_GROUP_COUNT;i++) for (uint32_t j=0;j<XP3_GROUPS[i].count;j++) { const struct xp3_line *l=&XP3_GROUPS[i].lines[j];
       if (l->rva<HZ_CAVE_RVA+0x70u && HZ_CAVE_RVA<l->rva+l->len) CHECK(0, "newer build: a cave overlaps the 120 Hz cave"); }
     { const struct xp3_group *k3=xp3_find("sky_and_side_lighting_fix"); int sk=group_index("sky_and_side_lighting_fix"), ok=1;

@@ -291,6 +291,47 @@
      "patch": "c5f8c605eb2976034c"
     }
    ]
+  },
+  "max_criminal_profile": {
+   "source": "VI-Patch's No criminal profile (ZiZc3), ported XML pasted by the user 2026-12-23; original bytes from Leonida Enhanced Edition",
+   "lines": [
+    {
+     "rva": "0x08ecab60",
+     "orig": "000000000000000000000000000000000000000000000000000000000000",
+     "patch": "c5fa1043086a00c5fa5f0424488d642408c5fa118044010000e9a9dfcffd"
+    },
+    {
+     "rva": "0x08ecab80",
+     "orig": "00000000000000000000000000000000000000000000000000",
+     "patch": "6a00c5fa5f0424488d642408c5fa118044010000e9d2fe5ffd"
+    },
+    {
+     "rva": "0x08ecaba0",
+     "orig": "00000000000000000000000000000000000000000000000000",
+     "patch": "6a00c5f25f0c24488d642408c5fa118b44010000e98b89e6fc"
+    },
+    {
+     "rva": "0x05d3353c",
+     "orig": "c5fa118b44010000",
+     "patch": "e95f761903909090"
+    },
+    {
+     "rva": "0x06bc8b1a",
+     "orig": "c5fa104308c5fa118044010000",
+     "patch": "e9412030029090909090909090"
+    },
+    {
+     "rva": "0x064caa63",
+     "orig": "c5fa118044010000",
+     "patch": "e91801a002909090"
+    },
+    {
+     "rva": "0x06bccb8a",
+     "orig": "48638048010000",
+     "patch": "31c00f1f440000"
+    }
+   ],
+   "note": "VI-Patch's No criminal profile on this update"
   }
  },
  "relocate": {
