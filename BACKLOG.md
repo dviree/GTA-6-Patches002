@@ -86,3 +86,7 @@ Waiting on hardware results from the user. Do not change patch code before these
 - v1.0.6 released from the branch (test6 + web port retry). Still to confirm on hardware: frame_gen=1 cooperation (cave patches APPLIED(by FGNG)).
 - Crash with v1.0.6 ELF + FGNG reported 2026-12-21 (game, not updated), later worked. Need xmlpatch-prev.log + FGNG blackbox to find the cause.
 - Newer game update: everything is mapped (v2.0.2-test4); needs a hardware test (autosave and snow first). Game clock fixed (Leonida's address). Maybe a separate XML for the newer build.
+
+## Pouya v1.6.0-v1.6.4 checked (2026-12-24)
+- Function-by-function compare of the release ELFs against v1.6.0-test: snow code the same (only his config offsets moved), same weather addresses, game clock still the wrong 0x0dce66e0, no newer-build addresses found. Nothing to port for what we have.
+- New there: vehicle spawner, Full Restore and Reveal Map shortcuts, safer browser auto-open; v1.6.4 tries 3 loader spots for his own memory block (new 0x8f6bc00 / 0x8412407). No source published. Not added; the user has not asked for them.
