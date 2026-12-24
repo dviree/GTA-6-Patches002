@@ -1,9 +1,10 @@
 /* web.h -- web UI on http://<PS5 IP>:8095/ (own thread).
  *   GET  /               the page (web_ui.html, built into web_ui.h)
  *   GET  /api/status     JSON: version, game, patches, radio status
+ *   GET  /api/patches    JSON {game, build, p: {key: [state, why, with]}}: what became of each patch
  *   GET  /api/config     config.txt as text
  *   POST /api/config     body "key=value" lines: changes those keys in config.txt
- *   GET  /api/log        the end of xmlpatch.log
+ *   GET  /api/log        the end of viree_vi.log
  *   POST /api/radio      ?c=next|prev|pause|resume|start|stop  ?vol=0..100  ?mode=car|always
  *   GET  /api/songs      JSON list of the songs in /data/vi-patch/radio
  *   POST /api/upload     ?folder=&name= body = the file
@@ -157,7 +158,7 @@ static void web_radio_keys(const char *body) {
     }
     if ((p = strstr(body, "radio_mode=")) && (p == body || p[-1] == '\n')) {
         g_radio_mode = !strncmp(p + 11, "always", 6);
-        rd_cmd(g_radio_mode ? "mode always" : "mode car");
+        rd_cmd(rd_always() ? "mode always" : "mode car");
     }
     if ((p = strstr(body, "custom_radio=")) && (p == body || p[-1] == '\n')) {
         uint32_t on = p[13] == '1';
@@ -192,10 +193,68 @@ static void web_status(int fd) {
     else rs[0] = 0;
     json_str(t, sizeof(t), rs);
     k = (size_t)snprintf(js, sizeof(js),
-                         "{\"version\":\"%s\",\"game\":%d,\"patches\":%d,\"radio_on\":%u,\"radio_running\":%d,"
+                         "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"radio_running\":%d,"
                          "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u}",
-                         XP_VERSION, g_st_pid ? 1 : 0, g_st_patches, g_radio, run, rd_music(), t, wx_lock_name(g_wx_lock),
+                         XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, run, rd_music(), t, wx_lock_name(g_wx_lock),
                          g_snow);
+    web_reply(fd, 200, "application/json", js, k);
+}
+
+/* state: off, wait (no game yet), on, skip; restart (saved after the game started, not in the game yet), stays (turned
+ * off after the game started, still in the game). The page has the words. */
+static void web_patches(int fd) {
+    static char js[8192]; /* one web thread */
+    uint8_t on[XP_GROUP_COUNT];
+    struct patch_state plan[XP_GROUP_COUNT];
+    int game = g_st_pid != 0, build = game ? g_build : 0;
+    size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
+    /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
+    uint8_t want[XP_GROUP_COUNT];
+    int markov = (int)g_markov, pro = (int)g_pro_auto, hz60 = g_refresh_hz == 60, rain = (int)g_rain, water = (int)g_water;
+    char line[256], *eq;
+    FILE *f;
+    memcpy(want, g_on, sizeof(want));
+    pthread_mutex_lock(&g_cfg_mx);
+    if ((f = fopen(XP_CONFIG_PATH, "r"))) {
+        while (fgets(line, sizeof(line), f)) {
+            int g;
+            if (line[0] == '#' || !(eq = strchr(line, '='))) continue;
+            *eq++ = 0;
+            if (!strcmp(line, "weather_markov")) markov = atoi(eq) != 0;
+            else if (!strcmp(line, "pro_auto")) pro = atoi(eq) != 0;
+            else if (!strcmp(line, "rain_fix")) rain = atoi(eq) != 0;
+            else if (!strcmp(line, "water_sun_fix")) water = atoi(eq) != 0;
+            else if (!strcmp(line, "refresh_hz")) hz60 = !strncmp(eq, "60", 2) || eq[0] == '0';
+            else if ((g = group_index(line)) >= 0) want[g] = atoi(eq) != 0;
+        }
+        fclose(f);
+    }
+    pthread_mutex_unlock(&g_cfg_mx);
+    effective_from(want, markov, pro, on, 0, plan);
+    for (uint32_t i = 0; i < XP_GROUP_COUNT && k < sizeof(js) - 300; i++) {
+        const struct patch_state *s = &plan[i];
+        const char *st;
+        if (!game) st = s->st == PS_SKIP ? "skip" : on[i] ? "wait" : "off";
+        else if (!build) { st = on[i] || s->st == PS_SKIP ? "skip" : "off"; k += (size_t)snprintf(js + k, sizeof(js) - k, "\"%s\":[\"%s\",\"build\",\"\"],", XP_GROUPS[i].key, st); continue; }
+        else if (g_ps[i].st == PS_ON) { s = &g_ps[i]; st = on[i] ? "on" : "stays"; }
+        else if (s->st == PS_SKIP) st = "skip";
+        else if (!on[i]) st = "off";
+        else if (g_ps[i].st == PS_SKIP && strcmp(g_ps[i].why, "conflict")) { s = &g_ps[i]; st = "skip"; }
+        else st = "restart";
+        k += (size_t)snprintf(js + k, sizeof(js) - k, "\"%s\":[\"%s\",\"%s\",\"%s\"],", XP_GROUPS[i].key, st,
+                              s->why ? s->why : "", s->with ? s->with : "");
+    }
+    int run = game && build, nob = game && !build, no_ws = run && !ws.done && ws.tries >= WS_TELL;
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"rain_fix\":[\"%s\",\"%s\",\"\"],\"water_sun_fix\":[\"%s\",\"%s\",\"\"],",
+                          !rain ? "off" : nob ? "skip" : run && rf.on ? "on" : "wait",
+                          !rain ? "" : nob ? "build" : run && !rf.on ? "tables" : "",
+                          !water ? "off" : nob || no_ws ? "skip" : run && ws.done ? "on" : "wait",
+                          !water ? "" : nob ? "build" : no_ws ? "shader" : run && !ws.done ? "search" : "");
+    const char *h = game && build ? g_hz_why : "wait";
+    int hz_on = !strcmp(h, "on"), hz_wait = !strcmp(h, "wait"), was_off = !strcmp(h, "off"), off = hz60;
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"refresh_hz\":[\"%s\",\"%s\",\"\"]}}",
+                          off ? (hz_on ? "stays" : "off") : hz_on ? "on" : was_off ? "restart" : hz_wait && !(game && !build) ? "wait" : "skip",
+                          game && !build ? "build" : hz_on || hz_wait || was_off ? "" : h);
     web_reply(fd, 200, "application/json", js, k);
 }
 
@@ -311,7 +370,7 @@ static void web_radio(int fd, const char *q) {
         cfg_set("radio_volume", b);
     } else if (web_q(q, "mode", v, sizeof(v))) {
         g_radio_mode = !strcmp(v, "always");
-        rd_cmd(g_radio_mode ? "mode always" : "mode car");
+        rd_cmd(rd_always() ? "mode always" : "mode car");
         cfg_set("radio_mode", g_radio_mode ? "always" : "car");
     } else if (web_q(q, "c", v, sizeof(v))) {
         if (!strcmp(v, "start")) {
@@ -371,6 +430,7 @@ static void web_handle(int fd) {
     else if (!strcmp(path, "/manifest.json"))
         web_reply(fd, 200, "application/manifest+json", XP_WEB_MANIFEST, sizeof(XP_WEB_MANIFEST) - 1);
     else if (!strcmp(path, "/api/status")) web_status(fd);
+    else if (!strcmp(path, "/api/patches")) web_patches(fd);
     else if (!strcmp(path, "/api/log")) web_log(fd);
     else if (!strcmp(path, "/api/songs")) web_songs(fd);
     else if (!strcmp(path, "/api/config") && !post) web_config(fd);

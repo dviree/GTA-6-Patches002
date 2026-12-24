@@ -1,7 +1,7 @@
 /* fg.h -- running beside FGNG (FrameGen NextGeneration, ps5-fg-ng.elf, Swordpdf; after LPZ Framegen by HSgod and
  * Lilpez), sent as its own payload. This ELF has no frame generation of its own and hands nothing to FGNG. When a
  * process ps5-fg-ng.elf runs, this ELF
- *  - leaves FPS, resolution and 120 Hz to FGNG (fps / res_pct / refresh_hz not applied, the game not frozen at launch),
+ *  - leaves 120 Hz to FGNG (refresh_hz not applied, the game not frozen at launch),
  *  - keeps out of the game for 45 s after it appears (FGNG stops the game at its launch and writes its code then), and
  *    writes its own patches after that (a cave FGNG holds is skipped, never written over),
  *  - mirrors FGNG's log into ours.
@@ -24,9 +24,9 @@ static int fgng_running(void) { return ps5_proc_named(XP_FG_PROC); }
 static void fg_look(void) {
     int on = fgng_running();
     if (on != g_fg_on)
-        logmsg("INFO", on ? "FGNG (" XP_FG_PROC ") runs: FPS / 120 Hz left to it, our patches written 45 s after the "
+        logmsg("INFO", on ? "FGNG (" XP_FG_PROC ") runs: 120 Hz left to it, our patches written 45 s after the "
                             "game appears"
-                          : "FGNG not running: our FPS / 120 Hz patches as usual");
+                          : "FGNG not running: our 120 Hz patch as usual");
     g_fg_on = on;
 }
 

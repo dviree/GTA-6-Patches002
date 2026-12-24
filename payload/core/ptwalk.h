@@ -16,3 +16,8 @@ int ptwalk_write(uint32_t pid, uint64_t va, const void *src, uint64_t len);
 /* Read len bytes from process pid at virtual address va via page-table walk +
  * kernel direct map. Returns PTWALK_RESOLVE_FAILED if any page is unmapped. */
 int ptwalk_read(uint32_t pid, uint64_t va, void *out, uint64_t len);
+
+/* The process's page tables (0 = none, e.g. it closed), and a read through them: for many reads in a row. Check that
+ * ptwalk_space still gives the same value before using it. */
+uint64_t ptwalk_space(uint32_t pid);
+int ptwalk_read_in(uint64_t space, uint64_t va, void *out, uint64_t len);

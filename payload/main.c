@@ -1,7 +1,7 @@
-/* main.c -- GTAVI XML Patch: the patches of src/PPSA38500.xml as a PS5 payload,
+/* main.c -- VIREE VI: the patches of src/PPSA38500.xml as a PS5 payload,
  * plus a Markov weather controller.
  *
- * - Waits for PPSA38500, reads /data/gtavi_xml/config.txt (created with
+ * - Waits for PPSA38500, reads /data/viree_vi/config.txt (created with
  *   defaults on first run) and writes the enabled XML patches into the game.
  * - Markov weather (weather_markov=1): installs a small mailbox cave on the
  *   weather update (same mechanism as ViceTuner's weather_fix, hardware-
@@ -9,8 +9,7 @@
  *   cycle (Sunny, Rain, Fog, Storm) by a Markov chain. It respects mission and
  *   script weather, and re-asserts the cycle (3 tries, 15 s apart) if the game
  *   overrides it.
- * - FPS patches taken from ViceTuner v1.32 (HSgod): FPS cap (fps=60), internal
- *   resolution (res_pct=55, TAA2U/PSSR scale) and 120 Hz output (refresh_hz=auto: 120 Hz when the TV supports it).
+ * - 120 Hz output taken from ViceTuner v1.32 (HSgod): refresh_hz=auto, 120 Hz when the TV supports it.
  *   Byte patches with a stock-byte check; no ViceTuner program runs. For 120 Hz
  *   the game is frozen for a moment at launch while ViceTuner's 111-byte
  *   sceVideoOutOpen wrapper is put in place; once HDMI 120 Hz is negotiated the
@@ -24,6 +23,7 @@
  * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian (GPL-3.0). */
 #define _DEFAULT_SOURCE
 #include "core/ps5_sys.h"
+#include "core/logrot.h"
 #include "core/proc_io.h"
 #include "patches.h"
 #include "patches_b3.h"
@@ -43,8 +43,9 @@
 #define XP_VERSION     "dev" /* set by the release build: make XP_VERSION=1.0.5 */
 #endif
 #define XP_TITLE       "PPSA38500"
-#define XP_DATA_DIR    "/data/gtavi_xml"
-#define XP_LOG_PATH    XP_DATA_DIR "/xmlpatch.log"
+#define XP_DATA_DIR    "/data/viree_vi"
+#define XP_OLD_DIR     "/data/gtavi_xml" /* the name up to v2.0.1 */
+#define XP_LOG_PATH    XP_DATA_DIR "/viree_vi.log"
 #ifndef XP_CONFIG_PATH
 #define XP_CONFIG_PATH XP_DATA_DIR "/config.txt"
 #endif
@@ -85,7 +86,9 @@ static uint32_t g_wx_lock = 0;
 static uint32_t g_hold_h = 48;
 /* u32 0..23, the game clock hour (from GTAVI CustomPatch). Newer build: worked out from the data around it, which
  * moved by the same amount on both sides; only read, and a value above 23 falls back to real minutes */
-#define WX_GAME_HOUR_RVA (B3 ? 0x0dc02a30u : 0x0dce66e0u)
+#define WX_CLOCK_STILL_MS 600000ul /* no hour change for this long = the clock can't be trusted */
+/* game clock: i32 weekday, day, month 0-11, year, hour, minute, second, ms (address and layout: Leonida Enhanced Edition) */
+#define WX_CLOCK_RVA (B3 ? 0x0dc08a20u : 0x0dcec6d0u)
 static const char *wx_lock_name(uint32_t l) { return l && l <= WXP_N ? WXP[l - 1].name : "off"; }
 static uint32_t wx_lock_parse(const char *q) {
     char w[24]; size_t n = 0;
@@ -99,12 +102,13 @@ static uint32_t wx_lock_parse(const char *q) {
     uint32_t v = (uint32_t)strtoul(w, NULL, 10);
     return v <= WXP_N ? v : 0;
 }
-/* ViceTuner FPS patches: the user's ViceTuner settings (fps 60, res 55 %, 120 Hz). */
 /* refresh_hz: HZ_AUTO (default) and 120 both try HDMI 120 Hz and fall back to 60 Hz, as in ViceTuner; 60 = off. */
 #define HZ_AUTO 0u
-static uint32_t g_fps = 60, g_res_pct = 55, g_refresh_hz = HZ_AUTO;
+static uint32_t g_refresh_hz = HZ_AUTO;
 /* Real Snow: on, level 3 (heavy) */
 static uint32_t g_snow = 1, g_snow_lv = 3;
+/* rain_fix (rain.h) on, water_sun_fix (water_sun.h) off */
+static uint32_t g_rain = 1, g_water = 0;
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
@@ -124,6 +128,8 @@ static int g_snow_live;
  * 0 = not known (nothing is written). */
 static int g_build;
 #define B3 (g_build == 3)
+/* Full version of the running game from its param.json, for the log and the web UI only; "" = not readable */
+static char g_game_ver[16];
 
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
@@ -155,8 +161,9 @@ static void config_defaults(void) {
         if (g >= 0) g_on[g] = 1;
     }
     g_markov = 1; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
-    g_fps = 60; g_res_pct = 55; g_refresh_hz = HZ_AUTO;
+    g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
+    g_rain = 1; g_water = 0;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
     g_web = 1;
@@ -167,7 +174,7 @@ static int config_save(void) {
     pthread_mutex_lock(&g_cfg_mx);
     FILE *f = fopen(XP_CONFIG_PATH, "w");
     if (!f) { pthread_mutex_unlock(&g_cfg_mx); return -1; }
-    fprintf(f, "# GTAVI XML Patch v" XP_VERSION " -- 1 = on, 0 = off. Restart the game after a change.\n"
+    fprintf(f, "# VIREE VI v" XP_VERSION " -- 1 = on, 0 = off. Restart the game after a change.\n"
                "# Use only one of: weather_fix / weather_fix_classic / full_weather_fix_181_days.\n"
                "# weather_markov uses the same hook as weather_fix: with it on, weather_fix is skipped.\n"
                "# sky_and_side_lighting_fix or no_dark_edges, not both.\n\n");
@@ -183,6 +190,10 @@ static int config_save(void) {
                "# weather_snow: snowfall, snow on the ground and snow weather FX; 1 = on, 0 = off (can be changed while playing)\n"
                "weather_snow=%u\n# snow_intensity: 1 = light, 2 = normal, 3 = heavy\nsnow_intensity=%u\n\n",
             g_snow, g_snow_lv);
+    fprintf(f, "# --- Rain fix and Water Sun Fix (Leonida Enhanced Edition / Diner0l); both can be changed while playing ---\n"
+               "# rain_fix: 1 = rain days really rain (the seasons' rain weather has no rain clouds in the game)\n"
+               "rain_fix=%u\n# water_sun_fix: 1 = the sun's path on water dims when clouds cover the sun (takes a minute or so to show)\n"
+               "water_sun_fix=%u\n\n", g_rain, g_water);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -192,15 +203,13 @@ static int config_save(void) {
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
     fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, this ELF writes its patches 45 s after the game\n"
-               "# starts and leaves fps / res_pct / refresh_hz below to it ---\n"
+               "# starts and leaves refresh_hz below to it ---\n"
                "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too\n"
                "pro_auto=%u\n\n", g_pro_auto);
-    fprintf(f, "# --- FPS patches from ViceTuner v1.32 (don't run ViceTuner at the same time) ---\n"
-               "# fps: frame cap, 30..60, 0 = off (game default)\nfps=%u\n"
-               "# res_pct: internal resolution in %% of 4K, 25..66, 0 = off (game default 66)\nres_pct=%u\n"
+    fprintf(f, "# --- 120 Hz output from ViceTuner v1.32 ---\n"
                "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
                "# 120 = the same; 60 = off\nrefresh_hz=%s\n\n",
-            g_fps, g_res_pct, g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
+            g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
@@ -211,7 +220,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 16;
+    int missing = (int)XP_GROUP_COUNT + 16, old_keys = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -235,8 +244,9 @@ static int config_load(void) {
         else if (!strcmp(p, "pro_auto")) { g_pro_auto = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
-        else if (!strcmp(p, "fps")) { g_fps = v == 0 ? 0 : (v < 30 ? 30 : (v > 60 ? 60 : v)); missing--; }
-        else if (!strcmp(p, "res_pct")) { g_res_pct = v == 0 ? 0 : (v < 25 ? 25 : (v > 66 ? 66 : v)); missing--; }
+        else if (!strcmp(p, "rain_fix")) { g_rain = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats")) old_keys = 1; /* gone: the file is written again without them */
         else if (!strcmp(p, "refresh_hz")) {
             const char *q = eq + 1;
             while (*q == ' ' || *q == '\t') q++;
@@ -246,7 +256,7 @@ static int config_load(void) {
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
-    if (missing > 0) config_save(); /* add keys of new patches */
+    if (missing > 0 || old_keys) config_save(); /* add keys of new patches */
     return 0;
 }
 
@@ -257,6 +267,12 @@ static int all_byte(const uint8_t *b, uint32_t n, uint8_t v) {
     return 1;
 }
 
+/* What became of each patch at the last attach, for the web UI (/api/patches). */
+enum { PS_OFF, PS_ON, PS_SKIP };
+struct patch_state { uint8_t st; const char *why, *with; }; /* why: read busy code write unmapped conflict pro */
+static struct patch_state g_ps[XP_GROUP_COUNT];
+static const char *g_why = ""; /* set where apply_group / apply_group3 give up */
+
 /* 1 applied, 2 already, 0 skipped */
 static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
     uint8_t cur[2048];
@@ -265,6 +281,7 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
         const struct xp_line *l = &g->lines[i];
         if (l->len > sizeof(cur) || proc_read(pid, base + l->rva, cur, l->len)) {
             logmsg("WARN", "patch=%s RVA=0x%08x read failed: SKIPPED", g->key, l->rva);
+            g_why = "read";
             return 0;
         }
         if (!memcmp(cur, l->data, l->len)) continue;
@@ -272,6 +289,7 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
         if (l->rva >= XP_CAVE_LO && l->rva < XP_CAVE_HI &&
             !all_byte(cur, l->len, 0x00) && !all_byte(cur, l->len, 0xcc)) {
             logmsg("WARN", "patch=%s cave 0x%08x busy (another mod?): SKIPPED", g->key, l->rva);
+            g_why = "busy";
             return 0;
         }
     }
@@ -281,32 +299,42 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
         if (proc_write(pid, base + l->rva, l->data, l->len) ||
             proc_read(pid, base + l->rva, cur, l->len) || memcmp(cur, l->data, l->len)) {
             logmsg("WARN", "patch=%s RVA=0x%08x write failed", g->key, l->rva);
+            g_why = "write";
             return 0;
         }
     }
     return 1;
 }
 
-/* the patches that go in: g_on, then the exclusive pairs, weather_fix vs Markov and pro_auto; log = say why */
-static void effective_on(uint8_t on[XP_GROUP_COUNT], int log) {
-    memcpy(on, g_on, XP_GROUP_COUNT);
+/* the patches that go in: g_on, then the exclusive pairs, weather_fix vs Markov and pro_auto; log = say why; ps (may be NULL) =
+ * the same for the web UI */
+static void effective_from(const uint8_t *cfg_on, int markov, int pro_auto, uint8_t on[XP_GROUP_COUNT], int log, struct patch_state *ps) {
+    if (ps) memset(ps, 0, sizeof(*ps) * XP_GROUP_COUNT);
+    memcpy(on, cfg_on, XP_GROUP_COUNT);
     for (unsigned e = 0; e < sizeof(EXCLUSIVE) / sizeof(EXCLUSIVE[0]); e++) {
         int a = group_index(EXCLUSIVE[e][0]), b = group_index(EXCLUSIVE[e][1]);
         if (a >= 0 && b >= 0 && on[a] && on[b]) {
             if (log) logmsg("WARN", "%s and %s are both on: %s SKIPPED", EXCLUSIVE[e][0], EXCLUSIVE[e][1], EXCLUSIVE[e][1]);
             on[b] = 0;
+            if (ps) ps[b] = (struct patch_state){ PS_SKIP, "conflict", EXCLUSIVE[e][0] };
         }
     }
     int wf = group_index("weather_fix");
-    if (g_markov && wf >= 0 && on[wf]) {
+    if (markov && wf >= 0 && on[wf]) {
         if (log) logmsg("WARN", "weather_fix uses the weather_markov hook: weather_fix SKIPPED");
         on[wf] = 0;
+        if (ps) ps[wf] = (struct patch_state){ PS_SKIP, "conflict", "weather_markov" };
     }
     int sky = group_index("pssr_sky_flash_fix_ps5_pro");
-    if (g_pro_auto && sky >= 0 && !on[sky] && xp_is_pro() == 1) {
+    if (pro_auto && sky >= 0 && !on[sky] && xp_is_pro() == 1) {
         if (log) logmsg("INFO", "PS5 Pro: pssr_sky_flash_fix_ps5_pro on (pro_auto=1)");
         on[sky] = 1;
+        if (ps) ps[sky].why = "pro";
     }
+}
+
+static void effective_on(uint8_t on[XP_GROUP_COUNT], int log, struct patch_state *ps) {
+    effective_from(g_on, (int)g_markov, (int)g_pro_auto, on, log, ps);
 }
 
 /* ------------------------------------------------------------ game build */
@@ -347,6 +375,49 @@ static int xp_build_detect(uint32_t pid, uint64_t base) {
     return 0;
 }
 
+#ifndef XP_PARAM_ROOT
+#define XP_PARAM_ROOT ""
+#endif
+/* "contentVersion" of one param.json (NN.NNN.NNN); it must belong to the build the code was recognised as */
+static int xp_param_version(const char *path, int build, char out[16]) {
+    static char b[65536];
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    size_t n = fread(b, 1, sizeof(b) - 1, f);
+    fclose(f);
+    b[n] = 0;
+    const char *p = strstr(b, "\"contentVersion\"");
+    if (!p) return 0;
+    p += 16;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ':') p++;
+    if (*p++ != '"') return 0;
+    for (int i = 0; i < 10; i++)
+        if (i == 2 || i == 6 ? p[i] != '.' : p[i] < '0' || p[i] > '9') return 0;
+    if (p[10] != '"') return 0;
+    if (build && (p[3] != '0' || p[4] != '0' || p[5] != '0' + build)) return 0;
+    memcpy(out, p, 10);
+    out[10] = 0;
+    return 1;
+}
+
+/* The mounted game first, then the console's own copies. */
+static void xp_game_version(int build, char out[16]) {
+    static const char *const at[] = {
+        "/user/appmeta/" XP_TITLE "/param.json", "/system_data/priv/appmeta/" XP_TITLE "/param.json",
+        "/user/patch/" XP_TITLE "/sce_sys/param.json", "/user/app/" XP_TITLE "/sce_sys/param.json",
+    };
+    char path[160];
+    out[0] = 0;
+    for (int i = 0; i < 10; i++) {
+        snprintf(path, sizeof(path), XP_PARAM_ROOT "/mnt/sandbox/" XP_TITLE "_%03d/app0/sce_sys/param.json", i);
+        if (xp_param_version(path, build, out)) return;
+    }
+    for (unsigned i = 0; i < sizeof(at) / sizeof(at[0]); i++) {
+        snprintf(path, sizeof(path), XP_PARAM_ROOT "%s", at[i]);
+        if (xp_param_version(path, build, out)) return;
+    }
+}
+
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
 static const struct xp3_group *xp3_find(const char *key) {
@@ -364,6 +435,7 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
         const struct xp3_line *l = &g->lines[i];
         if (l->len > sizeof cur || proc_read(pid, base + l->rva, cur, l->len)) {
             logmsg("WARN", "patch=%s 0x%08x read failed: SKIPPED", g->key, l->rva);
+            g_why = "read";
             return 0;
         }
         if (!memcmp(cur, l->patch, l->len)) continue;
@@ -372,6 +444,7 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
         if (cave ? !(all_byte(cur, l->len, 0x00) || all_byte(cur, l->len, 0xcc)) : memcmp(cur, l->orig, l->len) != 0) {
             logmsg("WARN", "patch=%s 0x%08x %s: SKIPPED", g->key, l->rva,
                    cave ? "cave busy (another mod?)" : "not the expected game code (another mod, or not this build)");
+            g_why = cave ? "busy" : "code";
             return 0;
         }
     }
@@ -381,105 +454,58 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
         if (proc_write(pid, base + l->rva, l->patch, l->len) ||
             proc_read(pid, base + l->rva, cur, l->len) || memcmp(cur, l->patch, l->len)) {
             logmsg("WARN", "patch=%s 0x%08x write failed", g->key, l->rva);
+            g_why = "write";
             return 0;
         }
     }
     return 1;
 }
 
-/* Remove Regional Censorship on the newer build. The function lies between two places known in both builds, so the
- * hook (mov ecx,edi / or ecx,0x1000) is looked for in the range they leave, and used only when it is there once.
- * Same cave as asm/censorship.s: mov ecx,edi / or ecx,0x1000 / and ecx,0xfffbffff / jmp back */
-#define CENS3_START 0x083f2000u
-#define CENS3_END   0x083f3800u
-#define CENS3_CAVE  0x08ecaaf0u
-static int apply_censor3(uint32_t pid, uint64_t base) {
-    static const uint8_t ORIG[8] = { 0x89,0xf9,0x81,0xc9,0x00,0x10,0x00,0x00 };
-    static uint8_t buf[CENS3_END - CENS3_START];
-    uint8_t cave[19] = { 0x89,0xf9, 0x81,0xc9,0x00,0x10,0x00,0x00, 0x81,0xe1,0xff,0xff,0xfb,0xff, 0xe9 };
-    uint8_t hook[8] = { 0xe9,0,0,0,0,0x90,0x90,0x90 }, zero[19] = {0};
-    if (proc_read(pid, base + CENS3_START, buf, sizeof buf)) return 0;
-    uint32_t at = 0, hits = 0;
-    for (uint32_t i = 0; i + 8 <= sizeof buf; i++) {
-        uint32_t rva = CENS3_START + i;
-        put32(hook + 1, CENS3_CAVE - (rva + 5));
-        if (!memcmp(buf + i, hook, 8)) return 2;
-        if (!memcmp(buf + i, ORIG, 8)) { at = rva; hits++; }
-    }
-    if (hits != 1) {
-        logmsg("WARN", "patch=remove_regional_censorship: its code found %u time(s) on this game update, 1 needed", hits);
-        return 0;
-    }
-    put32(hook + 1, CENS3_CAVE - (at + 5));
-    put32(cave + 15, at + 8 - (CENS3_CAVE + 19));
-    struct xp3_line l[2] = { { CENS3_CAVE, 19, zero, cave }, { at, 8, ORIG, hook } };
-    struct xp3_group g = { "remove_regional_censorship", "", 2, l };
-    int r = apply_group3(pid, base, &g);
-    if (r) logmsg("INFO", "patch=remove_regional_censorship: hook at 0x%08x", at);
-    return r;
-}
-
 static int apply_all(uint32_t pid, uint64_t base) {
     int n = 0;
     uint8_t on[XP_GROUP_COUNT];
-    effective_on(on, 1);
+    struct patch_state ps[XP_GROUP_COUNT];
+    effective_on(on, 1, ps);
     int want = 0;
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) want += on[i];
     logmsg("INFO", "patches: writing %d into the game (pid %u); each line below once it is in", want, pid);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
         if (!on[i]) continue;
         int r;
+        g_why = "";
         if (B3) {
             const struct xp3_group *g3 = xp3_find(XP_GROUPS[i].key);
-            if (!strcmp(XP_GROUPS[i].key, "remove_regional_censorship")) {
-                r = apply_censor3(pid, base);
-                logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
-                       r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
-                if (r) n++;
-                continue;
-            }
             if (!g3) {
                 logmsg("WARN", "patch=%s not mapped on this game update yet: SKIPPED", XP_GROUPS[i].key);
+                ps[i].st = PS_SKIP; ps[i].why = "unmapped";
                 continue;
             }
             r = apply_group3(pid, base, g3);
             logmsg(r ? "OK" : "WARN", "patch=%s %s%s%s", XP_GROUPS[i].key,
                    r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED", g3->note[0] ? ": " : "", g3->note);
+            ps[i].st = r ? PS_ON : PS_SKIP;
+            if (!r) ps[i].why = g_why;
             if (r) n++;
             continue;
         }
         r = apply_group(pid, base, &XP_GROUPS[i]);
         logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
                r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
+        ps[i].st = r ? PS_ON : PS_SKIP;
+        if (!r) ps[i].why = g_why;
         if (r) n++;
     }
+    memcpy(g_ps, ps, sizeof(g_ps)); /* read by the web thread only once g_st_pid is set */
     return n;
 }
 
-/* ------------------------------------------------- FPS patches (ViceTuner) */
+/* ------------------------------------------------- 120 Hz sites (ViceTuner) */
 
 /* From ViceTuner v1.32 (HSgod/ViceTuner, tag v1.32): RVAs, stock bytes and
- * replacements of its fps / res_pct / motion_blur sites. */
+ * replacements of its sceVideoOutSetFlipRate sites. */
 struct vt_site { const char *name; uint32_t rva, len; uint8_t stock[18], patch[18]; };
 
 
-/* FPS cap writers + fwTimer floor (game speed stays 1.0x above 30 FPS). */
-static struct vt_site VT_FPS[] = {
-    { "fps_writer1", 0x03f73e51u, 6, { 0x8b,0x83,0x1c,0x0e,0x00,0x00 }, { 0xb8,0,0,0,0,0x90 } },
-    { "fps_writer2", 0x040d2be1u, 7, { 0x41,0x8b,0x86,0x04,0x02,0x00,0x00 }, { 0xb8,0,0,0,0,0x66,0x90 } },
-    { "fwtimer_floor", 0x03f73ecdu, 6, { 0x8b,0x80,0x14,0x06,0x00,0x00 }, { 0xb8,0xb8,0x0b,0x00,0x00,0x90 } },
-    { "fwtimer_floor2", 0x041ec831u, 8, { 0xc5,0xfa,0x11,0x05,0x67,0xec,0x9b,0x06 }, { 0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90 } },
-};
-/* TAA2U::Update (mov eax, scale; store to [rdi+0x90]/[rdi+0x94]; ret) and
- * PSSR::GetRenderDimensions (PS5 Pro: mov eax, scale; vmovd xmm0, eax; jmp +0x37). */
-static struct vt_site VT_RES[] = {
-    { "taa2u_scale", 0x062eadc0u, 18,
-      { 0xc4,0xe2,0x79,0x18,0x05,0x23,0x0c,0x99,0x03,0xc5,0xf8,0x13,0x87,0x90,0x00,0x00,0x00,0xc3 },
-      { 0xb8,0,0,0,0,0x89,0x87,0x90,0x00,0x00,0x00,0x89,0x87,0x94,0x00,0x00,0x00,0xc3 } },
-    { "pssr_scale", 0x062e6bc5u, 11,
-      { 0x41,0x81,0xf8,0x70,0x08,0x00,0x00,0x75,0x1a,0x81,0xf9 },
-      { 0xb8,0,0,0,0,0xc5,0xf9,0x6e,0xc0,0xeb,0x37 } },
-};
 /* 60 Hz constants of the sceVideoOutSetFlipRate divider: mov eax, 60 -> 120 and
  * cmp esi, 61 -> 121 (3 places). Only applied once HDMI 120 Hz is active. */
 static struct vt_site VT_HZ[] = {
@@ -492,20 +518,6 @@ static struct vt_site VT_HZ[] = {
 };
 /* The same sites on the newer build (HSgod/ViceTuner v2.4.1 build profile, Leonida Enhanced Edition). Each is
  * written only where the game holds the stock bytes. */
-static struct vt_site VT_FPS3[] = {
-    { "fps_writer1", 0x03d1dd04u, 6, { 0x8b,0x83,0x1c,0x0e,0x00,0x00 }, { 0xb8,0,0,0,0,0x90 } },
-    { "fps_writer2", 0x03fc24f1u, 7, { 0x41,0x8b,0x86,0x04,0x02,0x00,0x00 }, { 0xb8,0,0,0,0,0x66,0x90 } },
-    { "fwtimer_floor", 0x03d1dd80u, 6, { 0x8b,0x80,0x14,0x06,0x00,0x00 }, { 0xb8,0xb8,0x0b,0x00,0x00,0x90 } },
-    { "fwtimer_floor2", 0x0409e2a1u, 8, { 0xc5,0xfa,0x11,0x05,0x37,0x3d,0xa6,0x06 }, { 0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90 } },
-};
-static struct vt_site VT_RES3[] = {
-    { "taa2u_scale", 0x061f98e0u, 18,
-      { 0xc4,0xe2,0x79,0x18,0x05,0x1b,0x09,0x9e,0x03,0xc5,0xf8,0x13,0x87,0x90,0x00,0x00,0x00,0xc3 },
-      { 0xb8,0,0,0,0,0x89,0x87,0x90,0x00,0x00,0x00,0x89,0x87,0x94,0x00,0x00,0x00,0xc3 } },
-    { "pssr_scale", 0x061f56e5u, 11,
-      { 0x41,0x81,0xf8,0x70,0x08,0x00,0x00,0x75,0x1a,0x81,0xf9 },
-      { 0xb8,0,0,0,0,0xc5,0xf9,0x6e,0xc0,0xeb,0x37 } },
-};
 static struct vt_site VT_HZ3[] = {
     { "hz1_div", 0x043581adu, 5, { 0xb8,0x3c,0x00,0x00,0x00 }, { 0xb8,0x78,0x00,0x00,0x00 } },
     { "hz1_cmp", 0x043581c6u, 4, { 0x83,0xfe,0x3d,0x0f }, { 0x83,0xfe,0x79,0x0f } },
@@ -520,27 +532,6 @@ static struct vt_site VT_HZ3[] = {
 
 #define VT_G_TARGET_FRAMETIME_US (B3 ? 0x0e2da8a0u : 0x0e3be220u) /* uint32: 1000000 / fps */
 #define VT_G_REQUESTED_FRAMELOCK (B3 ? 0x0e6d8228u : 0x0e7bbb08u) /* uint8: 0xff = auto */
-#define VT_G_MIN_FRAME_SEC       (B3 ? 0x0ab01fdcu : 0x0abab49cu) /* float: fwTimer min dt */
-#define VT_G_TARGET_FRAME_SEC    (B3 ? 0x0ab01fe0u : 0x0abab4a0u) /* float: fwTimer floor dt */
-
-/* ViceTuner's compute_resolution for 4K output: closest scale to pct whose width
- * and height are divisible by 4, with the game's single-precision math. */
-static float vt_scale(uint32_t pct, uint32_t *w, uint32_t *h) {
-    const uint32_t ow = 3840u, oh = 2160u;
-    int h0 = (int)(oh * pct / 100u) & ~3;
-    for (int k = 0; k <= 40; k++) {
-        int d = k ? (((k + 1) / 2) * 4 * ((k & 1) ? 1 : -1)) : 0, hh = h0 + d;
-        volatile float s, fw, fh;
-        if (hh < 64) continue;
-        s = ((float)hh + 0.25f) / (float)oh;
-        fw = (float)ow * s; fh = (float)oh * s;
-        if (((uint32_t)fw & 3u) || (uint32_t)fh != (uint32_t)hh) continue;
-        *w = (uint32_t)fw; *h = (uint32_t)fh;
-        return s;
-    }
-    *w = ow * pct / 100u; *h = oh * pct / 100u;
-    return (float)pct / 100.0f;
-}
 
 /* 1 applied, 2 already, 0 skipped. All sites must hold stock or patched bytes. */
 static int vt_apply(uint32_t pid, uint64_t base, const char *key, struct vt_site *s, unsigned n) {
@@ -571,41 +562,6 @@ static int vt_apply(uint32_t pid, uint64_t base, const char *key, struct vt_site
 static int vt_log(const char *key, int r) {
     logmsg(r ? "OK" : "WARN", "patch=%s %s", key, r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
     return r ? 1 : 0;
-}
-
-static int vt_apply_all(uint32_t pid, uint64_t base) {
-    int n = 0;
-    if (g_res_pct) {
-        uint32_t w = 0, h = 0, bits;
-        float sc = vt_scale(g_res_pct, &w, &h);
-        memcpy(&bits, &sc, 4);
-        struct vt_site *res = VT_SEL(VT_RES);
-        for (unsigned i = 0; i < VT_SELN(VT_RES); i++) put32(res[i].patch + 1, bits);
-        logmsg("INFO", "res_pct=%u: internal resolution %ux%u (scale %.5f)", g_res_pct, w, h, (double)sc);
-        n += vt_log("res_pct", vt_apply(pid, base, "res_pct", res, VT_SELN(VT_RES)));
-    }
-    if (g_fps) {
-        struct vt_site *fps = VT_SEL(VT_FPS);
-        put32(fps[0].patch + 1, g_fps);
-        put32(fps[1].patch + 1, g_fps);
-        int r = vt_apply(pid, base, "fps", fps, VT_SELN(VT_FPS));
-        if (r) {
-            /* live globals, as ViceTuner does, so it also takes effect mid-session */
-            uint8_t fl[4], lock = 0xffu;
-            uint32_t cur_us = 0, want_us = 1000000u / g_fps;
-            put32(fl, 0x39aec33eu); /* 1/3000 s */
-            proc_write(pid, base + VT_G_MIN_FRAME_SEC, fl, 4);
-            proc_write(pid, base + VT_G_TARGET_FRAME_SEC, fl, 4);
-            if (!proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&cur_us, 4) &&
-                cur_us != 0 && cur_us != want_us) {
-                put32(fl, want_us);
-                proc_write(pid, base + VT_G_TARGET_FRAMETIME_US, fl, 4);
-                proc_write(pid, base + VT_G_REQUESTED_FRAMELOCK, &lock, 1);
-            }
-        }
-        n += vt_log("fps", r);
-    }
-    return n;
 }
 
 /* ----------------------------------------------------- 120 Hz (ViceTuner) */
@@ -778,11 +734,13 @@ static int hz_install(uint32_t pid, uint64_t base, int *frozen) {
 }
 
 static struct { int pending; unsigned long deadline; } hz;
+static const char *volatile g_hz_why = "wait"; /* web UI: wait on tv late fail fg off */
 
 static int hz_apply(uint32_t pid, uint64_t base) {
     uint8_t lock = 0xffu;
     int r = vt_apply(pid, base, "refresh_hz", VT_SEL(VT_HZ), VT_SELN(VT_HZ));
     if (r) proc_write(pid, base + VT_G_REQUESTED_FRAMELOCK, &lock, 1); /* SetFlipRate recalculates */
+    g_hz_why = r ? "on" : "fail";
     return vt_log("refresh_hz", r);
 }
 
@@ -790,16 +748,19 @@ static int hz_apply(uint32_t pid, uint64_t base) {
 static void hz_boot(uint32_t pid, uint64_t base, int *frozen) {
     uint32_t st = 0, cur_us = 0;
     hz.pending = 0;
+    g_hz_why = g_refresh_hz == 60 ? "off" : "wait";
     if (g_refresh_hz == 60) return;
     proc_read(pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4);
     proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&cur_us, 4);
     if (st == 1u) { hz_apply(pid, base); return; }
-    if (st == 2u) { logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz"); return; }
+    if (st == 2u) { g_hz_why = "tv"; logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz"); return; }
     if (cur_us != 0) {
+        g_hz_why = "late";
         logmsg("WARN", "refresh_hz: game was already running; start this ELF before the game for 120 Hz");
         return;
     }
     if (hz_install(pid, base, frozen) > 0) { hz.pending = 1; hz.deadline = elapsed_ms() + 15000ul; }
+    else g_hz_why = "fail";
 }
 
 /* After launch: wait for sceVideoOutOpen to report the result. */
@@ -810,12 +771,14 @@ static void hz_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (st == 1u) {
         hz.pending = 0;
         logmsg("OK", "refresh_hz: HDMI 120 Hz active");
-        if (hz_apply(pid, base)) notify_raw("GTAVI XML Patch | 120 Hz on");
+        if (hz_apply(pid, base)) notify_raw("VIREE VI | 120 Hz on");
     } else if (st == 2u) {
         hz.pending = 0;
+        g_hz_why = "tv";
         logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz");
     } else if ((long)(now - hz.deadline) >= 0) {
         hz.pending = 0;
+        g_hz_why = "fail";
         logmsg("WARN", "refresh_hz: no sceVideoOutOpen within 15 s: 60 Hz");
     }
 }
@@ -849,7 +812,10 @@ static struct {
     int      started;
     int      last_hour;  /* -1 = unknown */
     uint32_t hours;      /* game hours on the current weather */
-    unsigned long hour_ms; /* real time of the last hour change (fallback when the clock can't be read) */
+    unsigned long hour_ms; /* real time of the last hour change */
+    unsigned long tick_ms; /* real time of the last counted hour (clock or fallback) */
+    unsigned long seen_ms; /* last look at the clock */
+    int      clk;        /* 0 = not seen moving yet, 1 = moves, 2 = stands still: fallback */
     unsigned long wait_ms; /* last "waiting" log; 0 = not waiting */
     int      cur;        /* WXP preset in force */
     int      res;        /* 1 = weather-type indices resolved: direct method (no mailbox) */
@@ -998,7 +964,8 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
         wx.cur = g_wx_lock ? (int)g_wx_lock - 1 : WX_MK2P[wx.state];
         wx.next_switch = now + 30000ul;      /* first weather 30 s after attach */
         wx.last_hour = -1;
-        wx.hour_ms = now;
+        wx.hour_ms = wx.tick_ms = wx.seen_ms = now;
+        wx.clk = 0;
         wx.applied = -1;
         wx.res_ms = now - 5000ul;
     }
@@ -1014,16 +981,30 @@ static void wx_tick(uint32_t pid, uint64_t base, unsigned long now) {
     /* game clock: count hours on the current weather (also during missions) */
     {
         uint32_t h = 99;
-        if (!rd(pid, base + WX_GAME_HOUR_RVA, &h, 4) && h <= 23) {
-            if (wx.last_hour >= 0 && (int)h != wx.last_hour) {
+        unsigned long gap = now - wx.seen_ms;
+        wx.seen_ms = now;
+        if (gap > 60000ul) { wx.hour_ms += gap; wx.tick_ms += gap; } /* rest mode: that time does not count */
+        int32_t c[8];
+        int ok = !rd(pid, base + WX_CLOCK_RVA, c, sizeof(c)) && c[0] >= 0 && c[0] <= 7 && c[1] >= 1 && c[1] <= 31 &&
+                 c[2] >= 0 && c[2] <= 11 && c[3] >= 1970 && c[3] <= 2038 && c[4] >= 0 && c[4] <= 23 &&
+                 c[5] >= 0 && c[5] <= 59 && c[6] >= 0 && c[6] <= 59;
+        if (ok) h = (uint32_t)c[4];
+        if (ok && (int)h != wx.last_hour) {
+            if (wx.last_hour >= 0) {
+                if (wx.clk != 1) logmsg("INFO", "game clock: moves (hour %d -> %u, %04d-%02d-%02d)", wx.last_hour, h, c[3], c[2] + 1, c[1]);
+                wx.clk = 1;
                 wx.hours += (uint32_t)((h + 24 - (uint32_t)wx.last_hour) % 24); /* also a jump (sleep, skip) */
                 wx.retries = 0; /* re-assert at most 3 times per game hour */
             }
             wx.last_hour = (int)h;
-            wx.hour_ms = now;
-        } else if (now - wx.hour_ms >= 120000ul) { /* no clock: 1 game hour = 2 real minutes */
+            wx.hour_ms = wx.tick_ms = now;
+        } else if (ok && wx.clk != 2 && now - wx.hour_ms >= WX_CLOCK_STILL_MS) {
+            wx.clk = 2;
+            logmsg("WARN", "game clock: hour %u has not changed for 10 minutes (paused, or wrong address): counting 2 real minutes per game hour", h);
+        }
+        if ((!ok || wx.clk == 2) && now - wx.tick_ms >= 120000ul) { /* no clock: 1 game hour = 2 real minutes */
             wx.hours++;
-            wx.hour_ms = now;
+            wx.tick_ms = now;
             wx.retries = 0;
         }
     }
@@ -1093,6 +1074,8 @@ static uint32_t find_gtavi(void) {
 /* -------------------------------------------------------------- real snow */
 
 #include "snow.h"
+#include "rain.h"
+#include "water_sun.h"
 #include "update.h"
 
 static unsigned long g_attach_ms, g_snow_ms, g_cfg_ms;
@@ -1101,11 +1084,7 @@ static int g_guard_armed;
 static void guard_arm(unsigned long now);
 
 static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
-    static int b3_logged;
-    if (g_build != 2) { /* snow's addresses are only known on the older build */
-        if (g_snow && !b3_logged) { b3_logged = 1; logmsg("INFO", "weather_snow: not mapped on this game update: off"); }
-        return;
-    }
+    if (!g_build) return;
     if (now - g_attach_ms < XP_SNOW_DELAY_MS || now - g_snow_ms < 500ul) return;
     g_snow_ms = now;
     /* weather_snow and snow_intensity can be changed in the config while playing */
@@ -1115,6 +1094,8 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
         g_cfg_ms = now;
         while (f && fgets(line, sizeof(line), f)) {
             if (!strncmp(line, "weather_snow=", 13)) g_snow = strtoul(line + 13, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "rain_fix=", 9)) g_rain = strtoul(line + 9, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "water_sun_fix=", 14)) g_water = strtoul(line + 14, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "weather_lock=", 13)) {
                 uint32_t l = wx_lock_parse(line + 13);
                 if (l != g_wx_lock) { /* apply now */
@@ -1161,7 +1142,7 @@ static void guard_check(void) {
             g_snow = 0;
             config_save();
             logmsg("WARN", "CrashGuard 60s: game died within 60 s last time -> weather_snow=0 (set it back to 1 in config.txt to retry)");
-            notify_raw("GTAVI XML Patch | CrashGuard: game crashed last time, snow turned off");
+            notify_raw("VIREE VI | CrashGuard: game crashed last time, snow turned off");
         } else {
             logmsg("WARN", "CrashGuard 60s: game died within 60 s last time (snow already off)");
         }
@@ -1200,12 +1181,14 @@ int main(void) {
 
     ps5_set_name(XP_PROC_NAME);
     ps5_sys_init_clock();
+    int moved = xp_move_old_data(XP_OLD_DIR, XP_DATA_DIR, "/xmlpatch.log", "/viree_vi.log"); /* before the log opens */
     ps5_log_open(XP_DATA_DIR, XP_LOG_PATH);
+    if (moved) logmsg(moved > 0 ? "OK" : "WARN", moved > 0 ? "settings moved from %s to %s" : "cannot move %s to %s: default settings", XP_OLD_DIR, XP_DATA_DIR);
     signal(SIGTERM, on_sig);
     signal(SIGINT, on_sig);
     signal(SIGPIPE, SIG_IGN);
 
-    if (lock_instance("GTAVI_XML", (uint16_t)XP_LOCK_PORT, &replaced) != 0) {
+    if (lock_instance("VIREE_VI", (uint16_t)XP_LOCK_PORT, &replaced) != 0) {
         logmsg("ERR", "lock port %u busy; exiting", XP_LOCK_PORT);
         ps5_sys_cleanup();
         return 1;
@@ -1219,7 +1202,7 @@ int main(void) {
         uint8_t on[XP_GROUP_COUNT];
         char list[1024];
         size_t L = 0;
-        effective_on(on, 0);
+        effective_on(on, 0, NULL);
         list[0] = 0;
         for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
             if (on[i] && L < sizeof list - 64) L += (size_t)snprintf(list + L, sizeof list - L, "%s%s", L ? " " : "", XP_GROUPS[i].key);
@@ -1231,7 +1214,7 @@ int main(void) {
     }
     fg_remove_old_xml();
     fg_look();
-    notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
+    notify_raw("VIREE VI v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
     while (g_running) {
@@ -1287,15 +1270,17 @@ int main(void) {
                         logmsg(g_build ? "INFO" : "WARN", "game build: %s", g_build == 3 ? "newer update (003): its own patch table"
                                : g_build == 2 ? "the build the patches were made for (002)"
                                : "not known (another game update?): no patch is written");
+                        xp_game_version(g_build, g_game_ver);
+                        logmsg("INFO", "game version: %s", g_game_ver[0] ? g_game_ver : "param.json not readable");
                         int n = 0;
-                        if (!g_build) notify_raw("GTAVI XML Patch | unknown game update: patches off");
+                        if (!g_build) notify_raw("VIREE VI | unknown game update: patches off");
                         else n = apply_all(pid, base);
                         if (!g_build) ;
-                        else if (g_fg_on) logmsg("INFO", "FGNG runs: fps / res_pct / refresh_hz left to it");
-                        else { hz_boot(pid, base, &frozen); n += vt_apply_all(pid, base); }
+                        else if (g_fg_on) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: refresh_hz left to it"); }
+                        else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
-                        notify_raw("GTAVI XML Patch | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
+                        notify_raw("VIREE VI | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
                     }
                     if (frozen) xp_kill(p, SIGCONT);
                 }
@@ -1305,6 +1290,8 @@ int main(void) {
             hz_tick(pid, base, now);
             wx_tick(pid, base, now);
             snow_tick(pid, base, now);
+            rain_tick(pid, base, (int)g_rain, now);
+            ws_tick(pid, now);
         }
         if (pid) {
             guard_tick(now);
@@ -1313,6 +1300,7 @@ int main(void) {
         usleep(pid ? 200000 : 20000);
     }
     if (pid && sn.active) sn_off(pid, base);
+    if (pid && rf.nundo) rf_undo(pid); /* a new copy of this ELF plans it again */
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();
     return 0;

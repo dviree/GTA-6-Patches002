@@ -225,7 +225,17 @@ int ptwalk_read(uint32_t pid, uint64_t va, void *out, uint64_t len) {
     uint64_t cr3 = 0;
     if (ptw_get_cr3(pid, &cr3) != PTWALK_OK)
         return PTWALK_RESOLVE_FAILED;
+    return ptwalk_read_in(cr3, va, out, len);
+}
 
+uint64_t ptwalk_space(uint32_t pid) {
+    uint64_t cr3 = 0;
+    return (int32_t)pid > 0 && ptw_get_cr3(pid, &cr3) == PTWALK_OK ? cr3 : 0;
+}
+
+int ptwalk_read_in(uint64_t cr3, uint64_t va, void *out, uint64_t len) {
+    if (!cr3 || !out || len == 0 || va + len < va || ptw_discover() != 1)
+        return PTWALK_RESOLVE_FAILED;
     uint8_t *dst  = (uint8_t *)out;
     uint64_t done = 0;
     while (done < len) {

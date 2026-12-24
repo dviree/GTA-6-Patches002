@@ -29,7 +29,7 @@
 #include <ps5/mdbg.h>
 #endif
 
-#define PID_PATH     "/data/gtavi_xml/xmlpatch.pid"
+#define PID_PATH     "/data/viree_vi/xmlpatch.pid"
 #define APP_INFO_LEN 0x100
 
 typedef struct notify_request {
@@ -135,7 +135,7 @@ static void send_notification(const char *prefix, const char *fmt, va_list ap) {
 void notify(const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    send_notification("GTAVI XML: ", fmt, ap);
+    send_notification("VIREE VI: ", fmt, ap);
     va_end(ap);
 }
 
@@ -181,7 +181,8 @@ static void stop_old_instance(const char *proc_name, int sig) {
                         (!strcmp(ki->ki_tdname, proc_name) || !strcmp(ki->ki_comm, proc_name) ||
                          !strncmp(ki->ki_comm, "GTAVI_XML", 9) ||
                          !strncmp(ki->ki_tdname, "GTAVI_XML", 9) ||
-                         !strcmp(ki->ki_tdname, XP_PROC_NAME)))
+                         !strcmp(ki->ki_tdname, XP_PROC_NAME) ||
+                         !strcmp(ki->ki_tdname, "gta patch dviree"))) /* our names up to v2.0.1 */
                         kill(ki->ki_pid, sig);
                 }
             }

@@ -12,7 +12,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 
-#define XP_PLDMGR_ID "gtavi-xml-patch-002" /* catalog id in repo.json (main branch); never change it */
+#define XP_PLDMGR_ID "viree-vi" /* catalog id in repo.json (main branch); an installed copy finds updates only under its id */
 #ifndef XP_PLDMGR_PORT
 #define XP_PLDMGR_PORT 8084
 #endif
@@ -114,7 +114,7 @@ static int pm_self_update(void) {
         return 0;
     }
     logmsg("INFO", "update: %s available, downloading through Payload Manager", ver);
-    notify_raw("GTAVI XML Patch | updating to %s, wait before you start the game", ver);
+    notify_raw("VIREE VI | updating to %s, wait before you start the game", ver);
     if (pm_request("POST", "update?id=" XP_PLDMGR_ID, 120, buf, sizeof(buf)) <= 0 || !(b = pm_body(buf)) || !pm_true(b, "ok")) {
         pm_str(b ? b : "", "error", err, sizeof(err));
         logmsg("WARN", "update: update failed (%s)", err[0] ? err : "no answer");
@@ -128,10 +128,10 @@ static int pm_self_update(void) {
     if (pm_request("POST", "launch?id=" XP_PLDMGR_ID, 30, buf, sizeof(buf)) <= 0 || !(b = pm_body(buf)) || !pm_true(b, "ok")) {
         pm_str(b ? b : "", "error", err, sizeof(err));
         logmsg("WARN", "update: %s installed but launch failed (%s); it runs at the next start", ver, err[0] ? err : "no answer");
-        notify_raw("GTAVI XML Patch | %s installed, start it again", ver);
+        notify_raw("VIREE VI | %s installed, start it again", ver);
         return 0;
     }
     logmsg("OK", "update: %s installed and started; this copy exits", ver);
-    notify_raw("GTAVI XML Patch | updated to %s", ver);
+    notify_raw("VIREE VI | updated to %s", ver);
     return 1;
 }

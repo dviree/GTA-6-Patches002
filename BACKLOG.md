@@ -2,7 +2,7 @@
 
 ## >RESUME HERE
 Waiting on hardware results from the user. Do not change patch code before these arrive.
-1. **Max Strength / Cardio / Focus show no change** in the fitness app or stats menu. Diagnostics sent:
+1. **Max Strength / Cardio / Focus show no change** in the fitness app or stats menu. Likely reason: the menu reads the story script's own records, not the values our caves set; an ELF option that wrote those (test8-11) was removed on request. Diagnostics sent:
    - `diagnostics/PPSA38500-F1-hook-reached.xml`: crashes when the Strength hook runs. No crash after sprinting/fighting => hook never reached on the user's build.
    - `diagnostics/PPSA38500-F2-character-found.xml`: crashes when a character entry is found. F1 crash + F2 no crash => table `0x0b543d30` is wrong.
    - `diagnostics/PPSA38500-C-HEN-original-stats.xml`: TeeKay87's original caves, byte for byte.
@@ -11,7 +11,8 @@ Waiting on hardware results from the user. Do not change patch code before these
 
 ## Open ideas
 - **All-in-one ELF** (fork dviree/GTAVI_CustomPatchyee): release v1.0.1 = Pouya CustomPatch + Autosave (cave 0x08f6aeb0), English AMOLED Web UI, user profile as defaults incl. fps_60/res_1080p/ps5_pro_pssr. ViceTuner removed (broke skip_intro/close_fix, user: "fungerar ej"); Water Sun Fix removed (crashed the game on hardware). User wants OFF: Infinite Stamina, NPC clothing, Smooth steering.
-- **Water Sun Fix** (Diner0l/GTA6-Water-Sun-Fix, GPL-3.0): patches 4 GPU shaders found by signature scan at runtime, so it cannot be an XML patch. Only possible as a payload ELF (candidate for our own ELF). Source checks 01.002.001; the user is on 01.002.002, shader bytes unverified there.
+- **Rain fix / Water Sun Fix on a console**: both are in the ELF since v2.0.2-test15, only host tested. Look for `rain_fix: N weather types, ... changed` and `water_sun_fix: on` in viree_vi.log. Water Sun Fix 1.0.0 crashed the user's game in the old all-in-one ELF, so it is off by default.
+- **Mission-aware weather** (idea, ask first): let mission weather win over weather_lock / Markov and come back after, as Leonida's Weather row (src/world_rows.h).
 - User wants to keep Autosave (XML). Profile configs in `profil/`.
 - A merged v1.0.3 once the fixes above are known. Old releases v1.0.0/v1.0.1 should be deleted by the user.
 - Emulator test for First person and a hook-site check against original bytes (we have no eboot here).
@@ -41,6 +42,8 @@ Waiting on hardware results from the user. Do not change patch code before these
 - Crash Guard: guard file armed at attach when snow is on, cleared after 60 s; leftover guard -> weather_snow=0 + config save. A normal quit within 60 s also counts as a crash (same as Pouya).
 - 2026-12-20 user: "Snön fungerar inte" (only our ELF). Cause: weather_snow=0 in the config (no snow lines in the log). test2 forced 0xd42c034=1.0 every tick and restarted ground stages on a new SnowManager; with snow on the game CRASHED (user, test2). test4 reverts both (Pouya-exact again), keeps the "snow: status" line.
 - Crash log (test2): snow on live at 1242 s, ground 1-3 ok, type 9 of 26; Markov re-requested Fog at 1255.96, game died at 1256.16. Next start died after 12 s before snow ran, CrashGuard still turned snow off (false positive). test5: Markov paused while snow is on; CrashGuard armed when snow goes on, not at attach. Unknown yet whether snow alone crashes.
+
+- 2026-12-24 test17: flakes/bounce/re-check/fuller cover from Dynamic Weather & Seasons, host-tested only. Open: a new SnowManager while snow is on (loading a save?) is only logged, ground snow is not started again (test2, which did that, crashed); flakes can be black at night (needs a shader swap); a bare circle near the camera in Vice City is possible (the PC mod moves a constant, address unknown here).
 
 ## Weather hold (2026-12-20)
 - User: "Gör så att varje väder håller i sig minst 48 timmar i spelet". test7: weather_hold_hours=48 (default), game clock u32 at 0x0dce66e0 (Pouya reads it, 0..23); fallback 2 real min per game hour. Retries reset each game hour.
@@ -85,4 +88,12 @@ Waiting on hardware results from the user. Do not change patch code before these
 - Risk: FGNG puts its code in the .text padding and looks for free room; our Max Strength / Cardio / Focus caves (0x8F6AE80, 0x8F6AF60, 0x8F6B630) are inside LPZ Framegen's range 0x8F6A600..0x8F6BD31. Next step: own block (Pouya 1.6 / VI-Patch method: mmap at RVA 0xE800000 by a one-shot loader on the pad site 0x8412402) and move them there.
 - v1.0.6 released from the branch (test6 + web port retry). Still to confirm on hardware: frame_gen=1 cooperation (cave patches APPLIED(by FGNG)).
 - Crash with v1.0.6 ELF + FGNG reported 2026-12-21 (game, not updated), later worked. Need xmlpatch-prev.log + FGNG blackbox to find the cause.
-- Newer game update: port the rest (Weather fix story via Leonida's weather runtime (GPL-3.0), autosave, Max Strength/Cardio/Focus, Max Criminal Profile, snow: they call game functions / read globals whose newer addresses no public source has; a wrong call crashes the game, so not guessed). Maybe a separate XML for the newer build.
+- Newer game update: everything is mapped (v2.0.2-test4); needs a hardware test (autosave and snow first). Game clock fixed (Leonida's address). Maybe a separate XML for the newer build.
+
+## Ideas offered, not chosen (2026-12-24)
+- Button to save both logs, crash guard for all patches, greyed-out conflicts, groups in the patch list, English web UI, snow + Markov both on by default although only one works at a time.
+- OfficerMeido/VI-Patch branch Mandy-Outfits-and-breast-settings (fork at 1.9.5, own version 1.9.16): Mandy keeps clothes over a load / character switch, body textures kept on a clothing change, Mandy outfit + hair rows, breast sliders. Older build only. Its caves overlap ours (0x0936a940, 0x0936b400-0x0936b992). User only asked what it does.
+
+## Pouya v1.6.0-v1.6.4 checked (2026-12-24)
+- Function-by-function compare of the release ELFs against v1.6.0-test: snow code the same (only his config offsets moved), same weather addresses, game clock still the wrong 0x0dce66e0, no newer-build addresses found. Nothing to port for what we have.
+- New there: vehicle spawner, Full Restore and Reveal Map shortcuts, safer browser auto-open; v1.6.4 tries 3 loader spots for his own memory block (new 0x8f6bc00 / 0x8412407). No source published. Not added; the user has not asked for them.
