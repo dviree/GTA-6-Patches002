@@ -29,20 +29,13 @@ VIREE VI is a set of patches for Grand Theft Auto VI, made for [PS Patch System]
 - **Remove Regional Censorship**: clears the regional `NoDrugs` (`C001`) flag on the ANZ build, so the game no longer treats drug items as censored. Don't combine with VI-Patch's *Uncensored* patch (same address).
 
 - **Autosave Every 5 Minutes**: automatically triggers the game's built-in autosave (`SARC0015`) every 5 minutes when saving is permitted, retrying every 30 seconds if blocked (such as during missions).
-  Based on deFIATer's [Miami Complete Edition](https://github.com/deFIATer/ps-patch-miami-complete-edition) version, with two changes: the cave is at `0x0936a800` (deFIATer's `0x0936b900` collides with VI-Patch's *Unlock hidden settings*; our earlier `0x0936baa0` left FGNG frame generation too little room in the code padding), and it also saves and restores the hooked function's argument registers (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`) and SSE state. Source in [`asm/autosave.s`](asm/autosave.s). Don't enable it twice if you merge with another pack that has it.
+  Based on deFIATer's [Miami Complete Edition](https://github.com/deFIATer/ps-patch-miami-complete-edition) version, with two changes: the cave is at `0x0936a600` (`0x0936a800`, where it was before, is also used by other packs, and then it was skipped; deFIATer's `0x0936b900` collides with VI-Patch's *Unlock hidden settings*; our earlier `0x0936baa0` left FGNG frame generation too little room in the code padding), and it also saves and restores the hooked function's argument registers (`rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`) and SSE state. Source in [`asm/autosave.s`](asm/autosave.s). Don't enable it twice if you merge with another pack that has it.
 
 - **Mandy replaces Lucia** *(by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: Lucia becomes Mandy, with her own face, body and outfits. Works in a new game and on loaded saves: on a save, Lucia's saved look turns into Mandy a few seconds after loading. Don't combine with VI-Patch's *Vicky replaces Lucia* (same addresses).
 
 - **No clothing** *(v2.2, by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: hold **D-pad Down** and press **R3** to take the clothes off; do it again to put them back on. Works on Jason, Lucia, Mandy and Vicky, and story scripts no longer re-dress Lucia while undressed. The same patch is in deFIATer's Miami pack at relocated addresses; this is VI-Patch's original layout, which fits the other patches here.
 - **First person** *(v1.0, by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: press **R3 + D-pad Right** to switch between first and third person. VI-Patch's original code and addresses, unchanged.
 - **Smooth steering** *(v1.1, by [Diner0l](https://github.com/Diner0l/GTA6-Car-Smooth-Control), MIT; hot-wiring fix by [lowbit](https://github.com/lowbit/leonida-enhanced-edition))*: hot-wiring and the game's other stick games get the normal stick; in a vehicle the left stick steers gently around the centre and harder towards the edge (curve `x·(0.4 + 0.6·x²)`); full lock is unchanged and nothing changes on foot. The original code, moved to `0x09369380` (its own spot collides with Max Criminal Profile), with its four absolute addresses rewritten as rip-relative `lea`s. It keeps 0x14 bytes of state at `0x0ebc5f00`.
-
-- **Max Strength** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Strength to 100 for Jason and Lucia.
-
-- **Max Cardio** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Cardio to 100 for Jason and Lucia.
-
-- **Max Focus** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Focus to 75 for Jason and Lucia (the value the original cheat uses).
-  Same logic as the original cheats (offsets + `0x400000`), rewritten so the hook leaves the game's registers, flags and SSE/AVX state untouched; source in [`asm/statcheat.s`](asm/statcheat.s). Caves at `0x0936b480`–`0x0936b6ff`. The three hook the same game function and can be used together. Don't use the same cheats from a cheat menu at the same time.
 
 - **Max Relationship** *(from GTA6-PS5-Web-Trainer, via deFIATer's Miami pack)*: sets the relationship score to its maximum.
 
@@ -73,7 +66,7 @@ The same patches as the XML, as a PS5 payload, plus **Markov weather**: every fe
 
 - Load `VIREE_VI.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
 - Config: `/data/viree_vi/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/viree_vi/viree_vi.log`.
-- On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Max Focus, Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile, Smooth steering. Everything else is off until you turn it on.
+- On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile, Smooth steering. Everything else is off until you turn it on.
 - 120 Hz output taken from ViceTuner v1.32 (HSgod), as plain byte patches (no ViceTuner code runs): `refresh_hz=auto` (HDMI 120 Hz if the TV supports it, else 60 Hz; `120` does the same; `60` turns it off). Load the ELF before you start the game: it freezes the game for a moment at launch to put ViceTuner's sceVideoOutOpen wrapper in place. The FPS cap and internal resolution settings (`fps`, `res_pct`) are gone: the game keeps its own values. If you use ViceTuner or FGNG for those, set `refresh_hz=60` next to ViceTuner; next to FGNG the ELF leaves 120 Hz alone by itself.
 - Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone).
 - **Real Snow** (ported from Pouya's GTAVI CustomPatch v1.6.0-test, on by default): snowfall, snow on the ground, grass and roads, and snow weather FX. `weather_snow=1` on, `0` off; `snow_intensity=1` light, `2` normal, `3` heavy (default). Both can be changed while you play (read every 5 s); turning it off puts every game value back. Starts 20 s after the game is attached. Log lines: `snow: ON`, `snow: ground stage 1/2/3`.
@@ -93,7 +86,7 @@ The same patches as the XML, as a PS5 payload, plus **Markov weather**: every fe
 
 ## Building
 
-The code-cave patches are built into `src/PPSA38500.xml` by `python3 tools/build.py` (needs GNU binutils and `pip install capstone`): Remove Regional Censorship, Autosave, Max Strength, Max Cardio and Max Focus from `asm/`, and Max Relationship and Max Criminal Profile by relocating their original machine code from `blobs/`. The cave and hook addresses are set in that script. `python3 tests/emulate.py src/PPSA38500.xml` runs them in an x86-64 emulator (needs `pip install unicorn`).
+The code-cave patches are built into `src/PPSA38500.xml` by `python3 tools/build.py` (needs GNU binutils and `pip install capstone`): Remove Regional Censorship, and Autosave from `asm/`, and Max Relationship and Max Criminal Profile by relocating their original machine code from `blobs/`. The cave and hook addresses are set in that script. `python3 tests/emulate.py src/PPSA38500.xml` runs them in an x86-64 emulator (needs `pip install unicorn`).
 
 GitHub Actions (`.github/workflows/build.yml`) does both on every push and uploads the XML as a build artifact. To publish a release with the XML attached, push a `v*` tag, or open **Actions → Build XML → Run workflow** and enter a version such as `v1.1`.
 
@@ -122,7 +115,6 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches and Mandy replaces Lucia, reference patch format and layout, and the radio player `vi-radio.elf` (with **[lowbit](https://github.com/lowbit)**; decoders from dr_libs by mackron and stb_vorbis by Sean Barrett)
 - **Criminal**, **Raul**, **[HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6)**, **[OverkillLabs3](https://github.com/OverkillLabs3)**, **[Eizovoid](https://github.com/Eizovoid/gta-vi-ps5-patches)**: the performance and visual patches
 - **GTA6-PS5-Web-Trainer**: Max Relationship and Max Criminal Profile
-- **GeeOhGee** & **[TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection)**: Max Strength, Max Cardio and Max Focus
 - **[SoftCastleCode](https://github.com/SoftCastleCode)**: Mandy on loaded saves
 - **[idarius](https://github.com/idarius)** & **[TaPiOn-](https://github.com/TaPiOn-)**: findings behind the Weather fix
 - **Swordpdf** (FGNG, github.com/Swordpdf/ps5-fgng), **HSgod** & **Lilpez** (LPZ Framegen): FGNG frame generation, which this ELF works beside

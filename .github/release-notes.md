@@ -3,6 +3,8 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 ## Download
 **`VIREE_VI.elf`**: the same patches as a PS5 payload plus Markov weather (the weather changes every few minutes in natural steps). Also has ViceTuner's 120 Hz output as a plain patch. Load the ELF **before** you start the game (needed for 120 Hz). Config in `/data/viree_vi/config.txt`, log in `/data/viree_vi/viree_vi.log`. Use the ELF or the XML, not both. New in the ELF: **Real Snow** from Pouya's CustomPatch v1.6.0-test (snowfall, snow on the ground and snow weather FX; `weather_snow=1`, `snow_intensity=1..3`), a **Crash Guard** that turns snow off if the game crashes within 60 s, **auto update** through PS5 Payload Manager's Payload API when the ELF is installed from our Payload Manager source, and **visible weather**: the weather type is held directly as in Pouya's CustomPatch, with 13 weathers for `weather_lock` (hurricane, thunderstorm, sandstorm, fog …) `weather_hold_hours=48` game hours per weather, a **web UI** on `http://<PS5 IP>:8095/` (radio, song upload, weather, patches, log) and **Custom radio**: your own music while you drive, with VI-Patch's radio player (songs in `/data/vi-patch/radio/`; set the game radio to Off).
 
+**After v2.0.2:** Autosave moved to a spot fewer other packs use (it could be skipped with "used by another mod"). **Max Strength, Max Cardio and Max Focus are removed.**
+
 **New in v2.0.2: new name, VIREE VI** (was GTAVI XML Patch). The ELF is now `VIREE_VI.elf` and has a new id in PS5 Payload Manager, so an older copy does **not** update to it by itself: install VIREE VI once and remove the old entry. Your settings move from `/data/gtavi_xml/` to `/data/viree_vi/` at the first start. `PPSA38500.xml` keeps its file name (PS Patch System needs it).
 
 **Also new in v2.0.2:** the FPS cap and internal resolution (`fps`, `res_pct`) are **removed** from the ELF: the game keeps its own values, 120 Hz output stays. Also new: on the newer game update: the **story-aware Weather fix** (3.3) instead of the month-based one, No clothing 2.2, Mandy replaces Lucia 1.1 (also on loaded saves), Max Criminal Profile (there it is VI-Patch's *No criminal profile*: always Professional) and the confirmed place for Remove Regional Censorship, all from VI-Patch's port to that update. New there: **Autosave Every 5 Minutes**, **Max Strength / Cardio / Focus** and **Real Snow**, with addresses found by comparing the game code of both builds, so every patch in the ELF now has an entry for the newer update; Full weather fix (181 days) now also skips the forecast there. **Fixed on both builds:** `weather_hold_hours` read the wrong place for the game clock, so a weather could stay on; it now reads the game's date and time (address from Leonida Enhanced Edition). If the clock can't be followed, it counts 2 real minutes per game hour, so the weather keeps changing. Not tested on a console with the newer update: keep a copy of your save before you use Autosave there. **Custom radio** was silent: the player waited for VI-Patch's code in the game, which this ELF does not have. It now plays through its own speaker service, and what the player says is in our log 30 s after it starts. On the newer game update it plays on foot too, because the player can't see vehicles there. Not tested on a console. **Real Snow** got four fixes from Dynamic Weather & Seasons (kGierek): flakes use pictures the game really loads, they are gone where they land instead of bouncing, the ground cover is asked for until the game has built it, and slopes, trees and roofs get snow too. Works the same way on both builds. Not tested on a console. The web UI now shows the version of the running game, and under every patch whether it is in the game, skipped (and why), waiting for the game or off. The older build is unchanged and still supported by the same ELF.
@@ -35,9 +37,6 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | No clothing (D-pad Down + R3) | 2.2 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | First person (R3 + D-pad Right) | 1.0 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | Smooth steering | 1.1 | Diner0l ([GTA6-Car-Smooth-Control](https://github.com/Diner0l/GTA6-Car-Smooth-Control), MIT), hot-wiring fix by lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
-| Max Strength | 1.3 | GeeOhGee, TeeKay87 ([HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection)), ported and hardened |
-| Max Cardio | 1.1 | GeeOhGee, TeeKay87, ported and hardened |
-| Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |
 | Max Relationship | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | Max Criminal Profile | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | Sky and side-lighting fix | 1.2.1 | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |
@@ -52,12 +51,11 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 - Only one of **Weather fix**, **Weather fix Classic** and **Full weather fix (181 days)**.
 - **Remove Regional Censorship** *or* VI-Patch's *Uncensored*.
 - **Mandy replaces Lucia** *or* VI-Patch's *Vicky replaces Lucia*.
-- Don't run Max Strength / Cardio / Focus from a cheat menu at the same time.
 - **Sky and side-lighting fix** *or* **No Dark Edges**, not both.
 - **No lens flare** *or* VI-Patch's *No Bloom*.
 - The code caves don't overlap VI-Patch (XML or payload, per its `caves.map`), Eizovoid's or ViralDoom's collections or the HEN Cheats Collection, but **do** collide with deFIATer's Miami Complete Edition pack. Don't merge with that one.
 
 ## Notes
-- Max Strength and Max Cardio sit outside ViceTuner's code caves (`0x0936B400`-`0x0936B62F`), so they work next to ViceTuner. Turn off **Weather fix** when ViceTuner's Weather Fix is on (same hook).
+- Turn off **Weather fix** when ViceTuner's Weather Fix is on (same hook).
 - Every patch uses `AppVer="mask"`, but the addresses only fit the game version they were made for. Don't use the XML or the ELF after a game update until the patches are updated.
 - The XML is built from `asm/` by `tools/build.py`, and the code caves pass an x86-64 emulator test (`tests/emulate.py`), but have **not been tested on a PS5**. Try one patch at a time on a spare save first.

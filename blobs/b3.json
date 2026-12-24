@@ -366,7 +366,7 @@
   "autosave_every_5_minutes": {
    "source": "asm/autosave.s; addresses matched 2026-12-23 between the two builds' eboot.bin (tools/match_builds.py)",
    "src": "autosave.s",
-   "cave": "0x08eca800",
+   "cave": "0x08eca600",
    "hook": "0x064892d0",
    "hook_len": 6,
    "hook_orig": "554889e55350",
@@ -381,54 +381,6 @@
     "F_SLOT": "0x06489d90",
     "F_SAVE": "0x06489250",
     "RESUME": "0x064892d6"
-   }
-  },
-  "max_strength": {
-   "source": "asm/statcheat.s; addresses matched 2026-12-23 between the two builds' eboot.bin (tools/match_builds.py)",
-   "src": "statcheat.s",
-   "defs": [
-    "STRENGTH"
-   ],
-   "cave": "0x08ecb000",
-   "hook": "0x01fab7c7",
-   "hook_len": 7,
-   "hook_orig": "4883ec104889f2",
-   "syms": {
-    "SETSTAT": "0x019d09a0",
-    "CHARTAB": "0x0b09fc20",
-    "RET": "0x01fab7ce"
-   }
-  },
-  "max_cardio": {
-   "source": "asm/statcheat.s; addresses matched 2026-12-23 between the two builds' eboot.bin (tools/match_builds.py)",
-   "src": "statcheat.s",
-   "defs": [
-    "CARDIO"
-   ],
-   "cave": "0x08ecb100",
-   "hook": "0x01fab7ce",
-   "hook_len": 7,
-   "hook_orig": "488b47088b7704",
-   "syms": {
-    "SETSTAT": "0x019d09a0",
-    "CHARTAB": "0x0b09fc20",
-    "RET": "0x01fab7d5"
-   }
-  },
-  "max_focus": {
-   "source": "asm/statcheat.s; addresses matched 2026-12-23 between the two builds' eboot.bin (tools/match_builds.py)",
-   "src": "statcheat.s",
-   "defs": [
-    "FOCUS"
-   ],
-   "cave": "0x08ecb200",
-   "hook": "0x01fab7de",
-   "hook_len": 7,
-   "hook_orig": "4889f1c5d057ed",
-   "syms": {
-    "SETSTAT": "0x019d09a0",
-    "CHARTAB": "0x0b09fc20",
-    "RET": "0x01fab7e5"
    }
   },
   "smooth_steering": {

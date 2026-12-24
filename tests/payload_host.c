@@ -77,12 +77,12 @@ int main(void){
   g_refresh_hz=60;
   CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
-  CHECK(on==12, "config: 12 patches on by default");
+  CHECK(on==11, "config: 11 patches on by default");
   int n=apply_all(1,0);
-  CHECK(n==12, "apply: 12 patches applied on clean memory");
+  CHECK(n==11, "apply: 11 patches applied on clean memory");
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
-  CHECK(apply_all(1,0)==12, "apply: second pass reports already-applied");
+  CHECK(apply_all(1,0)==11, "apply: second pass reports already-applied");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
   { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
@@ -547,13 +547,13 @@ int main(void){
     CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
     CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: 120 Hz / weather addresses switched");
     CHECK(WX_CLOCK_RVA==0x0dc08a20u, "newer build: game clock address switched");
-    { const char *ks[]={"remove_regional_censorship","weather_fix","no_clothing","mandy_replaces_lucia","max_criminal_profile","autosave_every_5_minutes","max_strength","max_cardio","max_focus"};
+    { const char *ks[]={"remove_regional_censorship","weather_fix","no_clothing","mandy_replaces_lucia","max_criminal_profile","autosave_every_5_minutes"};
       g_markov=0; g_wx_lock=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0;
-      for (int q=0;q<9;q++) { const struct xp3_group *k=xp3_find(ks[q]); g_on[group_index(ks[q])]=1;
+      for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); g_on[group_index(ks[q])]=1;
         for (uint32_t j=0;j<k->count;j++) memcpy(MEM+k->lines[j].rva,k->lines[j].orig,k->lines[j].len); }
       int na=apply_all(1,0), ok=1;
-      for (int q=0;q<9;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) ok&=!memcmp(MEM+k->lines[j].rva,k->lines[j].patch,k->lines[j].len); }
-      CHECK(na==9 && ok, "newer build: censorship, story weather fix, No clothing 2.2, Mandy 1.1, criminal profile, autosave and stats written together"); }
+      for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) ok&=!memcmp(MEM+k->lines[j].rva,k->lines[j].patch,k->lines[j].len); }
+      CHECK(na==6 && ok, "newer build: censorship, story weather fix, No clothing 2.2, Mandy 1.1, criminal profile and autosave written together"); }
     for (uint32_t i=0;i<XP3_GROUP_COUNT;i++) for (uint32_t j=0;j<XP3_GROUPS[i].count;j++) { const struct xp3_line *l=&XP3_GROUPS[i].lines[j];
       if (l->rva<HZ_CAVE_RVA+0x70u && HZ_CAVE_RVA<l->rva+l->len) CHECK(0, "newer build: a cave overlaps the 120 Hz cave"); }
     { const struct xp3_group *k3=xp3_find("sky_and_side_lighting_fix"); int sk=group_index("sky_and_side_lighting_fix"), ok=1;

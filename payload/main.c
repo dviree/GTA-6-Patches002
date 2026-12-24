@@ -134,7 +134,7 @@ static char g_game_ver[16];
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
     "remove_regional_censorship", "autosave_every_5_minutes",
-    "max_focus", "close_game_fix", "skip_intro_logos",
+    "close_game_fix", "skip_intro_logos",
     "no_dark_edges", "no_motion_blur", "no_depth_of_field", "no_vignette",
     "max_relationship", "max_criminal_profile", "smooth_steering", NULL
 };
@@ -246,7 +246,9 @@ static int config_load(void) {
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
         else if (!strcmp(p, "rain_fix")) { g_rain = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
-        else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats")) old_keys = 1; /* gone: the file is written again without them */
+        else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
+                 !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
+                 !strcmp(p, "max_focus")) old_keys = 1; /* gone: the file is written again without them */
         else if (!strcmp(p, "refresh_hz")) {
             const char *q = eq + 1;
             while (*q == ' ' || *q == '\t') q++;
@@ -288,7 +290,8 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
         already = 0;
         if (l->rva >= XP_CAVE_LO && l->rva < XP_CAVE_HI &&
             !all_byte(cur, l->len, 0x00) && !all_byte(cur, l->len, 0xcc)) {
-            logmsg("WARN", "patch=%s cave 0x%08x busy (another mod?): SKIPPED", g->key, l->rva);
+            logmsg("WARN", "patch=%s cave 0x%08x busy (another mod? there: %02x%02x%02x%02x%02x%02x%02x%02x): SKIPPED", g->key, l->rva,
+                   cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7]);
             g_why = "busy";
             return 0;
         }
