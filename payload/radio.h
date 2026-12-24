@@ -8,6 +8,9 @@
  * with radio_mode=car it only plays while you sit in a vehicle.
  *   music:   /data/vi-patch/radio/ (subfolders = playlists) or USB:/radio/
  *   control: UDP 127.0.0.1:9112 (next, prev, pause, resume, vol N, mode car|always, status, stop)
+ * Without a file tv.txt in the music folder the player does not use its speaker service: it hands
+ * the music to VI-Patch's own code in the game, which this ELF does not have, and nothing is heard.
+ * So tv.txt is there while the player starts (it looks once) and gone again after, for VI-Patch.
  * Not the in-game "Custom" station of the radio wheel: the player plays next to
  * the game, so set the game radio to Off while it plays.
  * Included by main.c. */
@@ -34,7 +37,14 @@
 #endif
 #define XP_RADIO_DELAY_MS 15000ul
 
-static struct { uint32_t pid; int started; } rdo;
+#define XP_RADIO_REPORT_MS 30000ul
+#define XP_RADIO_TV XP_RADIO_DIR "/tv.txt"
+
+static struct { uint32_t pid; int started, own_tv; unsigned long t0; } rdo;
+
+/* The player finds out itself whether you sit in a vehicle, but only knows where to look on the
+ * older build. On the newer one mode=car would stay silent for good. */
+static int rd_always(void) { return g_radio_mode || B3; }
 
 static int rd_is_audio(const char *n) {
     const char *d = strrchr(n, '.');
@@ -121,7 +131,7 @@ static void rd_write_txt(void) {
     buf[n] = 0;
     o = (size_t)snprintf(out, sizeof(out),
                          "# Written by VIREE VI (config.txt: custom_radio, radio_volume, radio_mode)\n"
-                         "mode=%s\nvolume=%u\nautostart=1\n", g_radio_mode ? "always" : "car", g_radio_vol);
+                         "mode=%s\nvolume=%u\nautostart=1\n", rd_always() ? "always" : "car", g_radio_vol);
     for (char *l = buf; *l && o < sizeof(out) - 300;) {
         char *e = strchr(l, '\n');
         size_t len = e ? (size_t)(e - l) + 1 : strlen(l);
@@ -171,19 +181,43 @@ static int rd_start(const char *why) {
         while (rd_running() && elapsed_ms() - t < 2000ul) usleep(50000);
     }
     rd_write_txt();
+    if (access(XP_RADIO_TV, F_OK)) {
+        FILE *f = fopen(XP_RADIO_TV, "w");
+        if (f) { fputs("VIREE VI: play through the speaker service\n", f); fclose(f); rdo.own_tv = 1; }
+        else logmsg("WARN", "radio: " XP_RADIO_TV " cannot be written: the player will be silent");
+    }
+    if (B3 && !g_radio_mode) logmsg("INFO", "radio: newer game update: the player can't see vehicles there, it plays everywhere");
     if (rd_to_loader()) {
         FILE *f = fopen(XP_DATA_DIR "/vi-radio.elf", "wb");
         if (f) { fwrite(vi_radio_elf, 1, vi_radio_elf_len, f); fclose(f); }
         logmsg("WARN", "radio: ELF loader 127.0.0.1:%u not reachable: send " XP_DATA_DIR "/vi-radio.elf yourself", XP_LOADER_PORT);
         return -1;
     }
-    logmsg("OK", "radio: player started (%s, %d songs, mode %s, volume %u)", why, songs, g_radio_mode ? "always" : "car",
+    logmsg("OK", "radio: player started (%s, %d songs, mode %s, volume %u)", why, songs, rd_always() ? "always" : "car",
            g_radio_vol);
+    rdo.t0 = elapsed_ms() | 1ul;
     return 0;
+}
+
+/* Some time after a start: what the player says itself, into our log. */
+static void rd_report(void) {
+    char l[200], keep[12][200], st[256];
+    int n = 0;
+    FILE *f = fopen(XP_RADIO_DIR "/radio.log", "r");
+    while (f && fgets(l, sizeof(l), f)) {
+        l[strcspn(l, "\r\n")] = 0;
+        if (l[0]) memcpy(keep[n++ % 12], l, sizeof(l));
+    }
+    if (f) fclose(f);
+    rd_status(st, sizeof(st));
+    logmsg(st[0] ? "INFO" : "WARN", "radio: player %s", st[0] ? st : "does not answer");
+    for (int i = n > 12 ? n - 12 : 0; i < n; i++) logmsg("INFO", "radio.log: %s", keep[i % 12]);
+    if (rdo.own_tv) { remove(XP_RADIO_TV); rdo.own_tv = 0; }
 }
 
 /* Once per game, 15 s after attach: (re)start the player. */
 static void radio_tick(uint32_t pid, unsigned long now) {
+    if (rdo.t0 && now - rdo.t0 >= XP_RADIO_REPORT_MS && now >= rdo.t0) { rdo.t0 = 0; rd_report(); }
     if (rdo.pid != pid) { rdo.pid = pid; rdo.started = 0; }
     if (rdo.started || now - g_attach_ms < XP_RADIO_DELAY_MS) return;
     rdo.started = 1;

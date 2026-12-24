@@ -158,7 +158,7 @@ static void web_radio_keys(const char *body) {
     }
     if ((p = strstr(body, "radio_mode=")) && (p == body || p[-1] == '\n')) {
         g_radio_mode = !strncmp(p + 11, "always", 6);
-        rd_cmd(g_radio_mode ? "mode always" : "mode car");
+        rd_cmd(rd_always() ? "mode always" : "mode car");
     }
     if ((p = strstr(body, "custom_radio=")) && (p == body || p[-1] == '\n')) {
         uint32_t on = p[13] == '1';
@@ -370,7 +370,7 @@ static void web_radio(int fd, const char *q) {
         cfg_set("radio_volume", b);
     } else if (web_q(q, "mode", v, sizeof(v))) {
         g_radio_mode = !strcmp(v, "always");
-        rd_cmd(g_radio_mode ? "mode always" : "mode car");
+        rd_cmd(rd_always() ? "mode always" : "mode car");
         cfg_set("radio_mode", g_radio_mode ? "always" : "car");
     } else if (web_q(q, "c", v, sizeof(v))) {
         if (!strcmp(v, "start")) {

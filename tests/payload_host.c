@@ -411,6 +411,13 @@ int main(void){
     CHECK(got==(long)vi_radio_elf_len && got==559144, "radio: the whole vi-radio.elf (559144 bytes) reached the loader");
     char rt[512]={0}; FILE *tf=fopen("/tmp/xp_host_radio/radio.txt","r"); fread(rt,1,sizeof rt-1,tf); fclose(tf);
     CHECK(strstr(rt,"mode=car\n") && strstr(rt,"volume=70\n") && strstr(rt,"autostart=1\n") && strstr(rt,"shuffle=1\n"), "radio: radio.txt written (car, 70, autostart, shuffle)");
+    CHECK(!access(XP_RADIO_TV,F_OK) && rdo.own_tv && rdo.t0, "radio: tv.txt there while the player starts (speaker service, not VI-Patch's code in the game)");
+    { FILE *lf=fopen("/tmp/xp_host_radio/radio.log","w"); for(int i=0;i<20;i++) fprintf(lf,"line %d\n",i); fclose(lf);
+      unsigned long t=rdo.t0; uint32_t sp=rdo.pid; rdo.started=1; radio_tick(sp,t+29000); CHECK(!access(XP_RADIO_TV,F_OK), "radio: tv.txt kept for 30 s");
+      radio_tick(sp,t+30000); CHECK(access(XP_RADIO_TV,F_OK) && !rdo.t0 && !rdo.own_tv, "radio: then radio.log shown and our tv.txt removed");
+      FILE *uf=fopen(XP_RADIO_TV,"w"); fclose(uf); rdo.t0=1; rd_report(); CHECK(!access(XP_RADIO_TV,F_OK), "radio: the user's own tv.txt is kept"); remove(XP_RADIO_TV); rdo.t0=0; rdo.started=0;
+      int gb=g_build; g_build=3; rd_write_txt(); char r3[512]={0}; FILE *f3=fopen("/tmp/xp_host_radio/radio.txt","r"); fread(r3,1,sizeof r3-1,f3); fclose(f3); g_build=gb;
+      CHECK(strstr(r3,"mode=always\n") && !strstr(r3,"mode=car"), "radio: newer build plays everywhere (no vehicle detection in the player)"); rd_write_txt(); }
     /* web server */
     g_running=1; CHECK(web_start()==0, "web: server started");
     #define HTTP(req, out) do{ int c=socket(AF_INET,SOCK_STREAM,0); struct sockaddr_in w={0}; w.sin_family=AF_INET; w.sin_port=htons(18095); \
