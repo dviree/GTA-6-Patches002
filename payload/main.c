@@ -113,8 +113,8 @@ static uint32_t g_rain = 1, g_water = 0;
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
 static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
-/* radio_station: the music as a station on the radio wheel (station.h), off */
-static uint32_t g_station = 0;
+/* radio_station: the music as a station on the radio wheel (station.h), on */
+static uint32_t g_station = 1;
 /* pro_auto: on a PS5 Pro the PSSR sky flash fix is applied too (fg.h xp_is_pro) */
 static uint32_t g_pro_auto = 1;
 static int xp_is_pro(void);
@@ -167,7 +167,7 @@ static void config_defaults(void) {
     g_snow = 1; g_snow_lv = 3;
     g_rain = 1; g_water = 0;
     g_auto_update = 1;
-    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 0;
+    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
     g_pro_auto = 1;
 }

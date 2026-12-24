@@ -76,10 +76,14 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define H64(a) (*(uint64_t*)(HI+((a)-HIB)))
 static int station_tests(void){ int fails=0;
     /* ---- the station on the radio wheel (station.h), both builds ---- */
-    { config_defaults(); CHECK(g_station==0, "station: off by default"); config_save(); cfg_update("radio_station=1\n"); config_load(); CHECK(g_station==1, "station: radio_station read back"); }
+    { config_defaults(); CHECK(g_station==1, "station: on by default"); config_save(); cfg_update("radio_station=0\n"); config_load(); CHECK(g_station==0, "station: radio_station read back"); }
     { uint8_t *pl=malloc(vi_radio_elf_len); memcpy(pl,vi_radio_elf,vi_radio_elf_len); int d=0;
       CHECK(!st_player3(pl,vi_radio_elf_len), "station: the player has the 22 known addresses"); for(size_t i=0;i<vi_radio_elf_len;i++) d+=pl[i]!=vi_radio_elf[i];
       CHECK(d>40 && d<=88 && st_player3(pl,vi_radio_elf_len), "station: only those are changed, and only once"); free(pl); }
+    { g_build=2; g_station=1; g_radio=1; memset(&st,0,sizeof st); system("rm -rf /tmp/xp_host_radio"); g_attach_ms=0; unsigned long T=20000; int r=0;
+      for(int q=0;q<15;q++) r|=st_tick(60,0,T+=1000); CHECK(!r && st.state==ST_OFF && !strcmp(st_text(),"nomusic"), "station: no songs: not put on the wheel");
+      mkdir("/tmp/xp_host_radio",0777); FILE *mm=fopen("/tmp/xp_host_radio/s.mp3","w"); fputs("x",mm); fclose(mm);
+      for(int q=0;q<11;q++) r+=st_tick(60,0,T+=1000); CHECK(r==1 && st.state==ST_WAIT, "station: songs uploaded while the game runs: goes on, player started once"); }
     for (int bb=2;bb<=3;bb++) {
       char tm[160]; 
       #define SAY(x) (snprintf(tm,sizeof tm,"station %d: %s",bb,x),tm)
@@ -471,7 +475,7 @@ int main(void){
       while((r=read(c,b,sizeof b))>0) t+=r;
       FILE *o=fopen("/tmp/xp_host_loader.txt","w"); fprintf(o,"%ld %d",t,b[1]=='E'); fclose(o); _exit(0); }
     close(ls);
-    g_radio_vol=70; g_radio_mode=0;
+    g_radio_vol=70; g_radio_mode=0; g_station=0; /* the usual way, not as a station */
     CHECK(rd_start("test")==0, "radio: player sent to the loader");
     waitpid(ch,0,0);
     long got=0; int elf=0; FILE *lf=fopen("/tmp/xp_host_loader.txt","r"); fscanf(lf,"%ld %d",&got,&elf); fclose(lf);

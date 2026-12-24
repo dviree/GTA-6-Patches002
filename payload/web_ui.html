@@ -85,7 +85,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
     <div class="row"><label>Radio på<small>Startar spelaren 15 s efter att spelet startat</small></label><input type="checkbox" class="sw" id="r_on" onchange="saveKeys({custom_radio:this.checked?1:0})"></div>
     <div class="row"><label>Spelas<small>I bil = pausar till fots</small></label>
       <select id="mode" onchange="rset('mode',this.value)"><option value="car">I bil</option><option value="always">Överallt</option></select></div>
-    <div class="row"><label>Egen station i bilradion (test)<small id="ststate">Din musik blir stationen VIREE VI, sist på radiohjulet</small></label><input type="checkbox" class="sw" id="r_st" onchange="saveKeys({radio_station:this.checked?1:0})"></div>
+    <div class="row"><label>Egen station i bilradion<small id="ststate">Din musik blir stationen VIREE VI, sist på radiohjulet</small></label><input type="checkbox" class="sw" id="r_st" onchange="saveKeys({radio_station:this.checked?1:0})"></div>
     <div class="bar"><button class="btn sec" onclick="rc('start')">Starta om spelaren</button>
       <span class="dim" id="rhint"></span></div>
   </div>
@@ -185,7 +185,7 @@ async function status(){try{const s=await (await api('/api/status')).json();
  const m=/^(playing|paused) (\d+)\/(\d+) vol (\d+) mode (\w+) ?(.*)$/.exec(s.radio||'');
  if(m){playing=m[1]=='playing';$('title').textContent=m[6]||'–';$('rstate').textContent=(playing?'Spelar':'Pausad')+' · låt '+m[2]+' av '+m[3]+(m[5]=='car'?' · bara i bil':'')}
  else{playing=false;$('title').textContent='–';$('rstate').textContent=s.radio_on?(s.songs?'Spelaren är inte igång (startar när spelet går)':'Inga låtar uppladdade'):'Radio av'}
- const T={off:'Din musik blir stationen VIREE VI, sist på radiohjulet',waiting:'Väntar på spelets stationer',ready:'✓ Klar: välj VIREE VI, sist på radiohjulet',playing:'✓ Spelar i bilradion'};
+ const T={off:'Din musik blir stationen VIREE VI, sist på radiohjulet',waiting:'Väntar på spelets stationer',ready:'✓ Klar: välj VIREE VI, sist på radiohjulet',playing:'✓ Spelar i bilradion',nomusic:'Ingen musik än: ladda upp låtar nedan'};
  $('ststate').textContent=T[s.station]||'✕ Gick inte, musiken spelas som vanligt: '+s.station;
  $('pp').textContent=playing?'⏸':'▶'}catch(e){}}
 async function songs(){try{const s=await (await api('/api/songs')).json();
