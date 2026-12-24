@@ -108,16 +108,92 @@ if len(sys.argv)>2:
         r=autosave('Autosave Every 5 Minutes',lbl,**kw); print('  %-14s regs preserved=%s xmm0-7 preserved=%s'%(lbl,r['regs'],r['xmm']))
     x=x_saved
 
-# ---------------- Smooth steering ----------------
-print('== Smooth steering')
-def f2i(v): return struct.unpack('<I',struct.pack('<f',v))[0]
-def i2f(v): return struct.unpack('<f',struct.pack('<I',v&0xffffffff))[0]
+# ---------------- Max Focus ----------------
+def stat_cheat(name, hook, ret, fields, value, entry_flags):
+    uc=new_uc()
+    for a,b in entry(name): uc.mem_write(a,b)
+    PT=0x20000000; CH=0x20001000; STRIDE=0x400
+    q(uc,0xb543d30,PT); q(uc,PT,CH); d(uc,PT+8,STRIDE)
+    objs=[]
+    for c in range(2):
+        base=CH+c*STRIDE; q(uc,base+8,1)
+        for i,f in enumerate(fields):
+            o=0x20010000+c*0x1000+i*0x100; q(uc,base+f,o); d(uc,o+0x2c,10); objs.append(o)
+    def setstat(u,r): d(u,r['rdi']+0x2c,r['rsi'])
+    st=Stubs(uc,{0x1e4aa80:setstat})
+    rsp=0x7f080000  # ASSUMED 16-byte aligned at the hook point
+    init,xm=seed(uc,rsp,entry_flags)
+    uc.emu_start(hook, ret, count=100000)
+    out={k:uc.reg_read(GPR[k]) for k in GPR}
+    vals=[rd(uc,o+0x2c) for o in objs]
+    return dict(init=init,out=out,xm=xm,uc=uc,vals=vals,rsp=uc.reg_read(UC_X86_REG_RSP),flags=uc.reg_read(UC_X86_REG_EFLAGS),calls=len(st.calls),mis=st.misaligned)
+print('== Max Focus')
+for fl in (0x246,0x283):
+    r=stat_cheat('Max Focus',0x23fb09e,0x23fb0a5,(0x40,0x130),75,fl)
+    print('  entry flags %#x -> exit flags %#x, stats %s'%(fl,r['flags']&0x8d5,r['vals']))
+check(r['vals']==[75]*4, 'focus: both stats x 2 characters set to 75')
+keep=[k for k in GPR if k!='rcx']
+check(all(r['out'][k]==r['init'][k] for k in keep) and r['out']['rcx']==r['init']['rsi'] and r['rsp']==0x7f080000, 'focus: GPRs preserved, replayed mov rcx,rsi correct')
+check(r['uc'].reg_read(XMM[5])==0, 'focus: replayed vxorps xmm5 correct')
+check((r['flags']&0x8d5)==(0x283&0x8d5), 'focus: CPU flags preserved (original instructions do not change flags)')
+check(not r['mis'], 'focus: calls 16-byte aligned (if rsp is aligned at the hook)')
+check(all(r['uc'].reg_read(XMM[i])==r['xm'][i] for i in (0,1,2,3,4,6,7)), 'focus: other xmm0-7 preserved across the game calls')
+
+# ---------------- Remove Regional Censorship ----------------
+print('== Remove Regional Censorship')
+for edi in (0x0, 0x40000, 0xffffffff, 0x12345678):
+    uc=new_uc(); uc.mem_map(0x08870000,0x20000)
+    for a,b in entry('Remove Regional Censorship'): uc.mem_write(a,b)
+    init,xm=seed(uc,0x7f080000); uc.reg_write(UC_X86_REG_RDI,edi)
+    uc.emu_start(0x0887b8a4,0x0887b8ac,count=1000)
+    ecx=uc.reg_read(UC_X86_REG_RCX)
+    check(ecx==((edi|0x1000)&0xfffbffff), 'censorship: edi=%#010x -> ecx=%#010x, back at 0x0887b8ac'%(edi,ecx))
+
+# ---------------- Max Relationship / Max Criminal Profile ----------------
 def map_pages(uc, addrs):
     have=[(s,e) for s,e,_ in uc.mem_regions()]
     for a in addrs:
         pg=a & ~0xffff
         if not any(s<=pg<=e for s,e in have):
             uc.mem_map(pg,0x10000); have.append((pg,pg+0xffff))
+TR_PAGES=[0x0b194ba0,0x0e0dbcb0,0x0c71f340,0x0eab6f10,0x0e0ece80,0x0e0ecde8,0x04895f8b,0x01c3a540,0x070afbc0,0x070add50,0x00401000,0x03e66910,0x01a42400,0x01a42630]
+def trainer(name, start, end, eax_from_call=None, eax_in=None, full=True):
+    uc=new_uc(); map_pages(uc,TR_PAGES)
+    for nm in ('Max Relationship','Max Criminal Profile'):
+        for a,b in entry(nm): uc.mem_write(a,b)
+    R=0x20001000;P2=0x20002000;S=0x20003000
+    if full:
+        d(uc,0x0b194ba0,0x30003); q(uc,0x0e0dbcb0,R); uc.mem_write(R+0x30,b'\3'); q(uc,R+0x20,P2); d(uc,P2+0x21c,0xae2449ef)
+        q(uc,S,0); q(uc,0x0c71f340,S); d(uc,S+0x194,2); d(uc,S+0x17c,50); d(uc,S+0x188,100)
+    got={}
+    def setrel(u,r):
+        got['rel']=struct.unpack('<Q',u.mem_read(struct.unpack('<Q',u.mem_read(r['rdi'],8))[0],8))[0]
+    lock=[]
+    st=Stubs(uc,{0x01c3a540:lambda u,r:eax_from_call, 0x070afbc0:setrel,
+                 0x00401050:lambda u,r:lock.append('lock'), 0x00401000:lambda u,r:lock.append('unlock')})
+    init,xm=seed(uc,0x7f080000)
+    if eax_in is not None: uc.reg_write(UC_X86_REG_RAX,eax_in)
+    uc.emu_start(start,end,count=100000)
+    return dict(rax=uc.reg_read(UC_X86_REG_RAX),rsp=uc.reg_read(UC_X86_REG_RSP),got=got,lock=lock,mis=st.misaligned,
+                keep=all(uc.reg_read(GPR[k])==init[k] for k in ('rbx','rbp','r12','r13','r14','r15')))
+print('== Max Relationship')
+r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=1)
+check(r['got'].get('rel')==100 and r['rax']&0xffffffff==1 and r['rsp']==0x7f080000 and r['keep'] and not r['mis'],
+      'relationship: score 50 -> setter called with 100, eax=1 kept, stack/callee-saved ok, calls aligned')
+r=trainer('Max Relationship',0x04895f8b,0x04895f90,eax_from_call=0)
+check(not r['got'] and r['rax']&0xffffffff==0 and r['rsp']==0x7f080000, 'relationship: other game state (eax=0) -> untouched')
+print('== Max Criminal Profile')
+for eax,al in ((0,1),(2,0)):
+    r=trainer('Max Criminal Profile',0x04895f90,0x04895f96,eax_in=eax,full=False)
+    check(r['rax']&0xff==al and r['rsp']==0x7f080000 and not r['lock'], 'criminal profile: eax=%d -> replayed cmp/setne gives al=%d, no side effects'%(eax,al))
+r=trainer('Max Criminal Profile',0x04895f90,0x04895f96,eax_in=1)
+check(r['lock']==['lock','unlock'] and r['rax']&0xff==1 and r['rsp']==0x7f080000 and r['keep'] and not r['mis'],
+      'criminal profile: takes and releases the game lock, restores eax, stack/callee-saved ok, calls aligned')
+
+# ---------------- Smooth steering ----------------
+print('== Smooth steering')
+def f2i(v): return struct.unpack('<I',struct.pack('<f',v))[0]
+def i2f(v): return struct.unpack('<f',struct.pack('<I',v&0xffffffff))[0]
 def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25, game=None):
     uc=new_uc(); map_pages(uc,[0x8812d3e,0xe463630,0xebc5f00,0xe0dbcb0,0xe0ece4c])
     for a,b in entry('Smooth steering'):

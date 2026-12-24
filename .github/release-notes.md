@@ -3,7 +3,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 ## Download
 **`VIREE_VI.elf`**: the same patches as a PS5 payload plus Markov weather (the weather changes every few minutes in natural steps). Also has ViceTuner's 120 Hz output as a plain patch. Load the ELF **before** you start the game (needed for 120 Hz). Config in `/data/viree_vi/config.txt`, log in `/data/viree_vi/viree_vi.log`. Use the ELF or the XML, not both. New in the ELF: **Real Snow** from Pouya's CustomPatch v1.6.0-test (snowfall, snow on the ground and snow weather FX; `weather_snow=1`, `snow_intensity=1..3`), a **Crash Guard** that turns snow off if the game crashes within 60 s, **auto update** through PS5 Payload Manager's Payload API when the ELF is installed from our Payload Manager source, and **visible weather**: the weather type is held directly as in Pouya's CustomPatch, with 13 weathers for `weather_lock` (hurricane, thunderstorm, sandstorm, fog …) `weather_hold_hours=48` game hours per weather, a **web UI** on `http://<PS5 IP>:8095/` (radio, song upload, weather, patches, log) and **Custom radio**: your own music while you drive, with VI-Patch's radio player (songs in `/data/vi-patch/radio/`; set the game radio to Off).
 
-**New in v2.0.3:** Autosave moved to a spot fewer other packs use (it could be skipped with "used by another mod"). **Max Strength, Max Cardio and Max Focus are removed.** New test, off by default: **`radio_station=1`** makes your music a station on the car radio's wheel (VIREE VI, last on the wheel), from Leonida Enhanced Edition by lowbit, built on VI-Patch by ZiZc3. Not confirmed on a console yet.
+**New in v2.0.3:** Autosave moved to a spot fewer other packs use (it could be skipped with "used by another mod"). **Max Strength and Max Cardio are removed.** New test, off by default: **`radio_station=1`** makes your music a station on the car radio's wheel (VIREE VI, last on the wheel), from Leonida Enhanced Edition by lowbit, built on VI-Patch by ZiZc3. Not confirmed on a console yet.
 
 **New in v2.0.2: new name, VIREE VI** (was GTAVI XML Patch). The ELF is now `VIREE_VI.elf` and has a new id in PS5 Payload Manager, so an older copy does **not** update to it by itself: install VIREE VI once and remove the old entry. Your settings move from `/data/gtavi_xml/` to `/data/viree_vi/` at the first start. `PPSA38500.xml` keeps its file name (PS Patch System needs it).
 
@@ -37,6 +37,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | No clothing (D-pad Down + R3) | 2.2 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | First person (R3 + D-pad Right) | 1.0 | ZiZc3 ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
 | Smooth steering | 1.1 | Diner0l ([GTA6-Car-Smooth-Control](https://github.com/Diner0l/GTA6-Car-Smooth-Control), MIT), hot-wiring fix by lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
+| Max Focus (75) | 1.3 | GeeOhGee, TeeKay87, ported and hardened |
 | Max Relationship | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | Max Criminal Profile | 1.0 | GTA6-PS5-Web-Trainer (relocated) |
 | Sky and side-lighting fix | 1.2.1 | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)) |

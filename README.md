@@ -37,6 +37,8 @@ VIREE VI is a set of patches for Grand Theft Auto VI, made for [PS Patch System]
 - **First person** *(v1.0, by ZiZc3, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: press **R3 + D-pad Right** to switch between first and third person. VI-Patch's original code and addresses, unchanged.
 - **Smooth steering** *(v1.1, by [Diner0l](https://github.com/Diner0l/GTA6-Car-Smooth-Control), MIT; hot-wiring fix by [lowbit](https://github.com/lowbit/leonida-enhanced-edition))*: hot-wiring and the game's other stick games get the normal stick; in a vehicle the left stick steers gently around the centre and harder towards the edge (curve `x·(0.4 + 0.6·x²)`); full lock is unchanged and nothing changes on foot. The original code, moved to `0x09369380` (its own spot collides with Max Criminal Profile), with its four absolute addresses rewritten as rip-relative `lea`s. It keeps 0x14 bytes of state at `0x0ebc5f00`.
 
+- **Max Focus** *(by GeeOhGee and TeeKay87, ported from the [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection))*: sets Focus to 75 for Jason and Lucia (the value the original cheat uses). Source in [`asm/statcheat.s`](asm/statcheat.s). Don't use the same cheat from a cheat menu at the same time.
+
 - **Max Relationship** *(from GTA6-PS5-Web-Trainer, via deFIATer's Miami pack)*: sets the relationship score to its maximum.
 
 - **Max Criminal Profile** *(from GTA6-PS5-Web-Trainer, via deFIATer's Miami pack)*: sets your profile to Professional.
@@ -66,7 +68,7 @@ The same patches as the XML, as a PS5 payload, plus **Markov weather**: every fe
 
 - Load `VIREE_VI.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
 - Config: `/data/viree_vi/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/viree_vi/viree_vi.log`.
-- On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile, Smooth steering. Everything else is off until you turn it on.
+- On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Max Focus, Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile, Smooth steering. Everything else is off until you turn it on.
 - 120 Hz output taken from ViceTuner v1.32 (HSgod), as plain byte patches (no ViceTuner code runs): `refresh_hz=auto` (HDMI 120 Hz if the TV supports it, else 60 Hz; `120` does the same; `60` turns it off). Load the ELF before you start the game: it freezes the game for a moment at launch to put ViceTuner's sceVideoOutOpen wrapper in place. The FPS cap and internal resolution settings (`fps`, `res_pct`) are gone: the game keeps its own values. If you use ViceTuner or FGNG for those, set `refresh_hz=60` next to ViceTuner; next to FGNG the ELF leaves 120 Hz alone by itself.
 - Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone).
 - **Real Snow** (ported from Pouya's GTAVI CustomPatch v1.6.0-test, on by default): snowfall, snow on the ground, grass and roads, and snow weather FX. `weather_snow=1` on, `0` off; `snow_intensity=1` light, `2` normal, `3` heavy (default). Both can be changed while you play (read every 5 s); turning it off puts every game value back. Starts 20 s after the game is attached. Log lines: `snow: ON`, `snow: ground stage 1/2/3`.
@@ -116,6 +118,7 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches and Mandy replaces Lucia, reference patch format and layout, and the radio player `vi-radio.elf` (with **[lowbit](https://github.com/lowbit)**; decoders from dr_libs by mackron and stb_vorbis by Sean Barrett)
 - **[Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)** by lowbit: the radio station in the car (`asm/station.c`, `payload/station.h`), on top of ZiZc3's work in VI-Patch
 - **Criminal**, **Raul**, **[HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6)**, **[OverkillLabs3](https://github.com/OverkillLabs3)**, **[Eizovoid](https://github.com/Eizovoid/gta-vi-ps5-patches)**: the performance and visual patches
+- **GeeOhGee** & **[TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection)**: Max Focus
 - **GTA6-PS5-Web-Trainer**: Max Relationship and Max Criminal Profile
 - **[SoftCastleCode](https://github.com/SoftCastleCode)**: Mandy on loaded saves
 - **[idarius](https://github.com/idarius)** & **[TaPiOn-](https://github.com/TaPiOn-)**: findings behind the Weather fix

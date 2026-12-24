@@ -80,6 +80,12 @@
       <Line Type="bytes" Address="0x08812d39" Value="e94266b500" />
     </PatchList>
   </Metadata>
+  <Metadata Title="VIREE VI" Name="Max Focus" Note="Sets Focus to 75 for Jason and Lucia. Ported from the HEN Cheats Collection." Author="GeeOhGee, TeeKay87" PatchVer="1.3" AppVer="mask" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x0936b630" Value="488d6424809c554889e55051525657415041514152415353415441554883e4c04881ec00040000fc488dbc240002000031c06a0859f348ab6a075831d2480fae2424488b05b7861d024885c07434488b184885db742c448b60086a02415d48837b08007415488b7b40e84a000000488bbb30010000e83e0000004c01e341ffcd75dc6a075831d2480fae2c24488d65a0415d415c5b415b415a415941585f5e5a59585d9d488da424800000004889f1c5d057ede9bdf908f94885ff7410837f2c4b740abe4b000000e983f3adf8c3" />
+      <Line Type="bytes" Address="0x023fb09e" Value="e98d05f7069090" />
+    </PatchList>
+  </Metadata>
   <Metadata Title="VIREE VI" Name="Close game fix" Note="Fixes the hang and the CE-108255-1 error when you close the game from the PS menu after loading a save. Made by Eizovoid." Author="Eizovoid" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x069743b2" Value="01" />

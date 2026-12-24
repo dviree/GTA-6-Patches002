@@ -383,6 +383,22 @@
     "RESUME": "0x064892d6"
    }
   },
+  "max_focus": {
+   "source": "asm/statcheat.s; addresses matched 2026-12-23 between the two builds' eboot.bin (tools/match_builds.py)",
+   "src": "statcheat.s",
+   "defs": [
+    "FOCUS"
+   ],
+   "cave": "0x08ecb200",
+   "hook": "0x01fab7de",
+   "hook_len": 7,
+   "hook_orig": "4889f1c5d057ed",
+   "syms": {
+    "SETSTAT": "0x019d09a0",
+    "CHARTAB": "0x0b09fc20",
+    "RET": "0x01fab7e5"
+   }
+  },
   "smooth_steering": {
    "source": "Diner0l/GTA6-Car-Smooth-Control (MIT), with the hot-wiring fix of Leonida Enhanced Edition 2.1 (asm/smooth_steer.s)",
    "src": "smooth_steer.s",

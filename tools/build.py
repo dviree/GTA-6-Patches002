@@ -38,6 +38,8 @@ PATCHES = [
                    F_SAVE=0x06974EF0, RESUME=0x06974F76)),
     dict(name='Smooth steering', src='smooth_steer.s', cave=0x09369380, hook=0x08812D39, hook_len=5,
          syms=dict(PAD0=0x0E463630, STATE=0x0EBC5F00, PED=0x0E0DBCB0, POOL=0x0E0ECE4C, RET=0x08812D3E)),
+    dict(name='Max Focus', src='statcheat.s', defs=['FOCUS'], cave=0x0936B630,
+         hook=0x023FB09E, hook_len=7, syms=dict(SETSTAT=0x01E4AA80, CHARTAB=0x0B543D30, RET=0x023FB0A5)),
     dict(name='Max Relationship', blob='max-relationship.json', cave=0x0936AD20,
          hook=0x04895F8B, hook_len=5),
     dict(name='Max Criminal Profile', blob='max-criminal-profile.json', cave=0x0936A940,

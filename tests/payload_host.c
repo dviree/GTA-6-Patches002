@@ -144,12 +144,12 @@ int main(void){
   g_refresh_hz=60;
   CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
-  CHECK(on==11, "config: 11 patches on by default");
+  CHECK(on==12, "config: 12 patches on by default");
   int n=apply_all(1,0);
-  CHECK(n==11, "apply: 11 patches applied on clean memory");
+  CHECK(n==12, "apply: 12 patches applied on clean memory");
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
-  CHECK(apply_all(1,0)==11, "apply: second pass reports already-applied");
+  CHECK(apply_all(1,0)==12, "apply: second pass reports already-applied");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
   { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();

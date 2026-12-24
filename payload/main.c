@@ -136,7 +136,7 @@ static char g_game_ver[16];
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
     "remove_regional_censorship", "autosave_every_5_minutes",
-    "close_game_fix", "skip_intro_logos",
+    "max_focus", "close_game_fix", "skip_intro_logos",
     "no_dark_edges", "no_motion_blur", "no_depth_of_field", "no_vignette",
     "max_relationship", "max_criminal_profile", "smooth_steering", NULL
 };
@@ -252,8 +252,7 @@ static int config_load(void) {
         else if (!strcmp(p, "rain_fix")) { g_rain = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
-                 !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
-                 !strcmp(p, "max_focus")) old_keys = 1; /* gone: the file is written again without them */
+                 !strcmp(p, "max_strength") || !strcmp(p, "max_cardio")) old_keys = 1; /* gone: the file is written again without them */
         else if (!strcmp(p, "refresh_hz")) {
             const char *q = eq + 1;
             while (*q == ' ' || *q == '\t') q++;
