@@ -4,7 +4,7 @@
 - `src/PPSA38500.xml` — shipped pack, 22 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
 - `src/01.002.002/`, `src/imported/` — files the user added on `main`; not part of releases.
 - `asm/` — hand-written sources: `autosave.s`, `censorship.s`, `statcheat.s` (defines STRENGTH/CARDIO/FOCUS; optional TRAP_ENTRY/TRAP_SET for diagnostics only).
-- `blobs/*.json` — finished machine code taken from other packs: smooth-steering, infinite-stamina, max-relationship, max-criminal-profile, no-clothing-npcs, first-person.
+- `blobs/*.json` — finished machine code taken from other packs: infinite-stamina, max-relationship, max-criminal-profile, no-clothing-npcs, first-person.
 - `tools/build.py` — assembles/relocates every generated patch into the XML, checks area and overlaps.
 - `tests/emulate.py` — emulator tests. `diagnostics/` — test XMLs sent to the user (not part of releases).
 - `.github/workflows/build.yml` — CI; publishes a release on a `v*` tag or a manual run with a version.
@@ -20,7 +20,7 @@
 | Mandy replaces Lucia 1.1 | VI-Patch | 0x09369700, 0x09369b80, 0x0936ac00 | 0x0153c28c, 0x0707c29b |
 | No clothing 2.2 (D-pad Down + R3) | VI-Patch | 0x09369580, 0x09369800, 0x0936a000, 0x0936a39e, 0x0936ae00 | 0x06038f5f, 0x0707c1fb |
 | First person 1.0 (R3 + D-pad Right) | VI-Patch | 0x093692e0 | 0x04fbe045 |
-| Smooth steering 1.0 | Diner0l (MIT), blob, abs2rip | 0x09369380 | 0x08812d39 |
+| Smooth steering 1.1 | asm/smooth_steer.s (Diner0l MIT + lowbit's hot-wiring fix) | 0x09369380 | 0x08812d39 |
 | Max Strength / Cardio / Focus | asm (HEN Cheats) | 0x0936ae80 / af60 / b630 (outside ViceTuner b400-b62f) | 0x023fb087 / 08e / 09e |
 | Max Relationship / Criminal Profile | blobs (Web-Trainer) | 0x0936ad20 / 0x0936a940 | 0x04895f8b / 0x04895f90 |
 | Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No lens flare, No Vignette | VI-Patch/Eizovoid, plain byte patches | none | various |
@@ -37,6 +37,8 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.2-test16 (branch, NOT released, ASK first): Smooth steering 1.1 on request: hot-wiring / stick games (component 0x47 +0x790 + 4*kind, state 1 or 2) keep the plain stick, from Leonida 2.1. Now asm/smooth_steer.s for both builds; the newer build's bytes are identical to Leonida's (moved to our cave). On the older build +0x790 is inferred from the same layout (0x10, 0x8a8, 0x8f8 are the same there), not seen in its code. Not tested on a console.
+- PAUSED, user interrupted while it was being planned: mission weather wins over Markov / weather_lock (user confirmed that is the Leonida line they meant). Plan: busy when target +0x330, hold +0x348, pin +0x34c, from/to +0x368/+0x36c or override +0x598 (offsets in WX_B) is set or the day offset (+0x2c0) moves without a clock jump; clear our freeze flag +0x350 while waiting; come back after 3 quiet polls; a lock unchanged for 24 game hours (3 if there since before our start) is a leftover. Ask before building.
 - v2.0.2-test15 (branch, NOT released, ASK first): user asked to bake in Rain fix (rain_fix=1) and Water Sun Fix (water_sun_fix=0): payload/rain.h (Leonida 976b991; older build's addresses from Leonida 1.2.0, rain variable 500 there / 504 on the newer build) and payload/water_sun.h (Diner0l 1.0.0 + Leonida's sliced search, ptwalk reads, mark file /data/viree_vi/water_sun.mark with a 60 s crash guard). Both live within 5 s, status in the web UI. Not tested on a console. User also asked what Leonida's mission-aware weather is: there the picked weather yields to a mission and returns after; our wx_hold clears script weather. Not built, offered.
 - v2.0.2-test14 (branch, NOT released, ASK first): web UI shows a status line under every patch (GET /api/patches, web_patches in web.h; state from g_ps set in apply_all, g_hz_why for 120 Hz; the wanted state is read from config.txt). The user picked only this from the list of ideas.
 - Repo renamed to dviree/VIREE-VI (2026-12-24), references updated in CLAUDE.md and repo.json. Old links redirect. A session attached under the old name must keep using dviree/GTA-6-Patches002 in `gh api`. repo.json url/details_url change at the next release.

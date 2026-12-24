@@ -339,18 +339,6 @@
   }
  },
  "relocate": {
-  "smooth_steering": {
-   "source": "Diner0l/GTA6-Car-Smooth-Control (MIT), as ported by Leonida Enhanced Edition (asm/smooth_steer.asm)",
-   "original_cave": "0x0e803700",
-   "code": "c5781343389c50515256488d059fc577ff4839c30f85e5000000488d355f010000837e04000f85d4000000488b05ce483fff4885c00f84c40000008b889c00000089ca81e200003e0081fa000006000f85aa00000081e1ffff0100488d151a5b40ff0faf0a83c147488b420c4885c00f848a0000000fb70c4881f9ffff0000747e488b521c4885d27475480faf8a7804000048038a700400004885c974618b5110488b81a8080000f6c220750d488b81f80800000fbae20b73454885c074408a503080e2fe80fa0275354883ec40c57e7f3424c57e7f7c24208b0685c07505b8cdcccc3e488d4b38e81c000000ff4608c57e6f3424c57e6f7c24204883c4405e5a59589de9f570b8f9c5796ef8b80000803fc5796ef0c4410a5cf7c50a5931c50a5931c4410a58f7c50a5931c57a1131c3",
-   "cave": "0x08ecae80",
-   "remap": {
-    "0x0e803880": "0x0dba3200"
-   },
-   "hook": "0x0838a8f9",
-   "hook_orig": "c578134338",
-   "hook_len": 5
-  },
   "max_relationship": {
    "source": "z777za/GTA6-PPSA01547-01.003.001-SHN (Max Affinity)",
    "original_cave": "0x08ec9800",
@@ -441,6 +429,21 @@
     "SETSTAT": "0x019d09a0",
     "CHARTAB": "0x0b09fc20",
     "RET": "0x01fab7e5"
+   }
+  },
+  "smooth_steering": {
+   "source": "Diner0l/GTA6-Car-Smooth-Control (MIT), with the hot-wiring fix of Leonida Enhanced Edition 2.1 (asm/smooth_steer.s)",
+   "src": "smooth_steer.s",
+   "cave": "0x08ecae80",
+   "hook": "0x0838a8f9",
+   "hook_orig": "c578134338",
+   "hook_len": 5,
+   "syms": {
+    "PAD0": "0x0df7fcb0",
+    "STATE": "0x0dba3200",
+    "PED": "0x0dbf8000",
+    "POOL": "0x0dc0927c",
+    "RET": "0x0838a8fe"
    }
   }
  }

@@ -233,7 +233,7 @@ check(uc.reg_read(UC_X86_REG_RSP)==0x7f080008-0x10 and out['rdx']==init['rsi'] a
 print('== Smooth steering')
 def f2i(v): return struct.unpack('<I',struct.pack('<f',v))[0]
 def i2f(v): return struct.unpack('<f',struct.pack('<I',v&0xffffffff))[0]
-def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25):
+def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25, game=None):
     uc=new_uc(); map_pages(uc,[0x8812d3e,0xe463630,0xebc5f00,0xe0dbcb0,0xe0ece4c])
     for a,b in entry('Smooth steering'):
         if a>=0x09360000:
@@ -245,6 +245,7 @@ def steering(rbx=0xe463630, vehicle=True, off=0, x=0.3, y=0.25):
     d(uc,0xe0ece4c,2); q(uc,0xe0ece58,TAB); uc.mem_write(TAB+0x49*2,struct.pack('<H',5)); q(uc,0xe0ece68,B)
     q(uc,B+0x478,0x1000); q(uc,B+0x470,B)
     COMP=B+5*0x1000; d(uc,COMP+0x10,0x20 if vehicle else 0); q(uc,COMP+0x8a8,VEH); q(uc,COMP+0x8f8,VEH); uc.mem_write(VEH+0x30,b'\x02')
+    if game: d(uc,COMP+0x790+4*game[0],game[1])                    # hot-wiring or another stick game: kind, state
     d(uc,0xebc5f04,off)                                            # state: +4 = "off"
     init,xm=seed(uc,0x7f080008,0x293)
     uc.reg_write(UC_X86_REG_RBX,rbx); init['rbx']=rbx
@@ -262,6 +263,9 @@ check(abs(sx-want)<1e-5 and abs(sy-0.25)<1e-6 and fr==1 and keep, 'steering: in 
 for lbl,kw in (('on foot',dict(vehicle=False)),('switched off in the state block',dict(off=1)),('another pad',dict(rbx=0xe463630+0x5c0))):
     sx,sy,fr,keep=steering(**kw)
     check(abs(sx-0.3)<1e-6 and abs(sy-0.25)<1e-6 and fr==0 and keep, 'steering: %s -> plain store of the stick, nothing changed, all state kept'%lbl)
+bad=[(k,st) for k in range(1,11) for st in range(6) for r in [steering(game=(k,st))]
+     if abs(r[0]-(0.3 if st in (1,2) else want))>1e-5 or r[2]!=(st not in (1,2)) or not r[3]]
+check(not bad, 'steering: hot-wiring and the other stick games (kinds 1-10) get the plain stick in states 1 and 2, the curve is back after'+(' BAD %s'%bad if bad else ''))
 sx,sy,fr,keep=steering(x=-1.0); check(abs(sx+1.0)<1e-6 and keep, 'steering: full lock stays -1.0')
 print('FAILS:',fails)
 sys.exit(1 if fails else 0)

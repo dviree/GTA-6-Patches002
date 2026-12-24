@@ -65,7 +65,7 @@ LINES = [
     ('max_criminal_profile', 0x064caa63, 'c5fa118044010000'),
     ('max_criminal_profile', 0x06bccb8a, '48638048010000'),
     ('smooth_steering', 0x0838a8f9, 'c578134338'),
-    ('smooth_steering', 0x08ecae80, 305),
+    ('smooth_steering', 0x08ecae80, 336),
     ('max_relationship', 0x0434a7db, 'e8305443fd'),
     ('max_relationship', 0x08ecad20, 205),
     ('remove_regional_censorship', 0x083f26a4, '89f981c900100000'),
