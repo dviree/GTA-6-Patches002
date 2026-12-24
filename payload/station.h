@@ -26,7 +26,7 @@
 #define ST_HASH   0xfd094486u
 #define ST_DONOR  0x914c61b6u /* hidden station whose icon is borrowed */
 #define ST_FX     0x0020283cu /* the station's effect: plays the left side on both */
-#define ST_TRIES  5
+#define ST_TRIES  30 /* one every 10 s: a long loading screen shows only part of the list */
 
 /* the four places in the game: pointers in tables (8 bytes) or the first bytes of a function */
 struct st_hook { const char *name; uint32_t at[2]; uint32_t orig_fn[2]; uint32_t len, code; uint8_t orig[8]; int must; };
@@ -359,7 +359,7 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (++st.stable < 10) return 0;
     st.stable = 0;
     if (st_find(cnt, wheel, &v)) {
-        logmsg("INFO", "radio station: hidden station not found in %u stations (%u on the wheel), try %u", cnt, wheel, st.tries + 1);
+        if (st.tries % 5 == 0) logmsg("INFO", "radio station: hidden station not found in %u stations (%u on the wheel), try %u", cnt, wheel, st.tries + 1);
         if (++st.tries >= ST_TRIES) { st_fail("the hidden station was not found"); return 1; }
         return 0;
     }
