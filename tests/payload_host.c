@@ -569,8 +569,23 @@ int main(void){
       CHECK(memcmp(MEM+L->rva,L->data,L->len)==0, "pro_auto: PS5 Pro -> PSSR sky flash fix applied");
       memset(MEM+L->rva,0,L->len); g_pro_auto=0; apply_all(1,0);
       CHECK(memcmp(MEM+L->rva,L->data,L->len)!=0, "pro_auto=0: not applied on a Pro"); g_pro_auto=1; xp_test_direct_mem=12438ll<<20; }
-    { system("rm -rf /tmp/xp_host_fgng; mkdir -p /tmp/xp_host_fgng"); FILE *xf=fopen(XP_FG_XML,"w"); fprintf(xf,"<Patch/>\n"); fclose(xf);
-      fg_remove_old_xml(); struct stat xs; CHECK(stat(XP_FG_XML,&xs)!=0, "FGNG: our old hand-over XML removed"); }
+    { /* the hand-over to FGNG */
+      #define RDF(p) ({ static char rb[65536]; memset(rb,0,sizeof rb); FILE *rf=fopen(p,"r"); if(rf){ fread(rb,1,sizeof rb-1,rf); fclose(rf);} rb; })
+      #define PUT(p,t) do { FILE *pf=fopen(p,"w"); fputs(t,pf); fclose(pf); } while(0)
+      system("rm -rf " XP_FG_DIR " " XP_FG_XML_DIR " " XP_PARAM_ROOT "/user/appmeta; mkdir -p " XP_FG_DIR "/state " XP_FG_XML_DIR " " XP_PARAM_ROOT "/user/appmeta/" XP_TITLE);
+      struct stat xs; config_defaults(); PUT(XP_FG_XML_OLD,"<Patch/>\n");
+      xp_test_fgng_running=0; fg_look(); PUT(XP_FG_XML,"x"); CHECK(fg_hand()==0 && stat(XP_FG_XML,&xs) && stat(XP_FG_XML_OLD,&xs), "hand-over: without FGNG no file (old ones removed)");
+      xp_test_fgng_running=1; fg_look(); CHECK(fg_hand()==-1 && stat(XP_FG_XML,&xs), "hand-over: game version not known -> nothing handed over");
+      PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.002.002\"}"); PUT(XP_FG_SET,"mode=2\nxml_patches=0\nfov=1\n");
+      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==13 && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 13 default patches, no AppVer");
+      CHECK(!strcmp(RDF(XP_FG_SET),"mode=2\nxml_patches=1\nfov=1\n"), "hand-over: FGNG's xml_patches 0 -> 1, the rest of its settings kept");
+      system("cp " XP_FG_XML " /tmp/xp_host_hand.xml");
+      PUT(XP_FG_SET,"xml_patches=2\n"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=2\n"), "hand-over: xml_patches=2 kept");
+      PUT(XP_FG_SET,"mode=1"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"mode=1\nxml_patches=1\n"), "hand-over: the setting added when it is not there");
+      PUT(XP_FG_SET,"xml_patches=0\n"); PUT(XP_FG_XML_DIR "/mine.xml","<Patch/>"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=0\n"), "hand-over: the player's own XML files are not switched on"); remove(XP_FG_XML_DIR "/mine.xml");
+      PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.003.001\"}"); fg_hand(); x=RDF(XP_FG_XML);
+      CHECK(strstr(x,"Address=\"0x068885d2\" Value=\"01\"") && !strstr(x,"0x069743b2"), "hand-over: the newer build's own addresses");
+      system("rm -rf " XP_PARAM_ROOT "/user/appmeta"); xp_test_fgng_running=0; fg_look(); fg_hand(); config_defaults(); config_save(); }
     { FILE *l=fopen("/tmp/xp_host_rot.log","w"); fprintf(l,"a\nb\nlast line before the crash\n"); fclose(l);
       char tl[XP_LOG_TAIL_LINES][256], sm[300]; int nt=0; int r=xp_log_rotate("/tmp/xp_host_rot.log",tl,&nt,sm,sizeof sm);
       struct stat rs; CHECK(r==0 && nt==3 && !strcmp(tl[2],"last line before the crash") && strstr(sm,"NOT end cleanly") && !stat("/tmp/xp_host_rot-prev.log",&rs) && stat("/tmp/xp_host_rot.log",&rs)!=0, "log: last run without end line -> kept as -prev.log, its last lines carried over");

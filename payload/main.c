@@ -206,8 +206,8 @@ static int config_save(void) {
                "radio_station=%u\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_station, g_web);
-    fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, this ELF writes its patches 45 s after the game\n"
-               "# starts and leaves refresh_hz below to it ---\n"
+    fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, our patches go in through it at the\n"
+               "# game's start and refresh_hz below is left to it ---\n"
                "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too\n"
                "pro_auto=%u\n\n", g_pro_auto);
     fprintf(f, "# --- 120 Hz output from ViceTuner v1.32 ---\n"
@@ -1242,8 +1242,8 @@ int main(void) {
                g_radio, g_station, g_web);
         logmsg("INFO", "start: patches on: %s", L ? list : "none");
     }
-    fg_remove_old_xml();
     fg_look();
+    fg_hand();
     notify_raw("VIREE VI v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
@@ -1260,7 +1260,11 @@ int main(void) {
         if (now - last_scan >= (pid ? 500ul : (g_fg_on ? 100ul : g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
-            if (!pid) fg_look();
+            if (!pid) {
+                int was = g_fg_on;
+                fg_look();
+                if (g_fg_on != was && !p) fg_hand();
+            }
             if (g_fg_on) fg_bb_tick();
             /* FGNG runs: it stops the game at its launch and writes its code then; this ELF
              * keeps out of the game until that is long done (test3 on hardware: both in the game at once at its
@@ -1282,6 +1286,7 @@ int main(void) {
             if (!pid && !p && !stat(XP_CONFIG_PATH, &cst) && cst.st_mtime != cfg_mtime) {
                 if (cfg_mtime) {
                     if (config_load() != 0) { config_defaults(); config_save(); }
+                    if (g_fg_on) fg_hand();
                 }
                 if (!stat(XP_CONFIG_PATH, &cst)) cfg_mtime = cst.st_mtime;
             }
