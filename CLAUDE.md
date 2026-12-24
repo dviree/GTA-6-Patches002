@@ -12,7 +12,7 @@ VIREE VI (was GTAVI XML Patch): PS Patch System XML patches for GTA VI on PS5 (`
 - Develop and push only on `claude/blissful-euler-cdn784`. No PR unless the user asks (they have asked before: "Gör det åt mig").
 - Commit trailers: `Co-Authored-By` and `Claude-Session` lines from the session reminder. No model ids in commits, PRs or code.
 - Releases: creating, editing, deleting releases and pushing tags is refused (HTTP 403) from this session. Use the workflow instead:
-  `gh api repos/dviree/GTA-6-Patches002/actions/workflows/build.yml/dispatches -X POST --input - <<<'{"ref":"main","inputs":{"version":"vX.Y.Z"}}'`
+  `gh api repos/dviree/VIREE-VI/actions/workflows/build.yml/dispatches -X POST --input - <<<'{"ref":"main","inputs":{"version":"vX.Y.Z"}}'`
   The version **must start with `v`**. The workflow only exists on `main`, so merge the branch first.
 
 ## Build and test
