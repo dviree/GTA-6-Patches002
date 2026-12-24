@@ -10,7 +10,14 @@
  *      bound and the ground/grass/road cover table gets full cover (stages 1-3).
  *   3. Weather types: the current weather types get the snow FX hashes and a snow
  *      amount pair (Pouya's "SnowVeh").
- * snow_intensity 1..3 (light, normal, heavy). Included by main.c. */
+ * snow_intensity 1..3 (light, normal, heavy). Included by main.c.
+ *
+ * Four things are from Dynamic Weather & Seasons 0.9.1 (kGierek, GPL-3.0, a PC mod):
+ *   - the pictures of the snow type are not among those the game loads, and then nothing
+ *     is drawn: it borrows those of the hail (sn_flakes);
+ *   - the hail jumps where it lands, a flake is to be gone there (sn_flakes);
+ *   - the ground cover is asked for again each second until the game has built it (sn_built);
+ *   - more cover on grass, slopes, trees and roofs (sn_fuller). */
 
 /* Newer build: from the code of both builds side by side (tools/match_builds.py and a second,
  * separate match). The offsets inside the game's objects are assumed unchanged. */
@@ -39,6 +46,9 @@
 #define SN_WCUR2   (B3 ? 0x0d6b278cu : 0x0d796d4cu)
 #define SN_H_SNOW  0x0b98d9aau
 #define SN_H_ALT   0xfa37e4e2u
+#define SN_H_HAIL  0x62f8544cu /* "hail_drop" */
+#define SN_KINDS   26u    /* precipitation types in the builds this is known for */
+#define SN_REC     0x110u /* one type in the particle settings (the shaders' copy) */
 #define SN_FX1     0x4da6041bu
 #define SN_FX2     0x1882400bu
 
@@ -52,7 +62,12 @@ static struct {
     uint8_t  sm_810;
     uint64_t g3_ptr, sm_ptr;
     unsigned long diag_ms;
-    uint8_t  g3_bak[0x68];
+    uint8_t  g3_bak[0x68], g3_new[0x68];
+    int      ticks, rechecks, built, sm_said;
+    int      fl_said;                      /* sn_flakes: why it does not apply was logged */
+    uint64_t fl_rec, fl_ent;               /* where our flakes are: settings record, table entry */
+    uint8_t  fl_rec_bak[SN_REC], fl_rec_new[SN_REC];
+    uint8_t  fl_ent_bak[0x5c], fl_ent_new[0x5c];
     uint64_t t_rate, t_cap, t_gate;
     float    t_rate_v[2], t_cap_v[2], t_gate_v, cap_orig1;
     uint64_t v_obj, v_tbl, v_have_ptr;
@@ -256,10 +271,48 @@ static void sn_weather_types(uint32_t pid, uint64_t base, int on, uint32_t lv) {
     sn_vp_restore(pid, keep, nkeep);
 }
 
+/* The ground cover's look: 13 numbers for the terrain, then the same 13 for all else. With the
+ * game's own only what is almost level gets white. 0 if the numbers are not as known. */
+static int sn_fuller(uint8_t *look) {
+    float f[26];
+    memcpy(f, look, sizeof(f));
+    if (!(f[0] == 1.0f && f[6] > 0.0f && f[6] <= 1.0f && f[10] > 0.0f && f[10] < 100.0f &&
+          f[19] > 0.0f && f[19] <= 1.0f && f[23] > 0.0f && f[23] < 100.0f)) return 0;
+    f[5] = -0.25f; f[6] = 2.0f / 0.75f; f[10] = 4.0f / 0.75f; f[12] = 0.075f; /* terrain */
+    if (f[19] < 0.9f) f[19] = 0.9f;                                           /* trees, roofs, objects */
+    if (f[23] < 4.0f) f[23] = 4.0f;
+    f[25] = 0.075f;
+    memcpy(look, f, sizeof(f));
+    return 1;
+}
+
+/* The game looks at the snow mode again only once the camera is more than 1 m from the spot kept
+ * at +0x3f0. Until the cover is built (+0x218) that spot is moved away each second. */
+static void sn_built(uint32_t pid, uint64_t sm) {
+    uint32_t b = 0;
+    float x;
+    if (sn.built || sn.rechecks >= 120 || (sn.ticks & 1)) return;
+    if (sn_rd(pid, sm + 0x218, &b, 4)) return;
+    if (b) {
+        sn.built = 1;
+        logmsg("OK", "snow: ground cover built by the game (%d re-checks)", sn.rechecks);
+        return;
+    }
+    if (sn_rd(pid, sm + 0x3f0, &x, 4) || !(x > -1.0e6f && x < 1.0e6f)) return;
+    x += 100.0f;
+    if (sn_wr(pid, sm + 0x3f0, &x, 4)) return;
+    if (++sn.rechecks == 120) logmsg("WARN", "snow: the game has not built the ground cover after 120 re-checks");
+}
+
 /* Part 2: ground snow, stage machine 0 -> 1 -> 2 -> 3 (can run through in one tick). */
 static void sn_ground(uint32_t pid, uint64_t base) {
     uint64_t sm = 0;
     if (sn_rd(pid, base + SN_MGR, &sm, 8) || !sn_ptr(sm)) return;
+    if (sn.ground > 0 && sm != sn.sm_ptr) {
+        /* starting over on a new one was in the build that crashed (test2): only say so */
+        if (!sn.sm_said) { sn.sm_said = 1; logmsg("WARN", "snow: the game made a new SnowManager; ground snow is left as it is"); }
+        return;
+    }
     if (sn.ground == 0) {
         uint8_t a = 0xff, b = 0xff, old810 = 0, one = 1;
         uint32_t m = 0, two = 2;
@@ -272,6 +325,8 @@ static void sn_ground(uint32_t pid, uint64_t base) {
         if (sn_wr(pid, sm + 0x810, &one, 1) || sn_wr(pid, sm + 0x220, &two, 4) || sn_wr(pid, sm + 0x3f0, z16, 16))
             return;
         sn.ground = 1;
+        sn.sm_ptr = sm;
+        sn.rechecks = sn.built = sn.sm_said = 0;
         logmsg("INFO", "snow: ground stage 1 (SnowManager mode 2)");
     }
     if (sn.ground == 1) {
@@ -308,19 +363,29 @@ static void sn_ground(uint32_t pid, uint64_t base) {
             memcpy(&c, nw + 12, 4); memcpy(&d, nw + 0x18, 4); memcpy(&e, nw + 0x4c, 4);
             if (c == 482.0f && d == sn_f(0x3ee66666u) && e == 1.0f) { f = 1.0f; memcpy(nw + 0x18, &f, 4); }
         }
-        if (sn_wr(pid, q, nw, 0x68)) return;
-        sn.ground = 3;
-        sn.g3_ptr = q;
-        logmsg("OK", "snow: ground stage 3 (ground, grass and roads covered)");
+        {
+            int full = sn_fuller(nw);
+            if (sn_wr(pid, q, nw, 0x68)) return;
+            memcpy(sn.g3_new, nw, 0x68);
+            sn.ground = 3;
+            sn.g3_ptr = q;
+            logmsg("OK", "snow: ground stage 3 (ground, grass and roads covered%s)", full ? ", slopes, trees and roofs too" : "");
+        }
     }
+    sn_built(pid, sm);
 }
 
 static void sn_ground_restore(uint32_t pid, uint64_t base) {
     uint64_t sm = 0, z = 0;
     uint8_t z16[16] = { 0 };
-    if (sn.ground == 3 && sn.g3_ptr) { sn_wr(pid, sn.g3_ptr, sn.g3_bak, 0x68); sn.g3_ptr = 0; }
+    uint8_t cur[0x68];
+    if (sn.ground == 3 && sn.g3_ptr) {
+        /* only where ours still is: the game may have made its buffers anew */
+        if (!sn_rd(pid, sn.g3_ptr, cur, 0x68) && !memcmp(cur, sn.g3_new, 0x68)) sn_wr(pid, sn.g3_ptr, sn.g3_bak, 0x68);
+        sn.g3_ptr = 0;
+    }
     if (sn.ground >= 2) sn_wr(pid, base + SN_TEXSLOT, &z, 8);
-    if (sn.ground > 0 && !sn_rd(pid, base + SN_MGR, &sm, 8) && sn_ptr(sm)) {
+    if (sn.ground > 0 && !sn_rd(pid, base + SN_MGR, &sm, 8) && sn_ptr(sm) && sm == sn.sm_ptr) {
         sn_wr(pid, sm + 0x220, &sn.sm_220, 4);
         sn_wr(pid, sm + 0x810, &sn.sm_810, 1);
         sn_wr(pid, sm + 0x3f0, z16, 16);
@@ -378,6 +443,94 @@ static void sn_tune_restore(uint32_t pid) {
     sn.tuned = 0;
 }
 
+/* The words of a table entry the flakes borrow from the hail: pictures and what is read with them. */
+static const uint16_t sn_like[5][2] = { { 0x08, 0x38 }, { 0x50, 0x60 }, { 0xe4, 0xe8 }, { 0xf0, 0xfc }, { 0x21c, 0x228 } };
+
+/* All of sn_like of one entry into / out of one buffer (0x5c B). */
+static int sn_like_rd(uint32_t pid, uint64_t ent, uint8_t *b) {
+    for (int i = 0; i < 5; b += sn_like[i][1] - sn_like[i][0], i++)
+        if (sn_rd(pid, ent + sn_like[i][0], b, sn_like[i][1] - sn_like[i][0])) return -1;
+    return 0;
+}
+static int sn_like_wr(uint32_t pid, uint64_t ent, const uint8_t *b) {
+    int bad = 0;
+    for (int i = 0; i < 5; b += sn_like[i][1] - sn_like[i][0], i++)
+        if (sn_wr(pid, ent + sn_like[i][0], b, sn_like[i][1] - sn_like[i][0])) bad = -1;
+    return bad;
+}
+
+/* The particle settings: SN_REC bytes per type, only if the buffer says so itself. */
+static uint64_t sn_recs(uint32_t pid, uint64_t base) {
+    uint64_t t2 = 0, t3 = 0;
+    uint32_t n[2] = { 0, 0 };
+    if (sn_rd(pid, base + SN_PTBL2, &t2, 8) || !sn_ptr(t2) || sn_rd(pid, t2 + 8, n, 8) || n[0] != SN_KINDS ||
+        (n[1] & 0xffffu) != SN_REC || sn_rd(pid, t2 + 24, &t3, 8) || t3 < 0x100000001ull || !sn_ptr(t3)) return 0;
+    return t3;
+}
+
+static void sn_flakes_no(const char *why) {
+    if (!sn.fl_said) { sn.fl_said = 1; logmsg("WARN", "snow: flakes left as the game has them (%s)", why); }
+}
+
+/* Makes the snow type fall as flakes that can be seen: the hail's pictures and look, but gone
+ * where they land. Its own amount, size pair, depth and life stay. */
+static void sn_flakes(uint32_t pid, uint64_t base, uint64_t tbl, uint32_t cnt, int idx) {
+    uint64_t recs, ent, rec;
+    uint8_t own[SN_REC], nw[SN_REC], like[0x5c], cur[0x5c];
+    uint32_t does, none = 0xffffffffu, eight = 8;
+    float jump[3];
+    int hail;
+    if (cnt != SN_KINDS) { sn_flakes_no("another number of types"); return; }
+    if (!(recs = sn_recs(pid, base))) { sn_flakes_no("particle settings not as known"); return; }
+    ent = tbl + (uint64_t)idx * 0x240u;
+    rec = recs + (uint64_t)idx * SN_REC;
+    if (sn.fl_ent == ent && sn.fl_rec == rec) return;
+    sn.fl_ent = sn.fl_rec = 0; /* a new world has new ones */
+    if ((hail = sn_find(pid, tbl, cnt, SN_H_HAIL)) < 0 || hail == idx) { sn_flakes_no("no hail type"); return; }
+    if (sn_rd(pid, rec, own, SN_REC) || sn_rd(pid, recs + (uint64_t)hail * SN_REC, nw, SN_REC) ||
+        sn_like_rd(pid, ent, cur) || sn_like_rd(pid, tbl + (uint64_t)hail * 0x240u, like)) { sn_flakes_no("read failed"); return; }
+    memcpy(&does, nw + 0xe4, 4);
+    memcpy(jump, nw + 0xfc, 12);
+    if (does != 0x18u || !(jump[0] > 0.149f && jump[0] < 0.151f && jump[1] > 0.299f && jump[1] < 0.301f &&
+                           jump[2] > 0.359f && jump[2] < 0.361f)) { sn_flakes_no("hail not as known"); return; }
+    memcpy(nw + 0xe4, &eight, 4);       /* without 0x10: jumps where it lands */
+    memcpy(nw, &none, 4);               /* and nothing comes of it */
+    memcpy(nw + 0x18, own + 0x18, 8);   /* the pair sn_tune sets */
+    memcpy(nw + 0x24, own + 0x24, 4);   /* the longest one is there */
+    memcpy(nw + 0x40, own + 0x40, 4);   /* how deep the box is, as in the table */
+    memcpy(sn.fl_rec_bak, own, SN_REC); memcpy(sn.fl_rec_new, nw, SN_REC);
+    memcpy(sn.fl_ent_bak, cur, 0x5c); memcpy(sn.fl_ent_new, like, 0x5c);
+    if (sn_wr(pid, rec, nw, SN_REC) || sn_rd(pid, rec, own, SN_REC) || memcmp(own, nw, SN_REC)) {
+        sn_wr(pid, rec, sn.fl_rec_bak, SN_REC);
+        sn_flakes_no("particle settings cannot be written");
+        return;
+    }
+    if (sn_like_wr(pid, ent, like)) {
+        sn_like_wr(pid, ent, cur);
+        sn_wr(pid, rec, sn.fl_rec_bak, SN_REC);
+        sn_flakes_no("table cannot be written");
+        return;
+    }
+    sn.fl_ent = ent; sn.fl_rec = rec;
+    logmsg("OK", "snow: flakes use the hail's pictures and do not bounce (type %d from %d, pictures %s)",
+           idx, hail, memcmp(like, cur, 0x30) ? "were others" : "were the same");
+}
+
+/* Before sn_tune_restore. Only where ours still are. */
+static void sn_flakes_restore(uint32_t pid, uint64_t base) {
+    uint8_t cur[SN_REC];
+    uint64_t tbl = 0, recs = sn_recs(pid, base);
+    if (sn.fl_rec && recs && sn.fl_rec >= recs && sn.fl_rec < recs + SN_KINDS * SN_REC && !sn_rd(pid, sn.fl_rec, cur, SN_REC)) {
+        memcpy(sn.fl_rec_new + 0x18, cur + 0x18, 8); /* sn_tune's pair, which it puts back itself */
+        memcpy(sn.fl_rec_bak + 0x18, cur + 0x18, 8);
+        if (!memcmp(cur, sn.fl_rec_new, SN_REC)) sn_wr(pid, sn.fl_rec, sn.fl_rec_bak, SN_REC);
+    }
+    if (sn.fl_ent && !sn_rd(pid, base + SN_PTBL, &tbl, 8) && sn_ptr(tbl) && sn.fl_ent >= tbl && sn.fl_ent < tbl + SN_KINDS * 0x240u &&
+        !sn_like_rd(pid, sn.fl_ent, cur) && !memcmp(cur, sn.fl_ent_new, 0x5c))
+        sn_like_wr(pid, sn.fl_ent, sn.fl_ent_bak);
+    sn.fl_ent = sn.fl_rec = 0;
+}
+
 /* Snow on. lv 1..3. */
 static void sn_on(uint32_t pid, uint64_t base, uint32_t lv) {
     float cover, inten, rate[2], cap[2], gate, veh[2], zero = 0.0f, one = 1.0f;
@@ -409,6 +562,7 @@ static void sn_on(uint32_t pid, uint64_t base, uint32_t lv) {
     if (!sn_rd(pid, base + SN_PCNT, &cnt, 4) && cnt && cnt <= 64 && !sn_rd(pid, base + SN_PTBL, &tbl, 8) && sn_ptr(tbl)) {
         int idx = sn_find(pid, tbl, cnt, SN_H_SNOW);
         if (idx >= 0) {
+            sn_flakes(pid, base, tbl, cnt, idx); /* before the type is switched on */
             if (!sn.tuned || sn.act_lv != lv) sn_tune(pid, base, tbl, cnt, idx, lv);
         } else {
             idx = sn_find(pid, tbl, cnt, SN_H_ALT);
@@ -432,6 +586,7 @@ static void sn_on(uint32_t pid, uint64_t base, uint32_t lv) {
         }
     }
     /* part 2 and 3 */
+    sn.ticks++;
     sn_ground(pid, base);
     sn_weather_types(pid, base, 1, lv);
 
@@ -449,6 +604,7 @@ static void sn_off(uint32_t pid, uint64_t base) {
     float c = 0.0f;
     if (!sn.active) return;
     sn_weather_types(pid, base, 0, sn.act_lv);
+    sn_flakes_restore(pid, base);
     sn_tune_restore(pid);
     sn_ground_restore(pid, base);
     if (sn.backed) {
@@ -492,8 +648,8 @@ static void sn_diag(uint32_t pid, uint64_t base) {
     sn_rd(pid, base + SN_AC, &ac, 4);
     sn_rd(pid, base + SN_PIDX, &idx, 4);
     sn_rd(pid, base + SN_PCNT, &cnt, 4);
-    logmsg("INFO", "snow: status type=%d (game %d, %u types) active=%.2f intensity=%.1f cover=%.2f ground=%d tuned=%d",
-           sn.pidx, idx, cnt, (double)ac, (double)i, (double)c, sn.ground, sn.tuned);
+    logmsg("INFO", "snow: status type=%d (game %d, %u types) active=%.2f intensity=%.1f cover=%.2f ground=%d built=%d flakes=%d tuned=%d",
+           sn.pidx, idx, cnt, (double)ac, (double)i, (double)c, sn.ground, sn.built, sn.fl_rec ? 1 : 0, sn.tuned);
 }
 
 static void sn_tick(uint32_t pid, uint64_t base, int want, uint32_t lv, unsigned long now) {

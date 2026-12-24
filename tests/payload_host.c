@@ -201,6 +201,44 @@ int main(void){
     CHECK(F32(r+16)==5.0f && F32(r+20)==6.0f && F32(gt+16)==1.0f && HF(capa)==1.0f && HF(capa+4)==0.77f, "snow off: tuning back");
     CHECK(!memcmp(HI+(q-HIB),g0,0x68) && U64(SN_TEXSLOT)==0 && U32(sm+0x220)==1 && MEM[sm+0x810]==0, "snow off: ground back");
     CHECK(U32(wt+56+4)==0x1001 && U32(wt+56+20)==0x2001 && U32(wt+2*56+4)==0x1002 && F32(0x0f600400+296)==0.0f && F32(0x0f600800+300)==0.0f, "snow off: weather types back");
+    /* 26 types as in the game: flakes that are seen and do not bounce, cover re-checks, fuller look */
+    { uint64_t t=0x0f700000, rb=HIB+0x4000, R=rb+9*0x110, H=rb+4*0x110;
+      static uint8_t e0[26*0x240], r0[26*0x110], look0[0x68];
+      memset(&sn,0,sizeof sn);
+      U32(SN_PCNT)=26; U64(SN_PTBL)=t;
+      for(uint32_t i=0;i<26*0x240;i++) MEM[t+i]=(uint8_t)(i*13+i/0x240);
+      for(int i=0;i<26;i++){ U32(t+i*0x240)=0x7000+i; MEM[t+i*0x240+4]=1; }
+      U32(t+9*0x240)=SN_H_SNOW; U32(t+4*0x240)=SN_H_HAIL;
+      U64(t+9*0x240+0x60)=r; *(uint16_t*)(MEM+t+9*0x240+0x68)=1; F32(r+16)=5.0f; F32(r+20)=6.0f;
+      U64(t+9*0x240+0x1f0)=gt; *(uint16_t*)(MEM+t+9*0x240+0x1f8)=1; F32(gt+16)=1.0f;
+      U64(t2+24)=rb; U32(t2+8)=26; U32(t2+12)=0x110;
+      for(uint32_t i=0;i<26*0x110;i++) HI[rb-HIB+i]=(uint8_t)(i*7+i/0x110);
+      *(uint32_t*)(HI+(H-HIB)+0xe4)=0x18; HF(H+0xfc)=0.15f; HF(H+0x100)=0.3f; HF(H+0x104)=0.36f; HF(R+24)=1.0f; HF(R+28)=0.5f;
+      { float *l=(float*)look0; for(int i=0;i<26;i++) l[i]=1.0f; l[6]=0.45f; l[3]=482.0f; l[10]=1.168f; l[23]=1.168f; l[12]=l[25]=0.7f; }
+      memcpy(MEM+SN_GTPL,look0,0x68); memcpy(HI+(q-HIB),look0,0x68);
+      U32(sm+0x218)=0; F32(sm+0x3f0)=5.0f;
+      memcpy(e0,MEM+t,sizeof e0); memcpy(r0,HI+(rb-HIB),sizeof r0);
+      for(int i=0;i<5;i++) sn_tick(1,0,1,3,0);
+      CHECK(!memcmp(MEM+t+9*0x240+8,e0+4*0x240+8,0x30) && U32(t+9*0x240+0x224)==*(uint32_t*)(e0+4*0x240+0x224) && U32(t+9*0x240)==SN_H_SNOW && U64(t+9*0x240+0x60)==r &&
+            !memcmp(MEM+t,e0,9*0x240) && !memcmp(MEM+t+10*0x240,e0+10*0x240,16*0x240), "snow: flakes borrow the hail's pictures, only in the snow type's entry");
+      CHECK(*(uint32_t*)(HI+(R-HIB)+0xe4)==8 && *(uint32_t*)(HI+(R-HIB))==0xffffffffu && !memcmp(HI+(R-HIB)+0x24,r0+9*0x110+0x24,4) && !memcmp(HI+(R-HIB)+0x40,r0+9*0x110+0x40,4) &&
+            !memcmp(HI+(R-HIB)+0x98,r0+4*0x110+0x98,0x4c) && HF(R+24)!=1.0f && !memcmp(HI+(rb-HIB),r0,9*0x110) && !memcmp(HI+(R-HIB)+0x110,r0+10*0x110,16*0x110),
+            "snow: flakes do not bounce, own depth and life kept, hail itself untouched");
+      { float l[26]; memcpy(l,HI+(q-HIB),0x68); CHECK(l[5]==-0.25f && l[6]>2.66f && l[10]>5.3f && l[12]==0.075f && l[19]==1.0f && l[23]==4.0f && l[25]==0.075f && l[1]==0.0f && l[3]==482.0f, "snow: fuller ground cover"); }
+      CHECK(sn.rechecks==2 && F32(sm+0x3f0)==200.0f && !sn.built, "snow: cover not built -> asked for again each second");
+      U32(sm+0x218)=1; for(int i=0;i<4;i++) sn_tick(1,0,1,3,0);
+      CHECK(sn.built && sn.rechecks==2, "snow: cover built -> no more re-checks");
+      sn_tick(1,0,0,3,0);
+      CHECK(!memcmp(MEM+t,e0,sizeof e0) && !memcmp(HI+(rb-HIB),r0,sizeof r0) && !memcmp(HI+(q-HIB),look0,0x68), "snow off: flakes, settings and cover back to the byte");
+      /* the game made its buffers anew while snow was on: nothing old is written over them */
+      sn_tick(1,0,1,3,0); memset(HI+(q-HIB),0x5a,0x68); U64(SN_MGR)=sm+0x1000; U64(sm+0x1000+0x840)=0; U32(sm+0x1000+0x220)=0;
+      sn_tick(1,0,1,3,0); sn_tick(1,0,0,3,0);
+      CHECK(HI[q-HIB]==0x5a && U32(sm+0x1000+0x220)==0 && sn.ground==0, "snow off: a new SnowManager and look are left alone");
+      U64(SN_MGR)=sm;
+      /* hail that is not the known one */
+      HF(H+0xfc)=0.5f; memset(&sn,0,sizeof sn); sn_tick(1,0,1,3,0);
+      CHECK(!memcmp(MEM+t+9*0x240+8,e0+9*0x240+8,0x30) && *(uint32_t*)(HI+(R-HIB))==*(uint32_t*)(r0+9*0x110) && !sn.fl_rec, "snow: hail not as known -> flakes untouched");
+      sn_tick(1,0,0,3,0); }
     /* read failure -> nothing written */
     memset(&sn,0,sizeof sn); U64(SN_PTBL)=0x7f0000000000ull; U64(SN_MGR)=0; U64(SN_WTBL)=0; F32(SN_COVER)=-0.01f;
     sn_tick(2,0,1,2,0);
