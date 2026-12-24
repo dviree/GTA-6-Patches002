@@ -91,8 +91,8 @@ static int station_tests(void){ int fails=0;
       uint32_t pid=70+bb; unsigned long T=200000; g_attach_ms=T-20000;
       uint64_t ro=HIB+0x100, stn=HIB+0x2000, ast=HIB+0x4000, tab=HIB+0x6000; const uint32_t N=12, W=5, HID=9;
       U64(ST_RADIO)=ro; U64(ST_PED)=HIB+0x9000; HU(ro+0x840)=N; HU(ro+0x964)=W; H64(ro+8)=tab; *(uint16_t*)(HI+(ro+0x10-HIB))=4;
-      for(uint32_t i=0;i<N;i++){ uint64_t s1=stn+i*0x700, a1=ast+0x3000+i*0x100; H64(ro+0x40+8*i)=s1; H64(s1+0x368)=a1; HU(a1+8)=0x1000+i; HU(a1+0xc)=(i+1)*100; HU(a1+0x2c)=~0u; HU(a1+1)=i<W?0:0x14; *(uint16_t*)(HI+(s1+8-HIB))=20+i; HF(s1+0x64c)=1; }
-      uint64_t mst=stn+HID*0x700, mas=ast+0x3000+HID*0x100; HU(mas+8)=ST_HASH; HU(mas+0xc)=7; HU(mas+0x2c)=ST_FX; HU(mas+1)=0xabcd0014u; HU(mas+8)=ST_HASH;
+      for(uint32_t i=0;i<N;i++){ uint64_t s1=stn+i*0x700, a1=ast+0x3000+i*0x103+1; H64(ro+0x40+8*i)=s1; H64(s1+0x368)=a1; HU(a1+8)=0x1000+i; HU(a1+0xc)=(i+1)*100; HU(a1+0x2c)=~0u; HU(a1+1)=i<W?0:0x14; *(uint16_t*)(HI+(s1+8-HIB))=20+i; HF(s1+0x64c)=1; }
+      uint64_t mst=stn+HID*0x700, mas=ast+0x3000+HID*0x103+1; HU(mas+8)=ST_HASH; HU(mas+0xc)=7; HU(mas+0x2c)=ST_FX; HU(mas+1)=0xabcd0014u; HU(mas+8)=ST_HASH;
       uint32_t fl0=HU(mas+1);
       HU(tab)=0x1000; HU(tab+0x18)=ST_HASH; H64(tab+0x20)=0x111; HU(tab+0x30)=ST_DONOR; H64(tab+0x38)=0x222;
       memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); memset(MEM+ST_RS,0,0x100);

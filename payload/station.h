@@ -45,6 +45,7 @@ static struct {
     uint32_t cave, in;                    /* RVA of our code; bit per hook that is in */
     uint64_t obj, station, asset, own;    /* the game's radio, our station, its settings; own: whose values are kept below */
     uint32_t cnt, wheel, stable, tries, fixes;
+    uint32_t badw, badh, found;           /* last search: entries not readable (on the wheel, hidden), ours found */
     uint32_t fl, ord, fx;                 /* the station's own values */
     uint64_t icon_at, icon;
     uint16_t sid;
@@ -54,7 +55,8 @@ static struct {
 
 static int st_rd(uint64_t a, void *o, uint32_t n) { return proc_read(st.pid, a, (uint8_t *)o, n); }
 static int st_wr(uint64_t a, const void *d, uint32_t n) { return proc_write(st.pid, a, (const uint8_t *)d, n); }
-static int st_ptr(uint64_t p) { return p >= 0x10000u && p < 0x800000000000ull && !(p & 7u); }
+/* any address: the stations' settings are packed records at odd addresses (console 2026-12-24: 141 stations, none accepted) */
+static int st_ptr(uint64_t p) { return p >= 0x10000u && p < 0x800000000000ull; }
 static int st_rdp(uint64_t a, uint64_t *p) { return st_rd(a, p, 8) || !st_ptr(*p); }
 
 static int rd_music(void);
@@ -154,19 +156,22 @@ static void st_undo(uint64_t base) {
 static int st_find(uint32_t cnt, uint32_t wheel, uint32_t *maxo) {
     static uint64_t list[256];
     uint32_t found = 0, c2 = 0, w2 = 0;
+    st.badw = st.badh = st.found = 0;
     uint64_t sta = 0, ast = 0;
     *maxo = 0;
     if (st_rd(st.obj + 0x40, list, 8 * cnt)) return -1;
     for (uint32_t i = 0; i < cnt; i++) {
         uint64_t a = 0;
         uint32_t h = 0, o = 0;
-        if (!st_ptr(list[i]) || st_rdp(list[i] + 0x368, &a) || st_rd(a + 8, &h, 4)) { if (i < wheel) return -1; continue; }
+        if (!st_ptr(list[i]) || st_rdp(list[i] + 0x368, &a) || st_rd(a + 8, &h, 4)) { if (i < wheel) st.badw++; else st.badh++; continue; }
         if (h == ST_HASH) { found++; sta = list[i]; ast = a; continue; }
         if (i >= wheel) continue;
-        if (st_rd(a + 0xc, &o, 4)) return -1;
+        if (st_rd(a + 0xc, &o, 4)) { st.badw++; continue; }
         if (o > *maxo && o < 1000000u) *maxo = o;
     }
-    if (st_rd(st.obj + 0x840, &c2, 4) || st_rd(st.obj + 0x964, &w2, 4) || c2 != cnt || w2 != wheel || found != 1) return -1;
+    if (st_rd(st.obj + 0x840, &c2, 4) || st_rd(st.obj + 0x964, &w2, 4) || c2 != cnt || w2 != wheel) return -1;
+    st.found = found;
+    if (st.badw || found != 1) return -1;
     st.station = sta;
     st.asset = ast;
     return 0;
@@ -359,7 +364,8 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (++st.stable < 10) return 0;
     st.stable = 0;
     if (st_find(cnt, wheel, &v)) {
-        if (st.tries % 5 == 0) logmsg("INFO", "radio station: hidden station not found in %u stations (%u on the wheel), try %u", cnt, wheel, st.tries + 1);
+        if (st.tries % 5 == 0) logmsg("INFO", "radio station: hidden station not found in %u stations (%u on the wheel), try %u: found %u, not readable %u + %u",
+                                       cnt, wheel, st.tries + 1, st.found, st.badw, st.badh);
         if (++st.tries >= ST_TRIES) { st_fail("the hidden station was not found"); return 1; }
         return 0;
     }
