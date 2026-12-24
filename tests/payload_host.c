@@ -150,10 +150,10 @@ int main(void){
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==13, "config: 13 patches on by default");
   int n=apply_all(1,0);
-  CHECK(n==13, "apply: 13 patches applied on clean memory");
+  CHECK(n==13, "apply: 13 patches applied on clean memory"); CHECK(g_close_wrote==1, "close fix: written by us is noted"); g_close_wrote=0;
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
-  CHECK(apply_all(1,0)==13, "apply: second pass reports already-applied");
+  CHECK(apply_all(1,0)==13, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
   { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
@@ -582,6 +582,8 @@ int main(void){
       fflush(stdout); int fd=dup(1); FILE *cap=freopen("/tmp/xp_host_bbout.txt","w",stdout); fg_bb_tick(); fflush(stdout); dup2(fd,1); close(fd); (void)cap; stdout=fdopen(1,"w");
       char ob[512]={0}; FILE *o=fopen("/tmp/xp_host_bbout.txt","r"); fread(ob,1,sizeof ob-1,o); fclose(o);
       CHECK(strstr(ob,"[FGNG] launch: stopped; console PS5 Pro") && !strstr(ob,"old line") && !strstr(ob," ms 2026"), "log: FGNG's new black box lines mirrored (head cut, old lines not)"); }
+    CHECK(fg_left_pid("launch ended: code 11, pid 241, hooked 0, Auto-Launch is Off: FGNG is off for this start only, and Auto-Launch is On again for the next start")==241, "FGNG: a start it leaves alone is seen in its log");
+    CHECK(!fg_left_pid("launch ended: code 0, pid 241, hooked 1, ok") && !fg_left_pid("launch ended: code 11, pid 241, hooked 0, ps5-mvfg runs") && !fg_left_pid("launch ended: code 7, pid 241, hooked 0, x") && !fg_left_pid("launch: stopped"), "FGNG: every other start keeps the 45 s wait");
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
 

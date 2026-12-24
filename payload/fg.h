@@ -4,6 +4,7 @@
  *  - leaves 120 Hz to FGNG (refresh_hz not applied, the game not frozen at launch),
  *  - keeps out of the game for 45 s after it appears (FGNG stops the game at its launch and writes its code then), and
  *    writes its own patches after that (a cave FGNG holds is skipped, never written over),
+ *  - but goes in at once, 120 Hz too, when FGNG says it leaves this start alone (g_fg_left_pid),
  *  - mirrors FGNG's log into ours.
  * Included by main.c after radio.h. */
 
@@ -71,6 +72,17 @@ static long g_fg_bb_off = -1;
 static char g_fg_bb_part[512];
 static size_t g_fg_bb_plen;
 
+/* The game start FGNG leaves alone (its launch code 11 = nothing touched: Auto-Launch Off, or the start after one that
+ * went wrong): no reason to wait, and FGNG's own Close game fix and 120 Hz are not in that game. Not when ps5-mvfg is
+ * the reason: that one hooks the same start. */
+static uint32_t g_fg_left_pid;
+static uint32_t fg_left_pid(const char *l) {
+    int code = 0, hooked = 1;
+    unsigned p = 0;
+    if (sscanf(l, "launch ended: code %d, pid %u, hooked %d", &code, &p, &hooked) != 3) return 0;
+    return code == 11 && !hooked && !strstr(l, "mvfg") ? p : 0;
+}
+
 static void fg_bb_line(char *l) {
     char *p = strstr(l, " ms ");
     if (p && p - l < 14) { /* "<ms> ms YYYY-MM-DD HH:MM:SS " */
@@ -79,6 +91,8 @@ static void fg_bb_line(char *l) {
         l = p;
     }
     if (*l) logmsg("FGNG", "%s", l);
+    uint32_t lp = fg_left_pid(l);
+    if (lp) g_fg_left_pid = lp;
 }
 
 static void fg_bb_tick(void) {

@@ -55,7 +55,7 @@ These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for
 - **No depth of field** *(ZiZc3)*: turns off the depth of field blur.
 - **No lens flare** *(ZiZc3)*: removes lens flares from the sun and lights. Don't combine with VI-Patch's *No Bloom* (same addresses).
 - **Skip intro logos** *(ZiZc3)*: skips the Rockstar logo movie.
-- **Close game fix** *(Eizovoid)*: fixes the hang and the `CE-108255-1` error when you close the game after loading a save.
+- **Close game fix** *(Eizovoid)*: fixes the hang and the `CE-108255-1` error when you close the game after loading a save. It must be in within about 6 s of the game start: load the ELF before the game.
 - **Remote Play vibration fix** *(brianbri6 and VibePorter, via [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition))*: controller vibration over Remote Play. On by default in the ELF (`remote_play_vibration_fix=0` turns it off). Leonida lists it as only partly tested on the newer game update; not tested on a console by us.
 
 > [!NOTE]
