@@ -1,7 +1,7 @@
-/* main.c -- GTAVI XML Patch: the patches of src/PPSA38500.xml as a PS5 payload,
+/* main.c -- VIREE VI: the patches of src/PPSA38500.xml as a PS5 payload,
  * plus a Markov weather controller.
  *
- * - Waits for PPSA38500, reads /data/gtavi_xml/config.txt (created with
+ * - Waits for PPSA38500, reads /data/viree_vi/config.txt (created with
  *   defaults on first run) and writes the enabled XML patches into the game.
  * - Markov weather (weather_markov=1): installs a small mailbox cave on the
  *   weather update (same mechanism as ViceTuner's weather_fix, hardware-
@@ -23,6 +23,7 @@
  * Core I/O (core/) is from GTAVI CustomPatch by Pouyatalebian (GPL-3.0). */
 #define _DEFAULT_SOURCE
 #include "core/ps5_sys.h"
+#include "core/logrot.h"
 #include "core/proc_io.h"
 #include "patches.h"
 #include "patches_b3.h"
@@ -42,8 +43,9 @@
 #define XP_VERSION     "dev" /* set by the release build: make XP_VERSION=1.0.5 */
 #endif
 #define XP_TITLE       "PPSA38500"
-#define XP_DATA_DIR    "/data/gtavi_xml"
-#define XP_LOG_PATH    XP_DATA_DIR "/xmlpatch.log"
+#define XP_DATA_DIR    "/data/viree_vi"
+#define XP_OLD_DIR     "/data/gtavi_xml" /* the name up to v2.0.1 */
+#define XP_LOG_PATH    XP_DATA_DIR "/viree_vi.log"
 #ifndef XP_CONFIG_PATH
 #define XP_CONFIG_PATH XP_DATA_DIR "/config.txt"
 #endif
@@ -169,7 +171,7 @@ static int config_save(void) {
     pthread_mutex_lock(&g_cfg_mx);
     FILE *f = fopen(XP_CONFIG_PATH, "w");
     if (!f) { pthread_mutex_unlock(&g_cfg_mx); return -1; }
-    fprintf(f, "# GTAVI XML Patch v" XP_VERSION " -- 1 = on, 0 = off. Restart the game after a change.\n"
+    fprintf(f, "# VIREE VI v" XP_VERSION " -- 1 = on, 0 = off. Restart the game after a change.\n"
                "# Use only one of: weather_fix / weather_fix_classic / full_weather_fix_181_days.\n"
                "# weather_markov uses the same hook as weather_fix: with it on, weather_fix is skipped.\n"
                "# sky_and_side_lighting_fix or no_dark_edges, not both.\n\n");
@@ -726,7 +728,7 @@ static void hz_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (st == 1u) {
         hz.pending = 0;
         logmsg("OK", "refresh_hz: HDMI 120 Hz active");
-        if (hz_apply(pid, base)) notify_raw("GTAVI XML Patch | 120 Hz on");
+        if (hz_apply(pid, base)) notify_raw("VIREE VI | 120 Hz on");
     } else if (st == 2u) {
         hz.pending = 0;
         logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz");
@@ -1091,7 +1093,7 @@ static void guard_check(void) {
             g_snow = 0;
             config_save();
             logmsg("WARN", "CrashGuard 60s: game died within 60 s last time -> weather_snow=0 (set it back to 1 in config.txt to retry)");
-            notify_raw("GTAVI XML Patch | CrashGuard: game crashed last time, snow turned off");
+            notify_raw("VIREE VI | CrashGuard: game crashed last time, snow turned off");
         } else {
             logmsg("WARN", "CrashGuard 60s: game died within 60 s last time (snow already off)");
         }
@@ -1130,12 +1132,14 @@ int main(void) {
 
     ps5_set_name(XP_PROC_NAME);
     ps5_sys_init_clock();
+    int moved = xp_move_old_data(XP_OLD_DIR, XP_DATA_DIR, "/xmlpatch.log", "/viree_vi.log"); /* before the log opens */
     ps5_log_open(XP_DATA_DIR, XP_LOG_PATH);
+    if (moved) logmsg(moved > 0 ? "OK" : "WARN", moved > 0 ? "settings moved from %s to %s" : "cannot move %s to %s: default settings", XP_OLD_DIR, XP_DATA_DIR);
     signal(SIGTERM, on_sig);
     signal(SIGINT, on_sig);
     signal(SIGPIPE, SIG_IGN);
 
-    if (lock_instance("GTAVI_XML", (uint16_t)XP_LOCK_PORT, &replaced) != 0) {
+    if (lock_instance("VIREE_VI", (uint16_t)XP_LOCK_PORT, &replaced) != 0) {
         logmsg("ERR", "lock port %u busy; exiting", XP_LOCK_PORT);
         ps5_sys_cleanup();
         return 1;
@@ -1161,7 +1165,7 @@ int main(void) {
     }
     fg_remove_old_xml();
     fg_look();
-    notify_raw("GTAVI XML Patch v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
+    notify_raw("VIREE VI v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
     while (g_running) {
@@ -1220,14 +1224,14 @@ int main(void) {
                         xp_game_version(g_build, g_game_ver);
                         logmsg("INFO", "game version: %s", g_game_ver[0] ? g_game_ver : "param.json not readable");
                         int n = 0;
-                        if (!g_build) notify_raw("GTAVI XML Patch | unknown game update: patches off");
+                        if (!g_build) notify_raw("VIREE VI | unknown game update: patches off");
                         else n = apply_all(pid, base);
                         if (!g_build) ;
                         else if (g_fg_on) logmsg("INFO", "FGNG runs: refresh_hz left to it");
                         else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
-                        notify_raw("GTAVI XML Patch | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
+                        notify_raw("VIREE VI | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
                     }
                     if (frozen) xp_kill(p, SIGCONT);
                 }

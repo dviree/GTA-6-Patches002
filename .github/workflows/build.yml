@@ -49,14 +49,14 @@ jobs:
           V="${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}"
           V="${V#v}"
           make -C payload PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk XP_VERSION="${V:-dev}"
-          sha256sum payload/GTAVI_XML_Patch.elf
+          sha256sum payload/VIREE_VI.elf
 
       - uses: actions/upload-artifact@v4
         with:
           name: PPSA38500.xml
           path: |
             src/PPSA38500.xml
-            payload/GTAVI_XML_Patch.elf
+            payload/VIREE_VI.elf
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '')
@@ -65,7 +65,7 @@ jobs:
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}
         run: |
           [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "bad tag: $TAG"; exit 1; }
-          gh release create "$TAG" src/PPSA38500.xml payload/GTAVI_XML_Patch.elf \
+          gh release create "$TAG" src/PPSA38500.xml payload/VIREE_VI.elf \
             --target "$GITHUB_SHA" \
             --title "$TAG" \
             --notes-file .github/release-notes.md
@@ -77,18 +77,19 @@ jobs:
         run: |
           python3 - <<'PY'
           import hashlib, json, os, datetime
-          tag = os.environ['TAG']
-          sha = hashlib.sha256(open('payload/GTAVI_XML_Patch.elf', 'rb').read()).hexdigest()
+          tag, repo = os.environ['TAG'], os.environ['GITHUB_REPOSITORY']
+          sha = hashlib.sha256(open('payload/VIREE_VI.elf', 'rb').read()).hexdigest()
           j = json.load(open('repo.json'))
           for p in j['payloads']:
-              if p['filename'] == 'GTAVI_XML_Patch.elf':
+              if p['filename'] == 'VIREE_VI.elf':
                   p.update(version=tag, checksum=sha, last_update=datetime.date.today().isoformat(),
-                           url=f'https://github.com/dviree/GTA-6-Patches002/releases/download/{tag}/GTAVI_XML_Patch.elf',
-                           details_url=f'https://github.com/dviree/GTA-6-Patches002/releases/tag/{tag}')
+                           url=f'https://github.com/{repo}/releases/download/{tag}/VIREE_VI.elf',
+                           details_url=f'https://github.com/{repo}/releases/tag/{tag}',
+                           source=f'https://github.com/{repo}')
           open('repo.json', 'w').write(json.dumps(j, indent=2) + '\n')
           PY
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add repo.json
-          git commit -m "repo.json: GTAVI XML Patch $TAG"
+          git commit -m "repo.json: VIREE VI $TAG"
           git push origin HEAD:main

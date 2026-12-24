@@ -1,12 +1,12 @@
 {
-  "name": "GTA VI Patches 002",
+  "name": "VIREE VI",
   "payloads": [
     {
-      "id": "gtavi-xml-patch-002",
-      "name": "GTA VI XML Patch 002",
-      "filename": "GTAVI_XML_Patch.elf",
+      "id": "viree-vi",
+      "name": "VIREE VI",
+      "filename": "VIREE_VI.elf",
       "url": "https://github.com/dviree/GTA-6-Patches002/releases/download/v2.0.1/GTAVI_XML_Patch.elf",
-      "description": "GTA VI patches for PPSA38500 on PS5 and PS5 Pro: XML patch features, weather (13 weathers, Markov), real snow, Custom radio, FPS settings and a web UI on port 8095 (also a tile in the Media tab). Load before starting GTA VI. Use the ELF or the XML, not both; do not combine duplicate FPS patches.",
+      "description": "GTA VI patches for PPSA38500 on PS5 and PS5 Pro: XML patch features, weather (13 weathers, Markov), real snow, Custom radio, 120 Hz and a web UI on port 8095 (also a tile in the Media tab). Load before starting GTA VI. Use the ELF or the XML, not both.",
       "version": "v2.0.1",
       "last_update": "2026-12-23",
       "category": "Game Patches",

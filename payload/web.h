@@ -3,7 +3,7 @@
  *   GET  /api/status     JSON: version, game, patches, radio status
  *   GET  /api/config     config.txt as text
  *   POST /api/config     body "key=value" lines: changes those keys in config.txt
- *   GET  /api/log        the end of xmlpatch.log
+ *   GET  /api/log        the end of viree_vi.log
  *   POST /api/radio      ?c=next|prev|pause|resume|start|stop  ?vol=0..100  ?mode=car|always
  *   GET  /api/songs      JSON list of the songs in /data/vi-patch/radio
  *   POST /api/upload     ?folder=&name= body = the file

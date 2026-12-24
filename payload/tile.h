@@ -41,7 +41,7 @@ static int tile_setup(void) {
     int n = snprintf(param, sizeof(param),
                      "{\n  \"applicationCategoryType\": 65536,\n  \"titleId\": \"%s\",\n"
                      "  \"deeplinkUri\": \"http://127.0.0.1:%u/\",\n  \"localizedParameters\": {\n"
-                     "    \"defaultLanguage\": \"en-US\",\n    \"en-US\": {\n      \"titleName\": \"GTAVI XML Patch\"\n    }\n  }\n}\n",
+                     "    \"defaultLanguage\": \"en-US\",\n    \"en-US\": {\n      \"titleName\": \"VIREE VI\"\n    }\n  }\n}\n",
                      XP_TILE_ID, (unsigned)XP_WEB_PORT);
     if (n <= 0 || (size_t)n >= sizeof(param)) return -1;
     if (tile_same(pp, param, (size_t)n) && tile_same(ip, XP_WEB_ICON512, sizeof(XP_WEB_ICON512))) {
@@ -67,7 +67,7 @@ static int tile_setup(void) {
     if (!kernel_dynlib_handle(-1, "libSceAppInstUtil.sprx", &h))
         fn = (install_fn)kernel_dynlib_resolve(-1, h, "Wudg3Xe3heE"); /* sceAppInstUtilAppInstallTitleDir */
     rc = fn ? fn(XP_TILE_ID, "/user/app/", NULL) : sceAppInstUtilAppInstallAll(NULL);
-    logmsg(rc ? "WARN" : "OK", "tile: GTAVI XML Patch tile in the Media tab (rc 0x%08x)", rc);
+    logmsg(rc ? "WARN" : "OK", "tile: VIREE VI tile in the Media tab (rc 0x%08x)", rc);
     return rc ? -1 : 0;
 #endif
 }

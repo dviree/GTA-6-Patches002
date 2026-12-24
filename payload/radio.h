@@ -120,7 +120,7 @@ static void rd_write_txt(void) {
     if ((f = fopen(XP_RADIO_DIR "/radio.txt", "r"))) { n = fread(buf, 1, sizeof(buf) - 1, f); fclose(f); }
     buf[n] = 0;
     o = (size_t)snprintf(out, sizeof(out),
-                         "# Written by GTAVI XML Patch (config.txt: custom_radio, radio_volume, radio_mode)\n"
+                         "# Written by VIREE VI (config.txt: custom_radio, radio_volume, radio_mode)\n"
                          "mode=%s\nvolume=%u\nautostart=1\n", g_radio_mode ? "always" : "car", g_radio_vol);
     for (char *l = buf; *l && o < sizeof(out) - 300;) {
         char *e = strchr(l, '\n');

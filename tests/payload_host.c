@@ -80,6 +80,13 @@ int main(void){
   { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
     cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(!strstr(buf,"fps=") && !strstr(buf,"res_pct") && !strstr(buf,"max_stats") && strstr(buf,"\nrefresh_hz=auto\n"), "config: old fps / res_pct / max_stats lines are taken out of the file"); }
+  /* the data folder's old name -> the new one */
+  { system("rm -rf /tmp/xp_mv_old /tmp/xp_mv_new; mkdir /tmp/xp_mv_old; cd /tmp/xp_mv_old; echo keep > config.txt; echo log > xmlpatch.log; echo prev > xmlpatch-prev.log");
+    CHECK(xp_move_old_data("/tmp/xp_mv_old","/tmp/xp_mv_new","/xmlpatch.log","/viree_vi.log")==1 && access("/tmp/xp_mv_old",F_OK) && !access("/tmp/xp_mv_new/config.txt",F_OK)
+      && !access("/tmp/xp_mv_new/viree_vi.log",F_OK) && !access("/tmp/xp_mv_new/viree_vi-prev.log",F_OK), "rename: settings and logs move to the new folder");
+    system("mkdir /tmp/xp_mv_old; echo other > /tmp/xp_mv_old/config.txt");
+    CHECK(xp_move_old_data("/tmp/xp_mv_old","/tmp/xp_mv_new","/xmlpatch.log","/viree_vi.log")==0 && !system("grep -q keep /tmp/xp_mv_new/config.txt"), "rename: an existing new folder is never touched");
+    system("rm -rf /tmp/xp_mv_old /tmp/xp_mv_new"); }
   /* refresh_hz parsing: 120 / auto / 0 / 60 */
   { const char *in[]={"refresh_hz=120\n","refresh_hz=auto\n","refresh_hz=0\n","refresh_hz=60\n"}; uint32_t want[]={120,HZ_AUTO,60,60}; int good=1;
     for(int i=0;i<4;i++){ FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs(in[i],cf); fclose(cf); config_load(); if(g_refresh_hz!=want[i]) good=0; }
@@ -265,9 +272,9 @@ int main(void){
       for(int i=0;i<4;i++){ int c=accept(ls,0,0); char rq[1024]={0}; read(c,rq,sizeof rq-1); const char *body;
         if(!strstr(rq,"X-PLDMGR-Request: 1")) body="{\"ok\":false,\"error\":\"forbidden\"}";
         else if(!strncmp(rq,"GET /api/v1/info ",17)) body="{\"ok\":true,\"version\":\"0.6.5\",\"api\":1,\"enabled\":true}";
-        else if(!strncmp(rq,"GET /api/v1/status?id=gtavi-xml-patch-002 ",42)) body=js;
-        else if(!strncmp(rq,"POST /api/v1/update?id=gtavi-xml-patch-002 ",43)) body="{\"ok\":true,\"updated\":true,\"previous_version\":\"v1.0.4\",\"version\":\"v1.0.5\"}";
-        else if(!strncmp(rq,"POST /api/v1/launch?id=gtavi-xml-patch-002 ",43)) body="{\"ok\":true,\"version\":\"v1.0.5\"}";
+        else if(!strncmp(rq,"GET /api/v1/status?id=viree-vi ",31)) body=js;
+        else if(!strncmp(rq,"POST /api/v1/update?id=viree-vi ",32)) body="{\"ok\":true,\"updated\":true,\"previous_version\":\"v1.0.4\",\"version\":\"v1.0.5\"}";
+        else if(!strncmp(rq,"POST /api/v1/launch?id=viree-vi ",32)) body="{\"ok\":true,\"version\":\"v1.0.5\"}";
         else body="{\"ok\":false,\"error\":\"not_found\"}";
         char out[2048]; int n=snprintf(out,sizeof out,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(body),body);
         write(c,out,n); close(c); }

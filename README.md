@@ -1,4 +1,4 @@
-<h1 align="center">GTA 6 Patches</h1>
+<h1 align="center">VIREE VI</h1>
 
 <p align="center">
   <strong>Patches for Grand Theft Auto VI PS5.</strong><br>
@@ -12,7 +12,7 @@
 
 ---
 
-GTA 6 Patches is a set of patches for Grand Theft Auto VI, made for [PS Patch System](https://github.com/illusionyy/ps-patch-system).
+VIREE VI is a set of patches for Grand Theft Auto VI, made for [PS Patch System](https://github.com/illusionyy/ps-patch-system).
 
 ---
 
@@ -68,11 +68,11 @@ These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for
 ---
 
 
-## ELF payload (GTAVI_XML_Patch.elf)
+## ELF payload (VIREE_VI.elf)
 The same patches as the XML, as a PS5 payload, plus **Markov weather**: every few minutes the weather moves to the next cycle (Sunny, Rain, Fog, Storm) by a Markov chain, so it changes in natural steps. It uses the same game hook as ViceTuner's weather fix and respects mission weather.
 
-- Load `GTAVI_XML_Patch.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
-- Config: `/data/gtavi_xml/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/gtavi_xml/xmlpatch.log`.
+- Load `VIREE_VI.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
+- Config: `/data/viree_vi/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/viree_vi/viree_vi.log`.
 - On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Max Focus, Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile, Smooth steering. Everything else is off until you turn it on.
 - 120 Hz output taken from ViceTuner v1.32 (HSgod), as plain byte patches (no ViceTuner code runs): `refresh_hz=auto` (HDMI 120 Hz if the TV supports it, else 60 Hz; `120` does the same; `60` turns it off). Load the ELF before you start the game: it freezes the game for a moment at launch to put ViceTuner's sceVideoOutOpen wrapper in place. The FPS cap and internal resolution settings (`fps`, `res_pct`) are gone: the game keeps its own values. If you use ViceTuner or FGNG for those, set `refresh_hz=60` next to ViceTuner; next to FGNG the ELF leaves 120 Hz alone by itself.
 - Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone).
@@ -82,11 +82,11 @@ The same patches as the XML, as a PS5 payload, plus **Markov weather**: every fe
 - `weather_lock=hurricane` keeps that weather; `off` lets Markov choose. Names: sunny, clouds, overcast, dark_overcast, misty, fog, drizzle, shower, rain, thunder, thunderstorm (storm), hurricane, sandstorm. Can be changed while you play.
 - The weather is set the GTAVI CustomPatch way: the weather type is written every second and the game's own forced/script weather is cleared. If the weather table can't be read, the old mailbox method is used.
 - While snow is on, Markov weather waits (a weather change right after snow went on crashed the game once).
-- **Web UI**: open `http://<PS5 IP>:8095/` on your phone or PC (on iPhone: Safari → Share → Add to Home Screen gives an app icon). On the PS5 the ELF adds a **GTAVI XML Patch** tile to the Media tab (web app `GTXP00001`, the same way ViceTuner adds its tile) that opens the web UI. Radio controls and song upload, weather and snow (applied within 5 s), every patch switch and the log. `web_ui=0` turns it off.
+- **Web UI**: open `http://<PS5 IP>:8095/` on your phone or PC (on iPhone: Safari → Share → Add to Home Screen gives an app icon). On the PS5 the ELF adds a **VIREE VI** tile to the Media tab (web app `GTXP00001`, the same way ViceTuner adds its tile) that opens the web UI. Radio controls and song upload, weather and snow (applied within 5 s), every patch switch and the log. `web_ui=0` turns it off.
 - **Custom radio** (`custom_radio=1`): plays your own music (MP3, FLAC, OGG, WAV) while you drive, with VI-Patch's radio player (`vi-radio.elf`, embedded unchanged, the same player GTAVI CustomPatch v1.6.0 uses). Put songs in `/data/vi-patch/radio/` (subfolders = playlists, `cover.jpg` = picture) or a `radio` folder on USB, or upload them in the web UI. The player starts 15 s after the game, through the ELF loader on port 9021. `radio_mode=car` plays only in vehicles, `always` everywhere; `radio_volume=0..100`. It plays next to the game, not as a station in the radio wheel: set the game radio to Off. Log lines: `radio: player started`; the player's own log is `/data/vi-patch/radio/radio.log`.
 - **Beside FGNG** (`ps5-fg-ng.elf`, FrameGen NextGeneration by Swordpdf, after LPZ Framegen by HSgod and Lilpez, sent as its own payload): this ELF has no frame generation of its own. When FGNG's process runs, this ELF always waits 45 s after the game starts (FGNG writes its code then), leaves 120 Hz to FGNG (`fps` / `res_pct` / `refresh_hz` not applied, the game not frozen) and then writes its own patches; a cave FGNG already holds is skipped, never written over. FGNG's log is copied into ours. `pro_auto=1` (default) turns on the PSSR sky flash fix on a PS5 Pro.
 - **Newer game update**: at each attach the ELF tells the game builds apart by their code (Leonida Enhanced Edition's windows, the PSSR site) and uses the patch table of that build (`payload/patches_b3.h`, generated by `tools/b3.py` from `blobs/b3.json`). On the newer update a line is written only where the game holds exactly the expected bytes (a cave: zeros), so nothing is written over code it does not know; on an unknown build nothing is written at all. Mapped there: First person, Mandy replaces Lucia, No clothing, Weather fix (story-aware), Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No lens flare, No Vignette (VI-Patch's version), PSSR sky flash fix, Weather fix Classic, Full weather fix (with the forecast skip), Smooth steering (Leonida's port of Diner0l's code, moved to our cave, state in a zero-xref .bss spot), Max Relationship (z777za's code, moved to our cave), Markov weather (weather block from ViceTuner's CWeather address; written only once the weather table is found there; no mailbox; the game clock is read as a full date and time at Leonida's address and only trusted when the date is valid; if the hour stands still for 10 minutes the ELF counts 2 real minutes per game hour instead), 120 Hz (ViceTuner v2.4.1's build profile). Mandy, No clothing and Weather fix from VI-Patch's port (ZiZc3, TaPiOn-, idarius), at its cave places; their hook bytes from the HEN Cheats Collection's port (k4k0gh0st, TeeKay87). Sky and side-lighting fix uses ViceTuner's addresses for that update. Max Criminal Profile is VI-Patch's No criminal profile there (crimes no longer lower it, always Professional). Remove Regional Censorship sits at the place VI-Patch's port uses for Uncensored. Autosave and Max Strength / Cardio / Focus are our own code assembled with that update's addresses, and Real Snow uses its addresses too; those were found by comparing the game code of both builds (`tools/match_builds.py`). Every patch in the ELF now has an entry there. Not tested on a console with the newer update.
-- **Crash Guard**: when snow goes on, the ELF writes `/data/gtavi_xml/applying.guard` and removes it after 60 s. If the game died before that, the next start turns `weather_snow` off in the config and says so in a notification (`CrashGuard 60s` in the log). Set it back to 1 to try again.
+- **Crash Guard**: when snow goes on, the ELF writes `/data/viree_vi/applying.guard` and removes it after 60 s. If the game died before that, the next start turns `weather_snow` off in the config and says so in a notification (`CrashGuard 60s` in the log). Set it back to 1 to try again.
 
 ## Building
 

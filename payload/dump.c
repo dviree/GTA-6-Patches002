@@ -9,7 +9,7 @@
 #include "core/ps5_sys.h"
 #include "core/proc_io.h"
 
-#define OUT_PATH "/data/gtavi_xml/text-002.bin"
+#define OUT_PATH "/data/viree_vi/text-002.bin"
 #define TMP_PATH OUT_PATH ".part"
 #define TEXT_LEN 0x08f692dcu
 #define CHUNK    0x10000u
@@ -23,8 +23,8 @@ int main(void) {
 
     ps5_set_name(XP_PROC_NAME);
     ps5_sys_init_clock();
-    mkdir("/data/gtavi_xml", 0777);
-    if (lock_instance("GTAVI_XML", 47981, &replaced) != 0) {
+    mkdir("/data/viree_vi", 0777);
+    if (lock_instance("VIREE_VI", 47981, &replaced) != 0) {
         notify_raw("GTAVI code copy | another instance is running: stop it first");
         return 1;
     }

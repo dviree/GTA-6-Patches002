@@ -1,4 +1,4 @@
-# GTAVI XML Patch payload (prospero-clang, ps5-payload-sdk).
+# VIREE VI payload (prospero-clang, ps5-payload-sdk).
 # patches.h is generated: python3 tools/gen_payload.py
 ifeq ($(PS5_PAYLOAD_SDK),)
     ifneq ($(MAKECMDGOALS),clean)
@@ -8,7 +8,7 @@ else
     include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 endif
 
-ELF := GTAVI_XML_Patch.elf
+ELF := VIREE_VI.elf
 # Version shown in the notification and config: the release tag without "v" (set by CI).
 XP_VERSION ?= dev
 CFLAGS := -Wall -Wextra -Werror -Os -I. -Icore -DXP_VERSION='"$(patsubst v%,%,$(XP_VERSION))"'
@@ -26,7 +26,7 @@ $(ELF): $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) $(LIBS) -o $@
 	$(STRIP) --strip-unneeded $@ || true
 
-# one-time helper (not released): copies the running game's code to /data/gtavi_xml/text-002.bin
+# one-time helper (not released): copies the running game's code to /data/viree_vi/text-002.bin
 DUMP_OBJS := dump.o core/ps5_sys.o core/ptwalk.o
 dump: GTAVI_Code_Copy.elf
 GTAVI_Code_Copy.elf: $(DUMP_OBJS)
