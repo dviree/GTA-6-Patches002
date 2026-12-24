@@ -91,8 +91,8 @@ static int station_tests(void){ int fails=0;
       uint32_t pid=70+bb; unsigned long T=200000; g_attach_ms=T-20000;
       uint64_t ro=HIB+0x100, stn=HIB+0x2000, ast=HIB+0x4000, tab=HIB+0x6000; const uint32_t N=12, W=5, HID=9;
       U64(ST_RADIO)=ro; U64(ST_PED)=HIB+0x9000; HU(ro+0x840)=N; HU(ro+0x964)=W; H64(ro+8)=tab; *(uint16_t*)(HI+(ro+0x10-HIB))=4;
-      for(uint32_t i=0;i<N;i++){ uint64_t s1=stn+i*0x700, a1=ast+0x3000+i*0x100; H64(ro+0x40+8*i)=s1; H64(s1+0x368)=a1; HU(a1+8)=0x1000+i; HU(a1+0xc)=(i+1)*100; HU(a1+0x2c)=~0u; HU(a1+1)=i<W?0:0x14; *(uint16_t*)(HI+(s1+8-HIB))=20+i; HF(s1+0x64c)=1; }
-      uint64_t mst=stn+HID*0x700, mas=ast+0x3000+HID*0x100; HU(mas+8)=ST_HASH; HU(mas+0xc)=7; HU(mas+0x2c)=ST_FX; HU(mas+1)=0xabcd0014u; HU(mas+8)=ST_HASH;
+      for(uint32_t i=0;i<N;i++){ uint64_t s1=stn+i*0x700, a1=ast+0x3000+i*0x103+1; H64(ro+0x40+8*i)=s1; H64(s1+0x368)=a1; HU(a1+8)=0x1000+i; HU(a1+0xc)=(i+1)*100; HU(a1+0x2c)=~0u; HU(a1+1)=i<W?0:0x14; *(uint16_t*)(HI+(s1+8-HIB))=20+i; HF(s1+0x64c)=1; }
+      uint64_t mst=stn+HID*0x700, mas=ast+0x3000+HID*0x103+1; HU(mas+8)=ST_HASH; HU(mas+0xc)=7; HU(mas+0x2c)=ST_FX; HU(mas+1)=0xabcd0014u; HU(mas+8)=ST_HASH;
       uint32_t fl0=HU(mas+1);
       HU(tab)=0x1000; HU(tab+0x18)=ST_HASH; H64(tab+0x20)=0x111; HU(tab+0x30)=ST_DONOR; H64(tab+0x38)=0x222;
       memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); memset(MEM+ST_RS,0,0x100);
@@ -121,7 +121,7 @@ static int station_tests(void){ int fails=0;
       g_station=0; RUN(1); memcpy(MEM+ST_HOOKS[3].at[i3],og[3],8); remove(XP_ST_GUARD_PATH);
       MEM[ST_HOOKS[0].at[i3]]^=0x55; memset(&st,0,sizeof st); g_station=1; int r1=0; for(int q=0;q<13;q++) r1|=st_tick(pid,0,T+=1000); CHECK(r1==1 && st.state==ST_FAIL && !st_wanted() && !st.in && access(XP_ST_GUARD_PATH,F_OK) && MEM[ST_HOOKS[1].at[i3]]==og[1][0], SAY("the wave player is another mod's: nothing written, usual player")); memcpy(MEM+ST_HOOKS[0].at[i3],og[0],8);
       memset(MEM+ST_PAD_LO,0x90,ST_PAD_HI-ST_PAD_LO); memset(&st,0,sizeof st); RUN(13); CHECK(st.state==ST_FAIL && ORIG(), SAY("no free place: nothing written"));
-      memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); HU(mas+8)=1; memset(&st,0,sizeof st); RUN(70); CHECK(st.state==ST_FAIL && ORIG(), SAY("no such station: given up after five tries")); HU(mas+8)=ST_HASH;
+      memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); HU(mas+8)=1; memset(&st,0,sizeof st); RUN(120); CHECK(st.state==ST_WAIT && ORIG(), SAY("not in the list yet after 2 min (long loading): still waiting")); HU(mas+8)=ST_HASH; RUN(12); CHECK(st.state==ST_ON, SAY("the list got complete: on")); g_station=0; RUN(1); g_station=1; HU(mas+8)=1; memset(&st,0,sizeof st); RUN(320); CHECK(st.state==ST_FAIL && ORIG(), SAY("no such station: given up after 5 min")); HU(mas+8)=ST_HASH;
       { FILE *gf=fopen(XP_ST_GUARD_PATH,"w"); fclose(gf); memset(&st,0,sizeof st); RUN(20); CHECK(g_station==0 && ORIG() && access(XP_ST_GUARD_PATH,F_OK), SAY("game died last time: station turned off")); config_load(); CHECK(g_station==0, SAY("also in config.txt")); }
       g_build=0; g_station=1; memset(&st,0,sizeof st); RUN(20); CHECK(ORIG(), SAY("unknown build: nothing")); g_station=0;
       memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO);
