@@ -336,6 +336,21 @@
     }
    ],
    "note": "VI-Patch's No criminal profile on this update"
+  },
+  "remote_play_vibration_fix": {
+   "source": "Leonida Enhanced Edition 2.1.1 (lowbit), src/patches.h gRPV",
+   "lines": [
+    {
+     "rva": "0x043902cf",
+     "orig": "20c8",
+     "patch": "b001"
+    },
+    {
+     "rva": "0x082f7d77",
+     "orig": "20c8",
+     "patch": "b001"
+    }
+   ]
   }
  },
  "relocate": {

@@ -12,6 +12,8 @@ LINES = [
     ('first_person', 0x08ec92e0, 156),
     ('first_person', 0x04a84d03, '80bbd8000000018b83980000000f84500d0000'),
     ('close_game_fix', 0x064885d2, '20'),
+    ('remote_play_vibration_fix', 0x043902cf, '20c8'),
+    ('remote_play_vibration_fix', 0x082f7d77, '20c8'),
     ('skip_intro_logos', 0x0432c7a0, 'e94be8ffffcccccccccccccccccccccc'),
     ('skip_intro_logos', 0x0432c793, 'cccccccccccccccccc'),
     ('no_dark_edges', 0x063cd689, 'c5f810054f842e07'),

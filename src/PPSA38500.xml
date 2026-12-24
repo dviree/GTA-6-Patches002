@@ -91,6 +91,12 @@
       <Line Type="bytes" Address="0x069743b2" Value="01" />
     </PatchList>
   </Metadata>
+  <Metadata Title="VIREE VI" Name="Remote Play vibration fix" Note="Controller vibration over Remote Play. Made by brianbri6 and VibePorter." Author="brianbri6, VibePorter" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
+    <PatchList>
+      <Line Type="bytes" Address="0x048daf4f" Value="b001" />
+      <Line Type="bytes" Address="0x08786047" Value="b001" />
+    </PatchList>
+  </Metadata>
   <Metadata Title="VIREE VI" Name="Skip intro logos" Note="Skips the Rockstar logo movie at startup." Author="ZiZc3" PatchVer="1.0" AppVer="mask" AppElf="eboot.bin">
     <PatchList>
       <Line Type="bytes" Address="0x04877f43" Value="c7470801000000eb0f" />
