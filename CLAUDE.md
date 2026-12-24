@@ -18,7 +18,7 @@ VIREE VI (was GTAVI XML Patch): PS Patch System XML patches for GTA VI on PS5 (`
 ## Build and test
 - `src/PPSA38500.xml` is partly generated. Do not hand-edit generated caves: change `asm/*.s`, `blobs/*.json` or the table in `tools/build.py`, then run `python3 tools/build.py`.
 - `python3 tools/build.py --check` fails when the XML is stale. CI runs it.
-- Payload ELF (`payload/`): after any XML change run `python3 tools/gen_payload.py` (CI runs `--check`). The newer game update's table: edit `blobs/b3.json`, run `python3 tools/b3.py` (CI runs `--check`); the ELF picks the table by build at attach. Tests: `python3 tests/emulate_payload.py`, `gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host`. Build: `make -C payload PS5_PAYLOAD_SDK=<sdk>`.
+- Payload ELF (`payload/`): after any XML change run `python3 tools/gen_payload.py` (CI runs `--check`). The newer game update's table: edit `blobs/b3.json`, run `python3 tools/b3.py` (CI runs `--check`); the ELF picks the table by build at attach. The radio station's code in the game: edit `asm/station.c`, run `python3 tools/station.py` (CI runs `--check`). Tests: `python3 tests/emulate_payload.py`, `python3 tests/emulate_station.py`, `gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host`. Build: `make -C payload PS5_PAYLOAD_SDK=<sdk>`.
 - `python3 tests/emulate.py src/PPSA38500.xml` (Unicorn + Capstone, `pip install unicorn capstone`). Must print `FAILS: 0`.
 - A new patch needs: XML entry (copy the `<Metadata>` header from the source pack, set `AppVer="mask"` and `Title="VIREE VI"`), a row in `tools/build.py` if it is generated, README line, `.github/release-notes.md` row, and ideally an emulator test.
 

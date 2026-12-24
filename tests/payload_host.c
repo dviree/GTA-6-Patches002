@@ -10,6 +10,8 @@
 #ifndef XP_CONFIG_PATH
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #endif
+#define XP_ST_GUARD_PATH "/tmp/xp_host_station.guard"
+#define XP_ST_ANY_BASE 1
 #define XP_GUARD_PATH "/tmp/xp_host_applying.guard"
 #define XP_WS_MARK_PATH "/tmp/xp_host_water_sun.mark"
 #define XP_PLDMGR_PORT 18084
@@ -46,6 +48,7 @@ int eboot_base(uint32_t p,uint64_t*b){(void)p;*b=0;return 0;}
 #include "core/ps5_sys.h"
 #include "core/logrot.h"
 int list_eboot_procs(struct eboot_proc o[MAX_EBOOTS],unsigned*c){(void)o;*c=0;return 0;}
+int xp_malloc_of(uint32_t pid, uint64_t *fn){(void)pid; *fn=0x800005000ull; return 0;}
 int vo_syms(uint32_t pid, uint64_t s[3]){(void)pid; s[0]=0x800001000ull; s[1]=0x800002000ull; s[2]=0x800003000ull; return 0;}
 /* the game's GPU memory (water_sun.h): one mapped piece in each search range */
 static uint8_t GPU[2][0x100000]; static const uint64_t GPUA[2]={0x1068400000ull,0x10a0000000ull};
@@ -66,6 +69,70 @@ static void set_cycle(uint32_t cyc){
 }
 #define CHECK(c,m) do{ if(c) printf("ok   %s\n",m); else {printf("FAIL %s\n",m); fails++;} }while(0)
 static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+WX_CLOCK_RVA,c,sizeof c); }
+#define U32(a) (*(uint32_t*)(MEM+(a)))
+#define U64(a) (*(uint64_t*)(MEM+(a)))
+#define HF(a) (*(float*)(HI+((a)-HIB)))
+#define HU(a) (*(uint32_t*)(HI+((a)-HIB)))
+#define H64(a) (*(uint64_t*)(HI+((a)-HIB)))
+static int station_tests(void){ int fails=0;
+    /* ---- the station on the radio wheel (station.h), both builds ---- */
+    { config_defaults(); CHECK(g_station==0, "station: off by default"); config_save(); cfg_update("radio_station=1\n"); config_load(); CHECK(g_station==1, "station: radio_station read back"); }
+    { uint8_t *pl=malloc(vi_radio_elf_len); memcpy(pl,vi_radio_elf,vi_radio_elf_len); int d=0;
+      CHECK(!st_player3(pl,vi_radio_elf_len), "station: the player has the 22 known addresses"); for(size_t i=0;i<vi_radio_elf_len;i++) d+=pl[i]!=vi_radio_elf[i];
+      CHECK(d>40 && d<=88 && st_player3(pl,vi_radio_elf_len), "station: only those are changed, and only once"); free(pl); }
+    for (int bb=2;bb<=3;bb++) {
+      char tm[160]; 
+      #define SAY(x) (snprintf(tm,sizeof tm,"station %d: %s",bb,x),tm)
+      g_build=bb; int i3=bb==3; memset(&st,0,sizeof st); remove(XP_ST_GUARD_PATH); g_station=1; g_radio=1; memset(HI,0,sizeof HI);
+      uint32_t pid=70+bb; unsigned long T=200000; g_attach_ms=T-20000;
+      uint64_t ro=HIB+0x100, stn=HIB+0x2000, ast=HIB+0x4000, tab=HIB+0x6000; const uint32_t N=12, W=5, HID=9;
+      U64(ST_RADIO)=ro; U64(ST_PED)=HIB+0x9000; HU(ro+0x840)=N; HU(ro+0x964)=W; H64(ro+8)=tab; *(uint16_t*)(HI+(ro+0x10-HIB))=4;
+      for(uint32_t i=0;i<N;i++){ uint64_t s1=stn+i*0x700, a1=ast+0x3000+i*0x100; H64(ro+0x40+8*i)=s1; H64(s1+0x368)=a1; HU(a1+8)=0x1000+i; HU(a1+0xc)=(i+1)*100; HU(a1+0x2c)=~0u; HU(a1+1)=i<W?0:0x14; *(uint16_t*)(HI+(s1+8-HIB))=20+i; HF(s1+0x64c)=1; }
+      uint64_t mst=stn+HID*0x700, mas=ast+0x3000+HID*0x100; HU(mas+8)=ST_HASH; HU(mas+0xc)=7; HU(mas+0x2c)=ST_FX; HU(mas+1)=0xabcd0014u; HU(mas+8)=ST_HASH;
+      uint32_t fl0=HU(mas+1);
+      HU(tab)=0x1000; HU(tab+0x18)=ST_HASH; H64(tab+0x20)=0x111; HU(tab+0x30)=ST_DONOR; H64(tab+0x38)=0x222;
+      memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); memset(MEM+ST_RS,0,0x100);
+      uint8_t og[4][8]; for(int h=0;h<4;h++){ st_hook_bytes(0,&ST_HOOKS[h],0,og[h]); memcpy(MEM+ST_HOOKS[h].at[i3],og[h],8); }
+      #define ORIG() (!memcmp(MEM+ST_HOOKS[0].at[i3],og[0],8)&&!memcmp(MEM+ST_HOOKS[1].at[i3],og[1],8)&&!memcmp(MEM+ST_HOOKS[2].at[i3],og[2],7)&&!memcmp(MEM+ST_HOOKS[3].at[i3],og[3],8))
+      #define RUN(n) do{ for(int q=0;q<(n);q++) st_tick(pid,0,T+=1000); }while(0)
+      RUN(9); CHECK(ORIG() && HU(mas+1)==fl0 && !strcmp(st_text(),"waiting"), SAY("nothing written while the list is not known to be stable"));
+      U64(ST_PED)=0; RUN(15); CHECK(ORIG(), SAY("nothing without a player character")); U64(ST_PED)=HIB+0x9000;
+      RUN(12); CHECK(st.state==ST_ON && st.cave==ST_PLACE && st.in==15 && !strcmp(st_text(),"ready") && !access(XP_ST_GUARD_PATH,F_OK), SAY("on, all four places, crash guard armed"));
+      CHECK(U64(ST_HOOKS[0].at[i3])==ST_PLACE+ST_AT_GEN && U64(ST_HOOKS[1].at[i3])==ST_PLACE+ST_AT_STAY && MEM[ST_HOOKS[3].at[i3]]==0xe9 && ST_HOOKS[3].at[i3]+5+*(int32_t*)(MEM+ST_HOOKS[3].at[i3]+1)==ST_PLACE+ST_AT_NAME && MEM[ST_HOOKS[2].at[i3]+7]==0, SAY("the places lead to our code"));
+      CHECK((HU(mas+1)&0x3c)==0 && (HU(mas+1)&~0x3cu)==(fl0&~0x3cu) && HU(mas+0xc)==1500 && HU(mas+0x2c)==~0u && H64(tab+0x20)==0x222 && HI[ro+0x978-HIB]==1, SAY("station last on the wheel, stereo, with an icon"));
+      CHECK(U64(ST_RS)==0x800005000ull && U32(ST_RS+0x2c)==ST_MAGIC && U64(ST_RS+0x78)==mst, SAY("state for the player written"));
+      RUN(1); CHECK(U32(ST_RS+0x18)==20+HID, SAY("sound id set")); HF(mst+0x64c)=0; *(uint16_t*)(HI+(mst+8-HIB))=77; RUN(1); CHECK(HF(mst+0x64c)==1 && U32(ST_RS+0x18)==77, SAY("kept playable, new sound id followed"));
+      HU(mas+1)|=0x10; HI[ro+0x978-HIB]=0; RUN(1); CHECK(!(HU(mas+1)&0x3c) && HI[ro+0x978-HIB]==1, SAY("hidden by the game: back on the wheel"));
+      RUN(61); CHECK(access(XP_ST_GUARD_PATH,F_OK), SAY("guard gone after 60 s")); U32(ST_RS+0x48)=5; RUN(1); CHECK(st.heard && !strcmp(st_text(),"playing") && !access(XP_ST_GUARD_PATH,F_OK), SAY("first song: guard again")); RUN(61); CHECK(access(XP_ST_GUARD_PATH,F_OK), SAY("and gone again"));
+      /* the game builds its list again, our station elsewhere in it */
+      H64(ro+0x40+8*HID)=stn; RUN(1); CHECK(st.state==ST_WAIT && U32(ST_RS+0x18)==0xffff && U64(ST_RS+0x78)==0, SAY("station gone from the list: nothing points at it")); H64(ro+0x40+8*HID)=mst;
+      RUN(12); CHECK(st.state==ST_ON && st.fl==fl0 && st.ord==7, SAY("set up again, the first values kept"));
+      g_station=0; int ag=st_tick(pid,0,T+=1000); CHECK(ag==1 && ORIG() && HU(mas+1)==fl0 && HU(mas+0xc)==7 && HU(mas+0x2c)==ST_FX && H64(tab+0x20)==0x111 && U32(ST_RS+0x18)==0xffff && U64(ST_RS+0x78)==0, SAY("turned off: everything is back, player restarted"));
+      g_station=1; RUN(13); CHECK(st.state==ST_ON && st.cave==ST_PLACE, SAY("on again in the same game, same place"));
+      /* ELF closed hard: a new copy takes over */
+      memset(&st,0,sizeof st); remove(XP_ST_GUARD_PATH); RUN(13); CHECK(st.state==ST_ON && st.cave==ST_PLACE && st.in==15, SAY("a new copy of the ELF takes the place over")); g_station=0; RUN(1); CHECK(ORIG() && (HU(mas+1)&0x30)==0x10, SAY("and can still take it out, station hidden"));
+      /* other mods */
+      memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); memset(MEM+ST_PLACE+0x20,0x90,0x40); MEM[ST_HOOKS[3].at[i3]]=0xe9; MEM[ST_PAD_LO+0x100]=1; memset(&st,0,sizeof st); g_station=1; RUN(13);
+      CHECK(st.state==ST_ON && st.cave!=ST_PLACE && st.in==7 && st.cave>=ST_PAD_LO && st.cave+ST_CODE_LEN<=ST_PAD_HI && MEM[ST_PAD_LO+0x100]==1 && MEM[ST_PLACE+0x20]==0x90, SAY("place and name taken by another mod: another place, without the name")); 
+      g_station=0; RUN(1); memcpy(MEM+ST_HOOKS[3].at[i3],og[3],8); remove(XP_ST_GUARD_PATH);
+      MEM[ST_HOOKS[0].at[i3]]^=0x55; memset(&st,0,sizeof st); g_station=1; int r1=0; for(int q=0;q<13;q++) r1|=st_tick(pid,0,T+=1000); CHECK(r1==1 && st.state==ST_FAIL && !st_wanted() && !st.in && access(XP_ST_GUARD_PATH,F_OK) && MEM[ST_HOOKS[1].at[i3]]==og[1][0], SAY("the wave player is another mod's: nothing written, usual player")); memcpy(MEM+ST_HOOKS[0].at[i3],og[0],8);
+      memset(MEM+ST_PAD_LO,0x90,ST_PAD_HI-ST_PAD_LO); memset(&st,0,sizeof st); RUN(13); CHECK(st.state==ST_FAIL && ORIG(), SAY("no free place: nothing written"));
+      memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO); HU(mas+8)=1; memset(&st,0,sizeof st); RUN(70); CHECK(st.state==ST_FAIL && ORIG(), SAY("no such station: given up after five tries")); HU(mas+8)=ST_HASH;
+      { FILE *gf=fopen(XP_ST_GUARD_PATH,"w"); fclose(gf); memset(&st,0,sizeof st); RUN(20); CHECK(g_station==0 && ORIG() && access(XP_ST_GUARD_PATH,F_OK), SAY("game died last time: station turned off")); config_load(); CHECK(g_station==0, SAY("also in config.txt")); }
+      g_build=0; g_station=1; memset(&st,0,sizeof st); RUN(20); CHECK(ORIG(), SAY("unknown build: nothing")); g_station=0;
+      memset(MEM+ST_PAD_LO,0,ST_PAD_HI-ST_PAD_LO);
+    }
+    g_build=2; memset(&st,0,sizeof st);
+    { mkdir("/tmp/xp_host_radio",0777); g_station=1; g_radio_mode=0; rd_write_txt(); char r3[512]={0}; FILE *f3=fopen("/tmp/xp_host_radio/radio.txt","r"); fread(r3,1,sizeof r3-1,f3); fclose(f3);
+      CHECK(strstr(r3,"mode=always\n"), "station: the player always plays, the game decides where it is heard");
+      FILE *tf2=fopen(XP_RADIO_TV,"w"); fputs("VIREE VI: x\n",tf2); fclose(tf2); FILE *mf2=fopen("/tmp/xp_host_radio/a.mp3","w"); fputs("x",mf2); fclose(mf2);
+      rd_start("test"); CHECK(access(XP_RADIO_TV,F_OK) && !rdo.own_tv, "station: our tv.txt is taken away before the player starts"); g_station=0; rdo.t0=0; remove("/data/viree_vi/vi-radio.elf"); }
+    return fails; }
+#undef U32
+#undef U64
+#undef HF
+#undef HU
+#undef H64
 int main(void){
   MEM=calloc(1,MSIZE); int fails=0;
   memcpy(MEM+0x151bf25, XP_WX_STOCK, 7);
@@ -413,8 +480,8 @@ int main(void){
     CHECK(strstr(rt,"mode=car\n") && strstr(rt,"volume=70\n") && strstr(rt,"autostart=1\n") && strstr(rt,"shuffle=1\n"), "radio: radio.txt written (car, 70, autostart, shuffle)");
     CHECK(!access(XP_RADIO_TV,F_OK) && rdo.own_tv && rdo.t0, "radio: tv.txt there while the player starts (speaker service, not VI-Patch's code in the game)");
     { FILE *lf=fopen("/tmp/xp_host_radio/radio.log","w"); for(int i=0;i<20;i++) fprintf(lf,"line %d\n",i); fclose(lf);
-      unsigned long t=rdo.t0; uint32_t sp=rdo.pid; rdo.started=1; radio_tick(sp,t+29000); CHECK(!access(XP_RADIO_TV,F_OK), "radio: tv.txt kept for 30 s");
-      radio_tick(sp,t+30000); CHECK(access(XP_RADIO_TV,F_OK) && !rdo.t0 && !rdo.own_tv, "radio: then radio.log shown and our tv.txt removed");
+      unsigned long t=rdo.t0; uint32_t sp=rdo.pid; rdo.started=1; radio_tick(sp,0,t+29000); CHECK(!access(XP_RADIO_TV,F_OK), "radio: tv.txt kept for 30 s");
+      radio_tick(sp,0,t+30000); CHECK(access(XP_RADIO_TV,F_OK) && !rdo.t0 && !rdo.own_tv, "radio: then radio.log shown and our tv.txt removed");
       FILE *uf=fopen(XP_RADIO_TV,"w"); fclose(uf); rdo.t0=1; rd_report(); CHECK(!access(XP_RADIO_TV,F_OK), "radio: the user's own tv.txt is kept"); remove(XP_RADIO_TV); rdo.t0=0; rdo.started=0;
       int gb=g_build; g_build=3; rd_write_txt(); char r3[512]={0}; FILE *f3=fopen("/tmp/xp_host_radio/radio.txt","r"); fread(r3,1,sizeof r3-1,f3); fclose(f3); g_build=gb;
       CHECK(strstr(r3,"mode=always\n") && !strstr(r3,"mode=car"), "radio: newer build plays everywhere (no vehicle detection in the player)"); rd_write_txt(); }
@@ -513,6 +580,8 @@ int main(void){
       CHECK(strstr(ob,"[FGNG] launch: stopped; console PS5 Pro") && !strstr(ob,"old line") && !strstr(ob," ms 2026"), "log: FGNG's new black box lines mirrored (head cut, old lines not)"); }
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
+
+    fails+=station_tests();
     config_defaults(); config_save(); system("rm -rf /tmp/xp_host_radio /tmp/xp_host_loader.txt"); }
   { /* game build detection and the newer build's table */
     uint8_t keep[4*1024]; memset(keep,0,sizeof keep);

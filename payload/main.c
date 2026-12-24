@@ -113,6 +113,8 @@ static uint32_t g_rain = 1, g_water = 0;
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
 static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
+/* radio_station: the music as a station on the radio wheel (station.h), off */
+static uint32_t g_station = 0;
 /* pro_auto: on a PS5 Pro the PSSR sky flash fix is applied too (fg.h xp_is_pro) */
 static uint32_t g_pro_auto = 1;
 static int xp_is_pro(void);
@@ -165,7 +167,7 @@ static void config_defaults(void) {
     g_snow = 1; g_snow_lv = 3;
     g_rain = 1; g_water = 0;
     g_auto_update = 1;
-    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
+    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 0;
     g_web = 1;
     g_pro_auto = 1;
 }
@@ -200,8 +202,10 @@ static int config_save(void) {
                "# custom_radio: 1 = play it (starts 15 s after the game); set the game radio to Off while it plays\n"
                "custom_radio=%u\n# radio_volume: 0..100\nradio_volume=%u\n"
                "# radio_mode: car = only in vehicles, always = everywhere\nradio_mode=%s\n"
+               "# radio_station: 1 = your music as a station on the car radio's wheel (test; needs custom_radio=1, radio_mode is not used)\n"
+               "radio_station=%u\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
-            g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_web);
+            g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_station, g_web);
     fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, this ELF writes its patches 45 s after the game\n"
                "# starts and leaves refresh_hz below to it ---\n"
                "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too\n"
@@ -220,7 +224,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 16, old_keys = 0;
+    int missing = (int)XP_GROUP_COUNT + 17, old_keys = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -239,6 +243,7 @@ static int config_load(void) {
         else if (!strcmp(p, "custom_radio")) { g_radio = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "radio_volume")) { g_radio_vol = v > 100 ? 100 : v; missing--; }
         else if (!strcmp(p, "radio_mode")) { g_radio_mode = strstr(eq + 1, "always") != NULL; missing--; }
+        else if (!strcmp(p, "radio_station")) { g_station = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "web_ui")) { g_web = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "frame_gen")) { } /* old key: no frame generation in this ELF any more */
         else if (!strcmp(p, "pro_auto")) { g_pro_auto = v ? 1 : 0; missing--; }
@@ -623,7 +628,20 @@ static int vo_syms(uint32_t pid, uint64_t s[3]) {
     s[2] = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "sceVideoOutConfigureOutput");
     return (s[0] && s[1] && s[2]) ? 0 : -1;
 }
+/* the game's malloc */
+static int xp_malloc_of(uint32_t pid, uint64_t *fn) {
+    static const char *const libs[] = { "libSceLibcInternal.sprx", "libc.prx", "libSceLibcInternal.prx" };
+    *fn = 0;
+    for (int i = 0; i < 3 && !*fn; i++) {
+        uint32_t h = 0;
+        if (kernel_dynlib_handle((pid_t)pid, libs[i], &h) || !h) continue;
+        *fn = (uint64_t)kernel_dynlib_dlsym((pid_t)pid, h, "malloc");
+        if ((int64_t)*fn < 0x10000) *fn = 0;
+    }
+    return *fn ? 0 : -1;
+}
 #else
+int xp_malloc_of(uint32_t pid, uint64_t *fn);
 int vo_syms(uint32_t pid, uint64_t s[3]);
 #endif
 
@@ -1210,9 +1228,9 @@ int main(void) {
         for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
             if (on[i] && L < sizeof list - 64) L += (size_t)snprintf(list + L, sizeof list - L, "%s%s", L ? " " : "", XP_GROUPS[i].key);
         int pro = xp_is_pro();
-        logmsg("INFO", "start: v" XP_VERSION ", console %s, weather_markov=%u lock=%s, snow=%u, radio=%u, web=%u",
+        logmsg("INFO", "start: v" XP_VERSION ", console %s, weather_markov=%u lock=%s, snow=%u, radio=%u, station=%u, web=%u",
                pro == 1 ? "PS5 Pro" : pro == 0 ? "base PS5" : "not known", g_markov, wx_lock_name(g_wx_lock), g_snow,
-               g_radio, g_web);
+               g_radio, g_station, g_web);
         logmsg("INFO", "start: patches on: %s", L ? list : "none");
     }
     fg_remove_old_xml();
@@ -1298,11 +1316,12 @@ int main(void) {
         }
         if (pid) {
             guard_tick(now);
-            radio_tick(pid, now);
+            radio_tick(pid, base, now);
         }
         usleep(pid ? 200000 : 20000);
     }
     if (pid && sn.active) sn_off(pid, base);
+    if (pid && st.pid == pid && (st.in || st.have)) st_undo(base);
     if (pid && rf.nundo) rf_undo(pid); /* a new copy of this ELF plans it again */
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();

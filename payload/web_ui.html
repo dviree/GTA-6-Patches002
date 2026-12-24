@@ -85,8 +85,9 @@ ul.songs li b{color:var(--acc);font-weight:600}
     <div class="row"><label>Radio på<small>Startar spelaren 15 s efter att spelet startat</small></label><input type="checkbox" class="sw" id="r_on" onchange="saveKeys({custom_radio:this.checked?1:0})"></div>
     <div class="row"><label>Spelas<small>I bil = pausar till fots</small></label>
       <select id="mode" onchange="rset('mode',this.value)"><option value="car">I bil</option><option value="always">Överallt</option></select></div>
+    <div class="row"><label>Egen station i bilradion (test)<small id="ststate">Din musik blir stationen VIREE VI, sist på radiohjulet</small></label><input type="checkbox" class="sw" id="r_st" onchange="saveKeys({radio_station:this.checked?1:0})"></div>
     <div class="bar"><button class="btn sec" onclick="rc('start')">Starta om spelaren</button>
-      <span class="dim">Sätt spelets egen radio på Off när din musik spelar.</span></div>
+      <span class="dim" id="rhint"></span></div>
   </div>
   <div class="card">
     <h2>Låtar</h2>
@@ -130,7 +131,7 @@ const WX={weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lå
 const LBL={water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',
  refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
-const HIDE=['custom_radio','radio_volume','radio_mode'];
+const HIDE=['custom_radio','radio_volume','radio_mode','radio_station'];
 let cfg=[],playing=false;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
@@ -160,6 +161,8 @@ function render(){
  if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
  const g=k=>(cfg.find(c=>c.k==k)||{}).v;
  $('r_on').checked=g('custom_radio')=='1';$('mode').value=g('radio_mode')||'car';
+ const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;
+ $('rhint').textContent=so?'Välj stationen VIREE VI på radiohjulet i bilen.':'Sätt spelets egen radio på Off när din musik spelar.';
  if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}
 const WHY={read:'spelets minne gick inte att läsa',busy:'platsen används av en annan mod',code:'spelets kod ser annorlunda ut (annan mod?)',
  write:'kunde inte skrivas klart, starta om spelet',unmapped:'finns inte för den här spelversionen',build:'okänd spelversion',tv:'TV:n stöder inte 120 Hz',
@@ -182,6 +185,8 @@ async function status(){try{const s=await (await api('/api/status')).json();
  const m=/^(playing|paused) (\d+)\/(\d+) vol (\d+) mode (\w+) ?(.*)$/.exec(s.radio||'');
  if(m){playing=m[1]=='playing';$('title').textContent=m[6]||'–';$('rstate').textContent=(playing?'Spelar':'Pausad')+' · låt '+m[2]+' av '+m[3]+(m[5]=='car'?' · bara i bil':'')}
  else{playing=false;$('title').textContent='–';$('rstate').textContent=s.radio_on?(s.songs?'Spelaren är inte igång (startar när spelet går)':'Inga låtar uppladdade'):'Radio av'}
+ const T={off:'Din musik blir stationen VIREE VI, sist på radiohjulet',waiting:'Väntar på spelets stationer',ready:'✓ Klar: välj VIREE VI, sist på radiohjulet',playing:'✓ Spelar i bilradion'};
+ $('ststate').textContent=T[s.station]||'✕ Gick inte, musiken spelas som vanligt: '+s.station;
  $('pp').textContent=playing?'⏸':'▶'}catch(e){}}
 async function songs(){try{const s=await (await api('/api/songs')).json();
  $('songs').innerHTML=s.map(f=>`<li><span><b>${esc(f.folder||'(ingen mapp)')}</b> ${esc(f.name)}</span><button class="x" title="Ta bort" onclick="del('${encodeURIComponent(f.folder)}','${encodeURIComponent(f.name)}')">✕</button></li>`).join('')||'<li><span class="dim">Inga låtar än</span></li>'}catch(e){}}

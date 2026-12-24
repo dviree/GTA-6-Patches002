@@ -2,14 +2,12 @@
 
 ## >RESUME HERE
 Waiting on hardware results from the user. Do not change patch code before these arrive.
-1. **Max Strength / Cardio / Focus show no change** in the fitness app or stats menu. Likely reason: the menu reads the story script's own records, not the values our caves set; an ELF option that wrote those (test8-11) was removed on request. Diagnostics sent:
-   - `diagnostics/PPSA38500-F1-hook-reached.xml`: crashes when the Strength hook runs. No crash after sprinting/fighting => hook never reached on the user's build.
-   - `diagnostics/PPSA38500-F2-character-found.xml`: crashes when a character entry is found. F1 crash + F2 no crash => table `0x0b543d30` is wrong.
-   - `diagnostics/PPSA38500-C-HEN-original-stats.xml`: TeeKay87's original caves, byte for byte.
+1. **Radio station in the car** (`radio_station=1`, v2.0.3-test2) and **no visible snow** (v2.0.2): waiting for the user's log. Max Strength / Cardio / Focus were removed on request (2026-12-24); do not add them again unless asked.
 2. **Mandy on a saved file** works in `PPSA38500-D-mandy-only.xml` but not in the full pack. Next: test `PPSA38500-E-without-npc-and-firstperson.xml`, then bisect the other patches (NPC and First person hook the same function as Mandy).
 3. **NPC no clothing** works. The user's upload equals A (absolute addresses) — ask whether B (rip-relative, in v1.0.2) also works. If not, revert NPC to the absolute version.
 
 ## Open ideas
+- **Radio station, more from Leonida** (ask first): next / previous with R2 / L2 on the wheel, song name in the label, one station per folder, own icon.
 - **All-in-one ELF** (fork dviree/GTAVI_CustomPatchyee): release v1.0.1 = Pouya CustomPatch + Autosave (cave 0x08f6aeb0), English AMOLED Web UI, user profile as defaults incl. fps_60/res_1080p/ps5_pro_pssr. ViceTuner removed (broke skip_intro/close_fix, user: "fungerar ej"); Water Sun Fix removed (crashed the game on hardware). User wants OFF: Infinite Stamina, NPC clothing, Smooth steering.
 - **Rain fix / Water Sun Fix on a console**: both are in the ELF since v2.0.2-test15, only host tested. Look for `rain_fix: N weather types, ... changed` and `water_sun_fix: on` in viree_vi.log. Water Sun Fix 1.0.0 crashed the user's game in the old all-in-one ELF, so it is off by default.
 - **Mission-aware weather** (idea, ask first): let mission weather win over weather_lock / Markov and come back after, as Leonida's Weather row (src/world_rows.h).
