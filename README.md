@@ -56,6 +56,7 @@ These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for
 - **No lens flare** *(ZiZc3)*: removes lens flares from the sun and lights. Don't combine with VI-Patch's *No Bloom* (same addresses).
 - **Skip intro logos** *(ZiZc3)*: skips the Rockstar logo movie.
 - **Close game fix** *(Eizovoid)*: fixes the hang and the `CE-108255-1` error when you close the game after loading a save.
+- **Remote Play vibration fix** *(brianbri6 and VibePorter, via [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition))*: controller vibration over Remote Play. On by default in the ELF (`remote_play_vibration_fix=0` turns it off). Leonida lists it as only partly tested on the newer game update; not tested on a console by us.
 
 > [!NOTE]
 > All code caves sit in the page padding after `eboot.bin`'s code (`0x093692dc`–`0x0936c000`) and don't overlap anything in [VI-Patch](https://github.com/ZiZc3/VI-Patch) (XML or payload, per its `caves.map`), [Eizovoid's](https://github.com/Eizovoid/gta-vi-ps5-patches) or [ViralDoom's](https://github.com/ViralDoom/gta-vi-ps5-patches) collections or the HEN Cheats Collection. They do collide with deFIATer's Miami Complete Edition pack, so don't merge with that one.
@@ -68,7 +69,7 @@ The same patches as the XML, as a PS5 payload, plus **Markov weather**: every fe
 
 - Load `VIREE_VI.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
 - Config: `/data/viree_vi/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/viree_vi/viree_vi.log`.
-- On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Max Focus, Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile, Smooth steering. Everything else is off until you turn it on.
+- On by default (the maintainer's own settings): `weather_markov` (every `weather_interval_min=10` minutes), Remove Regional Censorship, Autosave, Max Focus, Close game fix, Remote Play vibration fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No Vignette, Max Relationship, Max Criminal Profile, Smooth steering. Everything else is off until you turn it on.
 - 120 Hz output taken from ViceTuner v1.32 (HSgod), as plain byte patches (no ViceTuner code runs): `refresh_hz=auto` (HDMI 120 Hz if the TV supports it, else 60 Hz; `120` does the same; `60` turns it off). Load the ELF before you start the game: it freezes the game for a moment at launch to put ViceTuner's sceVideoOutOpen wrapper in place. The FPS cap and internal resolution settings (`fps`, `res_pct`) are gone: the game keeps its own values. If you use ViceTuner or FGNG for those, set `refresh_hz=60` next to ViceTuner; next to FGNG the ELF leaves 120 Hz alone by itself.
 - Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone).
 - **Real Snow** (ported from Pouya's GTAVI CustomPatch v1.6.0-test, on by default): snowfall, snow on the ground, grass and roads, and snow weather FX. `weather_snow=1` on, `0` off; `snow_intensity=1` light, `2` normal, `3` heavy (default). Both can be changed while you play (read every 5 s); turning it off puts every game value back. Starts 20 s after the game is attached. Log lines: `snow: ON`, `snow: ground stage 1/2/3`.
@@ -117,6 +118,7 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 - **[PS Patch System](https://github.com/illusionyy/ps-patch-system)** by illusionyy: the patch loader
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches and Mandy replaces Lucia, reference patch format and layout, and the radio player `vi-radio.elf` (with **[lowbit](https://github.com/lowbit)**; decoders from dr_libs by mackron and stb_vorbis by Sean Barrett)
 - **[Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)** by lowbit: the radio station in the car (`asm/station.c`, `payload/station.h`), on top of ZiZc3's work in VI-Patch
+- **brianbri6** & **VibePorter**: Remote Play vibration fix
 - **Criminal**, **Raul**, **[HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6)**, **[OverkillLabs3](https://github.com/OverkillLabs3)**, **[Eizovoid](https://github.com/Eizovoid/gta-vi-ps5-patches)**: the performance and visual patches
 - **GeeOhGee** & **[TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection)**: Max Focus
 - **GTA6-PS5-Web-Trainer**: Max Relationship and Max Criminal Profile

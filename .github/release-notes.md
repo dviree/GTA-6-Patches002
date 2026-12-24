@@ -3,6 +3,8 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 ## Download
 **`VIREE_VI.elf`**: the same patches as a PS5 payload plus Markov weather (the weather changes every few minutes in natural steps). Also has ViceTuner's 120 Hz output as a plain patch. Load the ELF **before** you start the game (needed for 120 Hz). Config in `/data/viree_vi/config.txt`, log in `/data/viree_vi/viree_vi.log`. Use the ELF or the XML, not both. New in the ELF: **Real Snow** from Pouya's CustomPatch v1.6.0-test (snowfall, snow on the ground and snow weather FX; `weather_snow=1`, `snow_intensity=1..3`), a **Crash Guard** that turns snow off if the game crashes within 60 s, **auto update** through PS5 Payload Manager's Payload API when the ELF is installed from our Payload Manager source, and **visible weather**: the weather type is held directly as in Pouya's CustomPatch, with 13 weathers for `weather_lock` (hurricane, thunderstorm, sandstorm, fog …) `weather_hold_hours=48` game hours per weather, a **web UI** on `http://<PS5 IP>:8095/` (radio, song upload, weather, patches, log) and **Custom radio**: your own music while you drive, with VI-Patch's radio player (songs in `/data/vi-patch/radio/`; set the game radio to Off).
 
+**New in v2.0.4:** **Remote Play vibration fix** by brianbri6 and VibePorter (from Leonida Enhanced Edition): controller vibration over Remote Play. On by default in the ELF (`remote_play_vibration_fix=0` turns it off). Not confirmed on a console yet.
+
 **New in v2.0.3:** Autosave moved to a spot fewer other packs use (it could be skipped with "used by another mod"). **Max Strength and Max Cardio are removed.** New test, off by default: **`radio_station=1`** makes your music a station on the car radio's wheel (VIREE VI, last on the wheel), from Leonida Enhanced Edition by lowbit, built on VI-Patch by ZiZc3. Not confirmed on a console yet.
 
 **New in v2.0.2: new name, VIREE VI** (was GTAVI XML Patch). The ELF is now `VIREE_VI.elf` and has a new id in PS5 Payload Manager, so an older copy does **not** update to it by itself: install VIREE VI once and remove the old entry. Your settings move from `/data/gtavi_xml/` to `/data/viree_vi/` at the first start. `PPSA38500.xml` keeps its file name (PS Patch System needs it).
@@ -47,6 +49,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | No Motion Blur / No depth of field / No lens flare | 1.0 | ZiZc3 |
 | Skip intro logos | 1.0 | ZiZc3 |
 | Close game fix | 1.0 | Eizovoid |
+| Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 
 ## Don't combine
 - Only one of **Weather fix**, **Weather fix Classic** and **Full weather fix (181 days)**.

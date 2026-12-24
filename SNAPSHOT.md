@@ -1,7 +1,7 @@
 # SNAPSHOT
 
 ## Layout
-- `src/PPSA38500.xml` — shipped pack, 21 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
+- `src/PPSA38500.xml` — shipped pack, 22 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
 - `src/01.002.002/`, `src/imported/` — files the user added on `main`; not part of releases.
 - `asm/` — hand-written sources: `autosave.s`, `censorship.s`.
 - `blobs/*.json` — finished machine code taken from other packs: infinite-stamina, max-relationship, max-criminal-profile, no-clothing-npcs, first-person.
@@ -36,6 +36,7 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.4 released on request ("Fixa release" / "Fanns även något med remote play för haptic", 2026-12-24): Remote Play vibration fix (RVA 0x044daf4f + 0x08386047 / 0x043902cf + 0x082f7d77, 20c8 -> b001), ON by default ("På för oss"). Not confirmed on a console.
 - v2.0.3-test1 (released in v2.0.3; also without Max Strength / Cardio): user "auto save säger att den inte tillämpas för något annat använder" -> web UI "busy": cave 0x0936a800 not empty. That address is also used by the Miami pack's autosave, VI-Patch's XML gyro, ViceTuner, vice-mod-menu and, on the newer build, HEN Cheats' Master Code. Autosave now at 0x0936a600 / 0x08eca600. Which mod the user had is unknown (the log now prints the first 8 bytes found). Same message round: "Ta bort max strength och cardio", "Och ta bort max focus" -> removed from XML and ELF (both builds, config lines dropped); do not add again unless asked.
 - Snow v2.0.2 on the user's console: "Jag ser ingen snö Från himlen eller på skärmen" (version not confirmed). WAITING for the log.
 - "Eller lägg tbx max focus" (before the release went out): Max Focus is BACK, on by default, cave 0x0936b630 / RVA 0x08ecb200 as before; Max Strength / Cardio stay out.

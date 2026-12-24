@@ -136,7 +136,7 @@ static char g_game_ver[16];
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
     "remove_regional_censorship", "autosave_every_5_minutes",
-    "max_focus", "close_game_fix", "skip_intro_logos",
+    "max_focus", "close_game_fix", "remote_play_vibration_fix", "skip_intro_logos",
     "no_dark_edges", "no_motion_blur", "no_depth_of_field", "no_vignette",
     "max_relationship", "max_criminal_profile", "smooth_steering", NULL
 };
