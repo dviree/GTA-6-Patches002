@@ -210,7 +210,7 @@ static void web_patches(int fd) {
     size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
     /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
     uint8_t want[XP_GROUP_COUNT];
-    int markov = (int)g_markov, pro = (int)g_pro_auto, hz60 = g_refresh_hz == 60;
+    int markov = (int)g_markov, pro = (int)g_pro_auto, hz60 = g_refresh_hz == 60, rain = (int)g_rain, water = (int)g_water;
     char line[256], *eq;
     FILE *f;
     memcpy(want, g_on, sizeof(want));
@@ -222,6 +222,8 @@ static void web_patches(int fd) {
             *eq++ = 0;
             if (!strcmp(line, "weather_markov")) markov = atoi(eq) != 0;
             else if (!strcmp(line, "pro_auto")) pro = atoi(eq) != 0;
+            else if (!strcmp(line, "rain_fix")) rain = atoi(eq) != 0;
+            else if (!strcmp(line, "water_sun_fix")) water = atoi(eq) != 0;
             else if (!strcmp(line, "refresh_hz")) hz60 = !strncmp(eq, "60", 2) || eq[0] == '0';
             else if ((g = group_index(line)) >= 0) want[g] = atoi(eq) != 0;
         }
@@ -242,6 +244,12 @@ static void web_patches(int fd) {
         k += (size_t)snprintf(js + k, sizeof(js) - k, "\"%s\":[\"%s\",\"%s\",\"%s\"],", XP_GROUPS[i].key, st,
                               s->why ? s->why : "", s->with ? s->with : "");
     }
+    int run = game && build, nob = game && !build, no_ws = run && !ws.done && ws.tries >= WS_TELL;
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"rain_fix\":[\"%s\",\"%s\",\"\"],\"water_sun_fix\":[\"%s\",\"%s\",\"\"],",
+                          !rain ? "off" : nob ? "skip" : run && rf.on ? "on" : "wait",
+                          !rain ? "" : nob ? "build" : run && !rf.on ? "tables" : "",
+                          !water ? "off" : nob || no_ws ? "skip" : run && ws.done ? "on" : "wait",
+                          !water ? "" : nob ? "build" : no_ws ? "shader" : run && !ws.done ? "search" : "");
     const char *h = game && build ? g_hz_why : "wait";
     int hz_on = !strcmp(h, "on"), hz_wait = !strcmp(h, "wait"), was_off = !strcmp(h, "off"), off = hz60;
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"refresh_hz\":[\"%s\",\"%s\",\"\"]}}",

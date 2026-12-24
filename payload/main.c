@@ -107,6 +107,8 @@ static uint32_t wx_lock_parse(const char *q) {
 static uint32_t g_refresh_hz = HZ_AUTO;
 /* Real Snow: on, level 3 (heavy) */
 static uint32_t g_snow = 1, g_snow_lv = 3;
+/* rain_fix (rain.h) on, water_sun_fix (water_sun.h) off */
+static uint32_t g_rain = 1, g_water = 0;
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
@@ -161,6 +163,7 @@ static void config_defaults(void) {
     g_markov = 1; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
     g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
+    g_rain = 1; g_water = 0;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0;
     g_web = 1;
@@ -187,6 +190,10 @@ static int config_save(void) {
                "# weather_snow: snowfall, snow on the ground and snow weather FX; 1 = on, 0 = off (can be changed while playing)\n"
                "weather_snow=%u\n# snow_intensity: 1 = light, 2 = normal, 3 = heavy\nsnow_intensity=%u\n\n",
             g_snow, g_snow_lv);
+    fprintf(f, "# --- Rain fix and Water Sun Fix (Leonida Enhanced Edition / Diner0l); both can be changed while playing ---\n"
+               "# rain_fix: 1 = rain days really rain (the seasons' rain weather has no rain clouds in the game)\n"
+               "rain_fix=%u\n# water_sun_fix: 1 = the sun's path on water dims when clouds cover the sun (takes a minute or so to show)\n"
+               "water_sun_fix=%u\n\n", g_rain, g_water);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -213,7 +220,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 14, old_keys = 0;
+    int missing = (int)XP_GROUP_COUNT + 16, old_keys = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -237,6 +244,8 @@ static int config_load(void) {
         else if (!strcmp(p, "pro_auto")) { g_pro_auto = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "weather_snow")) { g_snow = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "snow_intensity")) { g_snow_lv = v >= 1 && v <= 3 ? v : 2; missing--; }
+        else if (!strcmp(p, "rain_fix")) { g_rain = v ? 1 : 0; missing--; }
+        else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats")) old_keys = 1; /* gone: the file is written again without them */
         else if (!strcmp(p, "refresh_hz")) {
             const char *q = eq + 1;
@@ -1065,6 +1074,8 @@ static uint32_t find_gtavi(void) {
 /* -------------------------------------------------------------- real snow */
 
 #include "snow.h"
+#include "rain.h"
+#include "water_sun.h"
 #include "update.h"
 
 static unsigned long g_attach_ms, g_snow_ms, g_cfg_ms;
@@ -1083,6 +1094,8 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
         g_cfg_ms = now;
         while (f && fgets(line, sizeof(line), f)) {
             if (!strncmp(line, "weather_snow=", 13)) g_snow = strtoul(line + 13, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "rain_fix=", 9)) g_rain = strtoul(line + 9, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "water_sun_fix=", 14)) g_water = strtoul(line + 14, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "weather_lock=", 13)) {
                 uint32_t l = wx_lock_parse(line + 13);
                 if (l != g_wx_lock) { /* apply now */
@@ -1277,6 +1290,8 @@ int main(void) {
             hz_tick(pid, base, now);
             wx_tick(pid, base, now);
             snow_tick(pid, base, now);
+            rain_tick(pid, base, (int)g_rain, now);
+            ws_tick(pid, now);
         }
         if (pid) {
             guard_tick(now);
@@ -1285,6 +1300,7 @@ int main(void) {
         usleep(pid ? 200000 : 20000);
     }
     if (pid && sn.active) sn_off(pid, base);
+    if (pid && rf.nundo) rf_undo(pid); /* a new copy of this ELF plans it again */
     logmsg("INFO", "daemon shutting down");
     ps5_sys_cleanup();
     return 0;

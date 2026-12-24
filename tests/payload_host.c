@@ -11,6 +11,7 @@
 #define XP_CONFIG_PATH "/tmp/xp_host_config.txt"
 #endif
 #define XP_GUARD_PATH "/tmp/xp_host_applying.guard"
+#define XP_WS_MARK_PATH "/tmp/xp_host_water_sun.mark"
 #define XP_PLDMGR_PORT 18084
 #define XP_RADIO_DIR "/tmp/xp_host_radio"
 #define XP_RADIO_USB "/tmp/xp_host_nousb%d"
@@ -37,7 +38,7 @@ int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid
 int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){return proc_write(p,a,d,n);}
 void logmsg(const char *l,const char *f,...){va_list ap;va_start(ap,f);printf("[%s] ",l);vprintf(f,ap);printf("\n");va_end(ap);}
 int region_clean_or_matches(const uint8_t*a,const uint8_t*b,size_t n){(void)a;(void)b;(void)n;return 0;}
-void ps5_sys_init_clock(void){} unsigned long elapsed_ms(void){return 0;} void ps5_log_open(const char*a,const char*b){(void)a;(void)b;} void ps5_sys_cleanup(void){}
+void ps5_sys_init_clock(void){} static unsigned long g_test_ms; unsigned long elapsed_ms(void){return g_test_ms++/64;} void ps5_log_open(const char*a,const char*b){(void)a;(void)b;} void ps5_sys_cleanup(void){}
 void notify(const char*f,...){(void)f;} void notify_raw(const char*f,...){(void)f;}
 int lock_instance(const char*a,uint16_t p,int*r){(void)a;(void)p;*r=0;return 0;}
 void ps5_set_name(const char*n){(void)n;}
@@ -46,6 +47,13 @@ int eboot_base(uint32_t p,uint64_t*b){(void)p;*b=0;return 0;}
 #include "core/logrot.h"
 int list_eboot_procs(struct eboot_proc o[MAX_EBOOTS],unsigned*c){(void)o;*c=0;return 0;}
 int vo_syms(uint32_t pid, uint64_t s[3]){(void)pid; s[0]=0x800001000ull; s[1]=0x800002000ull; s[2]=0x800003000ull; return 0;}
+/* the game's GPU memory (water_sun.h): one mapped piece in each search range */
+static uint8_t GPU[2][0x100000]; static const uint64_t GPUA[2]={0x1068400000ull,0x10a0000000ull};
+static uint64_t g_space=0x1000; static int g_ptw_writes, g_space_after=-1; static uint64_t g_ptw_trail[2];
+static uint8_t *gpu_at(uint64_t a,uint64_t n){ for(int i=0;i<2;i++) if(a>=GPUA[i]&&a+n<=GPUA[i]+sizeof GPU[i]) return GPU[i]+(a-GPUA[i]); return NULL; }
+uint64_t ptwalk_space(uint32_t pid){(void)pid; if(g_space_after>=0&&!g_space_after--) g_space=0; return g_space;}
+int ptwalk_read_in(uint64_t sp,uint64_t a,void*o,uint64_t n){ if(!g_space||sp!=g_space){printf("FAIL read through a closed game\n");exit(1);} uint8_t*m=gpu_at(a,n); if(!m) return 1; memcpy(o,m,n); return 0; }
+int ptwalk_write(uint32_t pid,uint64_t a,const void*d,uint64_t n){(void)pid; uint8_t*m=gpu_at(a,n); if(!m||n!=4||!g_space) return 1; memcpy(m,d,n); g_ptw_trail[g_ptw_writes++&1]=a; return 0; }
 #include "../payload/main.c"
 #undef main
 
@@ -207,6 +215,58 @@ int main(void){
   { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_snow=0\nsnow_intensity=9\n",cf); fclose(cf); config_load();
     CHECK(g_snow==0 && g_snow_lv==2, "config: weather_snow=0 read, bad snow_intensity -> 2");
     config_defaults(); CHECK(g_snow==1 && g_snow_lv==3, "config: snow on, level 3 by default"); config_save(); }
+  { FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("rain_fix=0\nwater_sun_fix=1\n",cf); fclose(cf); config_load();
+    CHECK(!g_rain && g_water, "config: rain_fix / water_sun_fix read"); config_defaults(); CHECK(g_rain && !g_water, "config: rain fix on, water sun fix off by default"); config_save(); }
+  /* rain fix, both builds */
+  for (int b=2;b<=3;b++) { g_build=b; memset(&rf,0,sizeof rf); memset(&sn,0,sizeof sn); g_snow_live=0; unsigned long T=1000;
+    uint64_t tt=0x0fd00000, cc=0x0fd01000, nn=0x0fd02000, dd=0x0fd03000, oo=0x0fd04000, vv=0x0fd05000; memset(MEM+tt,0,0x6000);
+#define U32(a) (*(uint32_t*)(MEM+(a)))
+#define U64(a) (*(uint64_t*)(MEM+(a)))
+#define CL(i) U64(tt+(i)*0x38+0x28)
+    U32(RF_BLK)=6; U32(RF_BLK+4)=3; U64(RF_TYPES)=tt; U64(RF_RECS)=cc;
+    U32(cc)=RF_OVERCAST_CLOUD; U32(cc+0x170)=RF_RAIN_CLOUD; U32(cc+0x2e0)=0x6c98f28e;
+    uint32_t tm[6]={0,100,100,101,0,555}; uint64_t tc[6]={cc,cc+0x170,cc+0x2e0,cc+0x2e0,cc+0x2e0,cc+0x2e0};
+    for(int i=0;i<6;i++){ U32(tt+i*0x38)=11+i; U32(tt+i*0x38+12)=tm[i]; CL(i)=tc[i]; }
+    U32(RF_REMAP)=2; *(uint64_t*)(MEM+RF_REMAP+4)=nn; U32(nn)=RF_OVERCAST_NAME; U32(nn+4)=11; U32(nn+8)=RF_RAIN_NAME; U32(nn+12)=12;
+    U64(RF_DICT)=dd; U32(RF_DICT+8)=2; U32(RF_MOD_N)=1; U32(RF_MOD_MAP)=101; U32(RF_MOD_MAP+4)=102;
+    for(int i=0;i<2;i++){ U32(dd+i*16)=100+i*2; U64(dd+i*16+8)=oo+i*256; U32(oo+i*256+4)=1; U64(oo+i*256+8)=vv+i*256;
+      U32(vv+i*256)= b==3?500:504; *(float*)(MEM+vv+i*256+4)= i?0.4f:1.0f; }
+    rain_tick(4,0,1,T); rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x2e0 && !rf.on, "rain: the other build's rain variable: nothing written");
+    U32(vv)=U32(vv+256)=RF_RAIN_VAR; U32(cc+0x170)=RF_OVERCAST_CLOUD; rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x2e0, "rain: RAIN with the wrong clouds: nothing written");
+    U32(cc+0x170)=RF_RAIN_CLOUD; g_snow_live=1; *(int32_t*)(MEM+SN_WCUR0)=2; *(int32_t*)(MEM+SN_WCUR1)=0; *(int32_t*)(MEM+SN_WCUR2)=-1;
+    rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x2e0 && CL(3)==cc, "rain: under snow the type in use waits, the others are changed");
+    g_snow_live=0; rain_tick(4,0,1,T+=16000);
+    CHECK(rf.on && CL(2)==cc+0x170 && CL(3)==cc && CL(4)==cc+0x2e0 && CL(5)==cc+0x2e0 && CL(0)==cc, "rain: heavy -> RAIN clouds, light -> OVERCAST, dry / unknown untouched");
+    CL(2)=cc+0x2e0; rain_tick(4,0,1,T+=5000); CHECK(CL(2)==cc+0x170 && rf.nundo==2, "rain: written again after a save load");
+    sn.pid=4; sn.vs[0].ent=tt+3*0x38; sn.vs[0].has_p40=1; sn.vs[0].p40=cc; CL(3)=0x1234;
+    rain_tick(4,0,0,T+=5000); CHECK(CL(2)==cc+0x2e0 && CL(3)==0x1234 && sn.vs[0].p40==cc+0x2e0 && !rf.on, "rain: off puts back, also what snow saved");
+    memset(MEM+tt,0,0x6000); U32(RF_BLK)=U32(RF_BLK+4)=0; U64(RF_TYPES)=U64(RF_RECS)=0; *(int32_t*)(MEM+SN_WCUR0)=*(int32_t*)(MEM+SN_WCUR1)=0; memset(&sn,0,sizeof sn); memset(&rf,0,sizeof rf);
+    rain_tick(4,0,1,T+=5000); rain_tick(4,0,1,T+=5000); CHECK(!rf.on, "rain: no tables: waits"); memset(&rf,0,sizeof rf); }
+  g_build=2;
+  /* water sun fix */
+  { static const uint64_t at[4]={0x1068400010ull,0x1068440000ull-12,0x1068480040ull,0x10a0050000ull}; unsigned long T=0;
+#define PLANT(k,a) memcpy(gpu_at(a,32),WS_DEF[k].sig,32)
+#define WRUN(ms) for(unsigned long e_=T+(ms);T<e_;T+=200) ws_tick(4,T)
+#define WON() ({int n_=0; for(int k=0;k<4;k++) n_+=ws_form(k,gpu_at(at[k]+16,8))==1; n_;})
+    remove(XP_WS_MARK_PATH); memset(&ws,0,sizeof ws); g_water=0;
+    for(int k=0;k<3;k++) PLANT(k,at[k]);
+    WRUN(60000); CHECK(!g_ptw_writes && !ws.tries, "water: off: not even a search");
+    g_water=1; WRUN(60000); CHECK(!g_ptw_writes && ws.tries && !ws.done, "water: three of four shaders: nothing written");
+    PLANT(3,at[3]); while(!ws.done && T<900000){ ws_tick(4,T); T+=200; }
+    CHECK(ws.done && WON()==4 && g_ptw_writes==8 && g_ptw_trail[0]==g_ptw_trail[1]+4, "water: all four patched, second half first");
+    { FILE*f=fopen(XP_WS_MARK_PATH,"r"); unsigned p=0; int a=0; if(f){fscanf(f,"%u %d",&p,&a);fclose(f);} CHECK(p==4&&a==1,"water: guard armed"); }
+    WRUN(61000); { FILE*f=fopen(XP_WS_MARK_PATH,"r"); unsigned p=0; int a=1; if(f){fscanf(f,"%u %d",&p,&a);fclose(f);} CHECK(p==4&&a==0,"water: guard cleared after 60 s"); }
+    memcpy(gpu_at(at[2]+16,8),WS_DEF[2].sig+16,8); WRUN(16000); CHECK(WON()==4,"water: a shader the game loaded again is patched again");
+    g_water=0; ws_tick(4,T); CHECK(!WON() && !memcmp(gpu_at(at[1],32),WS_DEF[1].sig,32) && g_ptw_trail[1]==g_ptw_trail[0]+4,"water: off puts the game's bytes back at once, first half first");
+    for(int i=0;i<20000&&ws.mark;i++){ ws_tick(4,T); T+=200; } CHECK(!ws.mark && access(XP_WS_MARK_PATH,F_OK),"water: off: done after a clean search");
+    g_water=1; while(!ws.done){ ws_tick(4,T); T+=200; } memset(&ws,0,sizeof ws); g_water=0;
+    ws_tick(4,T); T+=31000; for(int i=0;i<40000&&ws.mark;i++){ ws_tick(4,T); T+=200; } CHECK(!WON() && !ws.mark,"water: ELF restarted with the fix off: cleaned up");
+    g_water=1; while(!ws.done){ ws_tick(4,T); T+=200; } config_save();
+    ws_tick(5,T); CHECK(!g_water,"water: game died within 60 s -> water_sun_fix=0"); config_load(); CHECK(!g_water,"water: saved in config");
+    for(int n=0;n<200;n+=n<30?1:17){ memset(&ws,0,sizeof ws); remove(XP_WS_MARK_PATH); for(int k=0;k<4;k++) PLANT(k,at[k]); g_space=0x1000; g_space_after=-1; g_water=1; T=0; ws_tick(4,T); T=31000; g_space_after=n;
+      for(int i=0;i<3000&&g_space&&!ws.done;i++){ ws_tick(4,T); T+=200; } }
+    CHECK(1,"water: game closing at any point: nothing read after it");
+    g_space=0x1000; g_space_after=-1; remove(XP_WS_MARK_PATH); memset(&ws,0,sizeof ws); memset(GPU,0,sizeof GPU); config_defaults(); config_save(); }
   /* crash guard: armed when snow goes on, checked at attach */
   { remove(XP_GUARD_PATH); g_snow=1; guard_check(); FILE *gf=fopen(XP_GUARD_PATH,"r");
     CHECK(!gf && !g_guard_armed && g_snow==1, "guard: nothing armed at attach (game closed before snow is no crash)"); if(gf) fclose(gf);

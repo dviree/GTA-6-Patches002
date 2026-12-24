@@ -11,7 +11,8 @@ Waiting on hardware results from the user. Do not change patch code before these
 
 ## Open ideas
 - **All-in-one ELF** (fork dviree/GTAVI_CustomPatchyee): release v1.0.1 = Pouya CustomPatch + Autosave (cave 0x08f6aeb0), English AMOLED Web UI, user profile as defaults incl. fps_60/res_1080p/ps5_pro_pssr. ViceTuner removed (broke skip_intro/close_fix, user: "fungerar ej"); Water Sun Fix removed (crashed the game on hardware). User wants OFF: Infinite Stamina, NPC clothing, Smooth steering.
-- **Water Sun Fix** (Diner0l/GTA6-Water-Sun-Fix, GPL-3.0): patches 4 GPU shaders found by signature scan at runtime, so it cannot be an XML patch. Only possible as a payload ELF (candidate for our own ELF). Source checks 01.002.001; the user is on 01.002.002, shader bytes unverified there.
+- **Rain fix / Water Sun Fix on a console**: both are in the ELF since v2.0.2-test15, only host tested. Look for `rain_fix: N weather types, ... changed` and `water_sun_fix: on` in viree_vi.log. Water Sun Fix 1.0.0 crashed the user's game in the old all-in-one ELF, so it is off by default.
+- **Mission-aware weather** (idea, ask first): let mission weather win over weather_lock / Markov and come back after, as Leonida's Weather row (src/world_rows.h).
 - User wants to keep Autosave (XML). Profile configs in `profil/`.
 - A merged v1.0.3 once the fixes above are known. Old releases v1.0.0/v1.0.1 should be deleted by the user.
 - Emulator test for First person and a hook-site check against original bytes (we have no eboot here).

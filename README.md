@@ -69,7 +69,7 @@ These are the same bytes as in [VI-Patch](https://github.com/ZiZc3/VI-Patch) for
 
 
 ## ELF payload (VIREE_VI.elf)
-The same patches as the XML, as a PS5 payload, plus **Markov weather**: every few minutes the weather moves to the next cycle (Sunny, Rain, Fog, Storm) by a Markov chain, so it changes in natural steps. It uses the same game hook as ViceTuner's weather fix and respects mission weather.
+The same patches as the XML, as a PS5 payload, plus **Markov weather**: every few minutes the weather moves to the next cycle (Sunny, Rain, Fog, Storm) by a Markov chain, so it changes in natural steps. While it runs it also replaces the weather a mission asks for.
 
 - Load `VIREE_VI.elf` with your ELF loader before you start the game. Don't use it together with the XML in PS Patch System.
 - Config: `/data/viree_vi/config.txt` (created on first run; 1 = on, 0 = off; restart the game after a change). Log: `/data/viree_vi/viree_vi.log`.
@@ -77,6 +77,8 @@ The same patches as the XML, as a PS5 payload, plus **Markov weather**: every fe
 - 120 Hz output taken from ViceTuner v1.32 (HSgod), as plain byte patches (no ViceTuner code runs): `refresh_hz=auto` (HDMI 120 Hz if the TV supports it, else 60 Hz; `120` does the same; `60` turns it off). Load the ELF before you start the game: it freezes the game for a moment at launch to put ViceTuner's sceVideoOutOpen wrapper in place. The FPS cap and internal resolution settings (`fps`, `res_pct`) are gone: the game keeps its own values. If you use ViceTuner or FGNG for those, set `refresh_hz=60` next to ViceTuner; next to FGNG the ELF leaves 120 Hz alone by itself.
 - Turn off ViceTuner's Weather Fix when you use `weather_markov` (same hook; the ELF then leaves the weather alone).
 - **Real Snow** (ported from Pouya's GTAVI CustomPatch v1.6.0-test, on by default): snowfall, snow on the ground, grass and roads, and snow weather FX. `weather_snow=1` on, `0` off; `snow_intensity=1` light, `2` normal, `3` heavy (default). Both can be changed while you play (read every 5 s); turning it off puts every game value back. Starts 20 s after the game is attached. Log lines: `snow: ON`, `snow: ground stage 1/2/3`.
+- **Rain fix** (`rain_fix=1`, on by default; from [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)): rain days really rain. The seasons' rain weather has a rain level but points at clouds without cover, so the forecast says rain and it stays dry; those weather types get the game's own RAIN or OVERCAST clouds. Data only, put back when you turn it off. ELF only, both game builds. While snow is on it snows instead. Not tested on a console by us.
+- **Water Sun Fix** (`water_sun_fix=0`, **off** by default; [GTA6-Water-Sun-Fix](https://github.com/Diner0l/GTA6-Water-Sun-Fix) by Diner0l, GPL-3.0-or-later, search from Leonida): the sun's path on water dims when clouds cover the sun. It patches four shaders in the GPU's memory, found by their exact bytes, so it can't be an XML patch and takes a minute or so to show. Nothing is written unless all four are found. If the game dies within 60 s of it going on, the next start turns it off. Not tested on a console by us; an earlier version crashed the maintainer's game. Both can be changed while you play.
 - **Auto update** (`auto_update=1`): if you installed the ELF from our source in itsPLK's PS5 Payload Manager (0.6.5+, Settings → Payload API on), the ELF asks the manager's Payload API for a new version when no game is running (at start, then every 6 hours), lets the manager download and check it, starts the new copy and exits. `auto_update=0` turns it off.
 - `weather_hold_hours=48` (default): each weather lasts 48 hours on the game clock (read from the game, about 96 real minutes; sleeping or skipping time counts). `0` = the old `weather_interval_min` real minutes. If the game changes the weather, Markov re-asserts it up to 3 times per game hour.
 - `weather_lock=hurricane` keeps that weather; `off` lets Markov choose. Names: sunny, clouds, overcast, dark_overcast, misty, fog, drizzle, shower, rain, thunder, thunderstorm (storm), hurricane, sandstorm. Can be changed while you play.
@@ -111,6 +113,7 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 
 ## Credits
 
+- Rain fix: [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) by lowbit. Water Sun Fix: [Diner0l](https://github.com/Diner0l/GTA6-Water-Sun-Fix) (GPL-3.0-or-later), with lowbit's search.
 - Newer game update: [Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition) by lowbit (ported VI-Patch lines, build windows, Smooth steering port), [ViceTuner](https://github.com/HSgod/ViceTuner) v2.4.1 by HSgod (120 Hz / weather addresses), [gta6-sky-fix-pssr](https://github.com/Maksio2019/gta6-sky-fix-pssr) by Maksio2019 (PSSR site), [z777za](https://github.com/z777za/GTA6-PPSA01547-01.003.001-SHN) (Max Relationship), [HEN Cheats Collection](https://github.com/TeeKay87/HEN-Cheats-Collection) (k4k0gh0st, TeeKay87: Mandy, No clothing, Weather fix).
 
 - **[deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)**: autosave cave relocation
