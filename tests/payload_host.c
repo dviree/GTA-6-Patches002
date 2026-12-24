@@ -148,18 +148,22 @@ int main(void){
   g_refresh_hz=60;
   CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
-  CHECK(on==13, "config: 13 patches on by default");
+  CHECK(on==12, "config: 12 patches on by default");
   int n=apply_all(1,0);
-  CHECK(n==13, "apply: 13 patches applied on clean memory"); CHECK(g_close_wrote==1, "close fix: written by us is noted"); g_close_wrote=0;
+  CHECK(n==12, "apply: 12 patches applied on clean memory"); CHECK(g_close_wrote==1, "close fix: written by us is noted"); g_close_wrote=0;
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
-  CHECK(apply_all(1,0)==13, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
+  CHECK(apply_all(1,0)==12, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
   { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
     cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(!strstr(buf,"fps=") && !strstr(buf,"res_pct") && !strstr(buf,"max_stats") && strstr(buf,"\nrefresh_hz=auto\n"), "config: old fps / res_pct / max_stats lines are taken out of the file"); }
   /* the data folder's old name -> the new one */
+  { int g=group_index("remote_play_vibration_fix"); char l[256]={0}; const char *hd[3]={"# VIREE VI v2.0.5 -- 1 = on\n","# VIREE VI v2.0.4 -- 1 = on\n","# VIREE VI v2.0.6 -- 1 = on\n"}; int ok=1;
+    for(int i=0;i<3;i++){ FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs(hd[i],cf); fputs("max_focus=0\nremote_play_vibration_fix=1\n",cf); fclose(cf); config_load(); if(g_on[g]!=(i==2) || g_on[group_index("max_focus")]) ok=0;
+      if(i<2){ cf=fopen(XP_CONFIG_PATH,"r"); fgets(l,sizeof l,cf); fclose(cf); if(strstr(l,"v2.0.4")||strstr(l,"v2.0.5")) ok=0; cfg_update("remote_play_vibration_fix=1\n"); config_load(); if(!g_on[g]) ok=0; } }
+    CHECK(ok, "config: vibration fix from v2.0.4 / v2.0.5 goes off once, turned on again it stays"); config_defaults(); config_save(); }
   { system("rm -rf /tmp/xp_mv_old /tmp/xp_mv_new; mkdir /tmp/xp_mv_old; cd /tmp/xp_mv_old; echo keep > config.txt; echo log > xmlpatch.log; echo prev > xmlpatch-prev.log");
     CHECK(xp_move_old_data("/tmp/xp_mv_old","/tmp/xp_mv_new","/xmlpatch.log","/viree_vi.log")==1 && access("/tmp/xp_mv_old",F_OK) && !access("/tmp/xp_mv_new/config.txt",F_OK)
       && !access("/tmp/xp_mv_new/viree_vi.log",F_OK) && !access("/tmp/xp_mv_new/viree_vi-prev.log",F_OK), "rename: settings and logs move to the new folder");
@@ -577,7 +581,7 @@ int main(void){
       xp_test_fgng_running=0; fg_look(); PUT(XP_FG_XML,"x"); CHECK(fg_hand()==0 && stat(XP_FG_XML,&xs) && stat(XP_FG_XML_OLD,&xs), "hand-over: without FGNG no file (old ones removed)");
       xp_test_fgng_running=1; fg_look(); CHECK(fg_hand()==-1 && stat(XP_FG_XML,&xs), "hand-over: game version not known -> nothing handed over");
       PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.002.002\"}"); PUT(XP_FG_SET,"mode=2\nxml_patches=0\nfov=1\n");
-      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==13 && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 13 default patches, no AppVer");
+      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==12 && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 12 default patches, no AppVer");
       CHECK(!strcmp(RDF(XP_FG_SET),"mode=2\nxml_patches=1\nfov=1\n"), "hand-over: FGNG's xml_patches 0 -> 1, the rest of its settings kept");
       system("cp " XP_FG_XML " /tmp/xp_host_hand.xml");
       PUT(XP_FG_SET,"xml_patches=2\n"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=2\n"), "hand-over: xml_patches=2 kept");

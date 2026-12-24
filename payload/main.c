@@ -136,7 +136,7 @@ static char g_game_ver[16];
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
     "remove_regional_censorship", "autosave_every_5_minutes",
-    "max_focus", "close_game_fix", "remote_play_vibration_fix", "skip_intro_logos",
+    "max_focus", "close_game_fix", "skip_intro_logos",
     "no_dark_edges", "no_motion_blur", "no_depth_of_field", "no_vignette",
     "max_relationship", "max_criminal_profile", "smooth_steering", NULL
 };
@@ -224,12 +224,15 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 17, old_keys = 0;
+    int missing = (int)XP_GROUP_COUNT + 17, old_keys = 0, vib_off = 0;
+    unsigned va = 0, vb = 0, vc = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
         char *eq, *p = line;
         while (*p == ' ' || *p == '\t') p++;
+        /* a file written by v2.0.4 / v2.0.5, where the Remote Play vibration fix was on by itself: off once (crashes) */
+        if (sscanf(p, "# VIREE VI v%u.%u.%u", &va, &vb, &vc) == 3 && va == 2 && vb == 0 && vc <= 5) vib_off = 1;
         if (*p == '#' || !(eq = strchr(p, '='))) continue;
         *eq = 0;
         for (char *e = eq - 1; e >= p && (*e == ' ' || *e == '\t'); e--) *e = 0;
@@ -262,6 +265,14 @@ static int config_load(void) {
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
+    if (vib_off) {
+        int g = group_index("remote_play_vibration_fix");
+        old_keys = 1; /* written again with this version in the first line, so this is done once */
+        if (g >= 0 && g_on[g]) {
+            g_on[g] = 0;
+            logmsg("INFO", "remote_play_vibration_fix=0: the game closed soon after its start with it on (set it to 1 to try again)");
+        }
+    }
     if (missing > 0 || old_keys) config_save(); /* add keys of new patches */
     return 0;
 }
