@@ -1,9 +1,9 @@
 # SNAPSHOT
 
 ## Layout
-- `src/PPSA38500.xml` — shipped pack, 22 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
+- `src/PPSA38500.xml` — shipped pack, 21 patches, all `AppVer="mask"`. Released as `PPSA38500.xml` by the workflow.
 - `src/01.002.002/`, `src/imported/` — files the user added on `main`; not part of releases.
-- `asm/` — hand-written sources: `autosave.s`, `censorship.s`, `statcheat.s` (defines STRENGTH/CARDIO/FOCUS; optional TRAP_ENTRY/TRAP_SET for diagnostics only).
+- `asm/` — hand-written sources: `autosave.s`, `censorship.s`.
 - `blobs/*.json` — finished machine code taken from other packs: infinite-stamina, max-relationship, max-criminal-profile, no-clothing-npcs, first-person.
 - `tools/build.py` — assembles/relocates every generated patch into the XML, checks area and overlaps.
 - `tests/emulate.py` — emulator tests. `diagnostics/` — test XMLs sent to the user (not part of releases).
@@ -16,12 +16,11 @@
 | Full weather fix (181 days) 1.2.1 | Pouya CustomPatch (Classic + forecast stub 0x057bb0f0) | none | byte patches |
 | Sky and side-lighting fix 1.2.1 | Pouya CustomPatch (same 5 sites as No Dark Edges, exclusive) | none | byte patches |
 | Remove Regional Censorship 1.3 | asm | 0x0936aaf0 | 0x0887b8a4 |
-| Autosave Every 5 Minutes 1.3 | asm (exploitizm, deFIATer) | 0x0936baa0 | 0x06974f70 |
+| Autosave Every 5 Minutes 1.3 | asm (exploitizm, deFIATer) | 0x0936a600 | 0x06974f70 |
 | Mandy replaces Lucia 1.1 | VI-Patch | 0x09369700, 0x09369b80, 0x0936ac00 | 0x0153c28c, 0x0707c29b |
 | No clothing 2.2 (D-pad Down + R3) | VI-Patch | 0x09369580, 0x09369800, 0x0936a000, 0x0936a39e, 0x0936ae00 | 0x06038f5f, 0x0707c1fb |
 | First person 1.0 (R3 + D-pad Right) | VI-Patch | 0x093692e0 | 0x04fbe045 |
 | Smooth steering 1.1 | asm/smooth_steer.s (Diner0l MIT + lowbit's hot-wiring fix) | 0x09369380 | 0x08812d39 |
-| Max Strength / Cardio / Focus | asm (HEN Cheats) | 0x0936ae80 / af60 / b630 (outside ViceTuner b400-b62f) | 0x023fb087 / 08e / 09e |
 | Max Relationship / Criminal Profile | blobs (Web-Trainer) | 0x0936ad20 / 0x0936a940 | 0x04895f8b / 0x04895f90 |
 | Close game fix, Skip intro logos, No Dark Edges, No Motion Blur, No depth of field, No lens flare, No Vignette | VI-Patch/Eizovoid, plain byte patches | none | various |
 
@@ -37,6 +36,10 @@ v1.0.0 and v1.0.1 exist with the old title "(01.002.001)" and cannot be edited f
 GTAVI_XML_Patch.elf: XML patches from generated `payload/patches.h` + Markov weather (mailbox cave 0x0936A400) + ViceTuner v1.32 FPS patches as plain bytes in `payload/main.c` (fps=60, res_pct=55, refresh_hz=120 with ViceTuner's sceVideoOutOpen wrapper at 0x09369500, reserved in build.py). No ViceTuner code inside. Config /data/gtavi_xml/config.txt.
 
 ## RESUME HERE
+- v2.0.3-test1 (released in v2.0.3; also without Max Strength / Cardio): user "auto save säger att den inte tillämpas för något annat använder" -> web UI "busy": cave 0x0936a800 not empty. That address is also used by the Miami pack's autosave, VI-Patch's XML gyro, ViceTuner, vice-mod-menu and, on the newer build, HEN Cheats' Master Code. Autosave now at 0x0936a600 / 0x08eca600. Which mod the user had is unknown (the log now prints the first 8 bytes found). Same message round: "Ta bort max strength och cardio", "Och ta bort max focus" -> removed from XML and ELF (both builds, config lines dropped); do not add again unless asked.
+- Snow v2.0.2 on the user's console: "Jag ser ingen snö Från himlen eller på skärmen" (version not confirmed). WAITING for the log.
+- "Eller lägg tbx max focus" (before the release went out): Max Focus is BACK, on by default, cave 0x0936b630 / RVA 0x08ecb200 as before; Max Strength / Cardio stay out.
+- v2.0.3 released on request (2026-12-24) = test1 + test2; nothing in it confirmed on a console. test2: user "Ja ge mig en custom raduo station och säg vart du tar den ifrån" -> `radio_station` (default 0). Source: Leonida Enhanced Edition 1.2.0 (older build's addresses) / 2.1.1 (newer), its radio inject on top of VI-Patch. Code in the game: asm/station.c -> tools/station.py -> payload/station_code.h (one 1203 B piece, relocatable, place 0x0936b000 / 0x08ecb900 or any free spot); driver payload/station.h; player = the embedded vi-radio.elf without tv.txt, on the newer build a copy with 22 addresses swapped (ST_PLAYER3). Leonida's 12-line "Custom radio" patch group is only for its old clone station and is not needed. Not taken: own wheel icon, song name in the label, R2/L2 skip, folder stations. Host + emulator tested only (tests/emulate_station.py, station_tests in payload_host.c). WAITING for the user's test: web UI line under "Egen station", log lines `radio station:`.
 - Radio (2026-12-24): user "Jag satte på radion på 002 men den fungerade inte". Cause from VI-Patch's vi_radio.c: without /data/vi-patch/radio/tv.txt the player uses inject mode = VI-Patch's cave in the game (RI_STATE 0xE7C6E00), not in our ELF -> silent. radio.h now writes tv.txt around the start (speaker service in ShellUI) and logs radio.log after 30 s. Vehicle detection in the player is for the older build only -> mode always on the newer one. In v2.0.2. Not confirmed on a console: ask for viree_vi.log + /data/vi-patch/radio/radio.log.
 - v2.0.2 RELEASED on request (2026-12-24) with everything up to test17; the "NOT released" remarks below for v2.0.2-test* are history. Nothing in it confirmed on a console.
 - v2.0.2-test17 (released in v2.0.2): user "Kan vi använda något för att fixa våran snö kod?" (4 PC repos) -> four data-only things from Dynamic Weather & Seasons 0.9.1 (de89393) in payload/snow.h: sn_flakes (snow type 9 gets the hail's pictures + settings, no bounce), sn_built (re-check each second until SnowManager +0x218), sn_fuller (cover on slopes, trees, roofs), restore only where our bytes still are. PC facts assumed the same on PS5: hail 0x62f8544c, 26 types, record 0x110, settings buffer +8 count / +0xc stride; checked at run time, else logged and left. NOT portable (DX12 shader swaps / code hooks): flakes lit at night, snow on moving cars, tyre tracks, footprints. Kerosene/CptnTrainer/VIper: nothing more for us. Waiting for the user's log: "snow: flakes use the hail's pictures", "ground cover built", "snow: status".

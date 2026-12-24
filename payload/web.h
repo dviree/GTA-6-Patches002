@@ -160,6 +160,13 @@ static void web_radio_keys(const char *body) {
         g_radio_mode = !strncmp(p + 11, "always", 6);
         rd_cmd(rd_always() ? "mode always" : "mode car");
     }
+    if ((p = strstr(body, "radio_station=")) && (p == body || p[-1] == '\n')) {
+        uint32_t on = p[14] == '1';
+        if (on != g_station) {
+            g_station = on;
+            if (on && g_radio && g_st_pid && st_wanted()) rd_start("station on"); /* off: st_tick starts it again */
+        }
+    }
     if ((p = strstr(body, "custom_radio=")) && (p == body || p[-1] == '\n')) {
         uint32_t on = p[13] == '1';
         if (on != g_radio) {
@@ -193,9 +200,9 @@ static void web_status(int fd) {
     else rs[0] = 0;
     json_str(t, sizeof(t), rs);
     k = (size_t)snprintf(js, sizeof(js),
-                         "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"radio_running\":%d,"
+                         "{\"version\":\"%s\",\"game\":%d,\"build\":%d,\"game_version\":\"%s\",\"patches\":%d,\"radio_on\":%u,\"station\":\"%s\",\"radio_running\":%d,"
                          "\"songs\":%d,\"radio\":%s,\"weather_lock\":\"%s\",\"snow\":%u}",
-                         XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, run, rd_music(), t, wx_lock_name(g_wx_lock),
+                         XP_VERSION, g_st_pid ? 1 : 0, g_st_pid ? g_build : 0, g_st_pid ? g_game_ver : "", g_st_patches, g_radio, g_st_pid || !g_station ? st_text() : "waiting", run, rd_music(), t, wx_lock_name(g_wx_lock),
                          g_snow);
     web_reply(fd, 200, "application/json", js, k);
 }

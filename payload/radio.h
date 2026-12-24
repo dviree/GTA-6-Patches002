@@ -11,14 +11,17 @@
  * Without a file tv.txt in the music folder the player does not use its speaker service: it hands
  * the music to VI-Patch's own code in the game, which this ELF does not have, and nothing is heard.
  * So tv.txt is there while the player starts (it looks once) and gone again after, for VI-Patch.
- * Not the in-game "Custom" station of the radio wheel: the player plays next to
- * the game, so set the game radio to Off while it plays.
+ * The player plays next to the game, so set the game radio to Off while it plays. With radio_station=1
+ * the music is a station on the radio wheel instead (station.h).
  * Included by main.c. */
 #include <dirent.h>
 #include <strings.h>
 #include <sys/stat.h>
 
 #include "third_party/vi_radio_elf.h"
+#ifndef XP_ST_ANY_BASE
+#define XP_ST_ANY_BASE 0 /* the player works with the game at 0x400000 only */
+#endif
 
 #ifndef XP_RADIO_DIR
 #define XP_RADIO_DIR "/data/vi-patch/radio"
@@ -40,11 +43,13 @@
 #define XP_RADIO_REPORT_MS 30000ul
 #define XP_RADIO_TV XP_RADIO_DIR "/tv.txt"
 
-static struct { uint32_t pid; int started, own_tv; unsigned long t0; } rdo;
+#include "station.h"
+
+static struct { uint32_t pid; int started, own_tv; unsigned long t0; } rdo; /* started: 1, 2 = as a station */
 
 /* The player finds out itself whether you sit in a vehicle, but only knows where to look on the
  * older build. On the newer one mode=car would stay silent for good. */
-static int rd_always(void) { return g_radio_mode || B3; }
+static int rd_always(void) { return g_radio_mode || B3 || st_wanted(); }
 
 static int rd_is_audio(const char *n) {
     const char *d = strrchr(n, '.');
@@ -163,11 +168,31 @@ static int xp_to_loader(const unsigned char *b, size_t n) {
     return off == n ? 0 : -1;
 }
 
-static int rd_to_loader(void) { return xp_to_loader(vi_radio_elf, vi_radio_elf_len); }
+/* station on the newer build: the copy with that build's addresses */
+static int rd_to_loader(int station) {
+    uint8_t *b;
+    int r = -1;
+    if (!station || !B3) return xp_to_loader(vi_radio_elf, vi_radio_elf_len);
+    if (!(b = (uint8_t *)malloc(vi_radio_elf_len))) return -1;
+    memcpy(b, vi_radio_elf, vi_radio_elf_len);
+    if (!st_player3(b, vi_radio_elf_len)) r = xp_to_loader(b, vi_radio_elf_len);
+    free(b);
+    return r;
+}
+
+/* our own tv.txt (from this start, or left by an ELF that was closed hard), not one the user made */
+static int rd_our_tv(void) {
+    char l[16] = { 0 };
+    FILE *f = fopen(XP_RADIO_TV, "r");
+    if (!f) return 0;
+    if (!fgets(l, sizeof(l), f)) l[0] = 0;
+    fclose(f);
+    return !strncmp(l, "VIREE VI", 8);
+}
 
 /* Starts (or restarts, so new songs are found) the player. 0 = sent to the loader. */
 static int rd_start(const char *why) {
-    int songs;
+    int songs, station = st_wanted();
     if (!g_radio) { logmsg("INFO", "radio: custom_radio=0 (off)"); return -1; }
     mkdir("/data/vi-patch", 0777);
     mkdir(XP_RADIO_DIR, 0777);
@@ -181,19 +206,23 @@ static int rd_start(const char *why) {
         while (rd_running() && elapsed_ms() - t < 2000ul) usleep(50000);
     }
     rd_write_txt();
-    if (access(XP_RADIO_TV, F_OK)) {
+    if (station) { /* no tv.txt: the player gives the music to the code in the game */
+        rdo.own_tv = 0;
+        if (rd_our_tv()) remove(XP_RADIO_TV);
+        else if (!access(XP_RADIO_TV, F_OK)) logmsg("WARN", "radio station: " XP_RADIO_TV " (not ours) keeps the music out of the game: remove it");
+    } else if (access(XP_RADIO_TV, F_OK)) {
         FILE *f = fopen(XP_RADIO_TV, "w");
         if (f) { fputs("VIREE VI: play through the speaker service\n", f); fclose(f); rdo.own_tv = 1; }
         else logmsg("WARN", "radio: " XP_RADIO_TV " cannot be written: the player will be silent");
     }
-    if (B3 && !g_radio_mode) logmsg("INFO", "radio: newer game update: the player can't see vehicles there, it plays everywhere");
-    if (rd_to_loader()) {
+    if (B3 && !g_radio_mode && !station) logmsg("INFO", "radio: newer game update: the player can't see vehicles there, it plays everywhere");
+    if (rd_to_loader(station)) {
         FILE *f = fopen(XP_DATA_DIR "/vi-radio.elf", "wb");
         if (f) { fwrite(vi_radio_elf, 1, vi_radio_elf_len, f); fclose(f); }
         logmsg("WARN", "radio: ELF loader 127.0.0.1:%u not reachable: send " XP_DATA_DIR "/vi-radio.elf yourself", XP_LOADER_PORT);
         return -1;
     }
-    logmsg("OK", "radio: player started (%s, %d songs, mode %s, volume %u)", why, songs, rd_always() ? "always" : "car",
+    logmsg("OK", "radio: player started (%s, %d songs, mode %s, volume %u)", why, songs, station ? "station" : rd_always() ? "always" : "car",
            g_radio_vol);
     rdo.t0 = elapsed_ms() | 1ul;
     return 0;
@@ -216,9 +245,11 @@ static void rd_report(void) {
 }
 
 /* Once per game, 15 s after attach: (re)start the player. */
-static void radio_tick(uint32_t pid, unsigned long now) {
+static void radio_tick(uint32_t pid, uint64_t base, unsigned long now) {
+    int again = st_tick(pid, base, now);
     if (rdo.t0 && now - rdo.t0 >= XP_RADIO_REPORT_MS && now >= rdo.t0) { rdo.t0 = 0; rd_report(); }
     if (rdo.pid != pid) { rdo.pid = pid; rdo.started = 0; }
+    if (again && rdo.started && g_radio) rd_start(st_wanted() ? "station on" : "station off");
     if (rdo.started || now - g_attach_ms < XP_RADIO_DELAY_MS) return;
     rdo.started = 1;
     if (g_radio) rd_start("game start");

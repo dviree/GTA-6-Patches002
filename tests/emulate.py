@@ -1,4 +1,4 @@
-# Emulates the autosave, Max Strength and Max Focus caves with stubbed game
+# Emulates the autosave cave with stubbed game
 # functions that clobber every caller-saved register, and checks behaviour,
 # register/flag/stack preservation and call alignment.
 # Usage: python3 tests/emulate.py src/PPSA38500.xml [other_pack.xml]
@@ -108,7 +108,7 @@ if len(sys.argv)>2:
         r=autosave('Autosave Every 5 Minutes',lbl,**kw); print('  %-14s regs preserved=%s xmm0-7 preserved=%s'%(lbl,r['regs'],r['xmm']))
     x=x_saved
 
-# ---------------- Max Strength / Max Focus ----------------
+# ---------------- Max Focus ----------------
 def stat_cheat(name, hook, ret, fields, value, entry_flags):
     uc=new_uc()
     for a,b in entry(name): uc.mem_write(a,b)
@@ -127,14 +127,6 @@ def stat_cheat(name, hook, ret, fields, value, entry_flags):
     out={k:uc.reg_read(GPR[k]) for k in GPR}
     vals=[rd(uc,o+0x2c) for o in objs]
     return dict(init=init,out=out,xm=xm,uc=uc,vals=vals,rsp=uc.reg_read(UC_X86_REG_RSP),flags=uc.reg_read(UC_X86_REG_EFLAGS),calls=len(st.calls),mis=st.misaligned)
-print('== Max Strength')
-r=stat_cheat('Max Strength',0x23fb087,0x23fb08e,(0x30,0x120,0x118),100,0x246)
-print('  stats',r['vals'],'calls',r['calls'],'misaligned',r['mis'])
-check(r['vals']==[100]*6, 'strength: all 3 stats x 2 characters set to 100')
-keep=[k for k in GPR if k!='rdx']
-check(all(r['out'][k]==r['init'][k] for k in keep) and r['out']['rdx']==r['init']['rsi'] and r['rsp']==0x7f080000-0x10, 'strength: GPRs preserved, replayed sub rsp,0x10 / mov rdx,rsi correct')
-check(not r['mis'], 'strength: calls 16-byte aligned (if rsp is aligned at the hook)')
-check(all(r['uc'].reg_read(XMM[i])==r['xm'][i] for i in range(8)), 'strength: xmm0-7 preserved across the game calls')
 print('== Max Focus')
 for fl in (0x246,0x283):
     r=stat_cheat('Max Focus',0x23fb09e,0x23fb0a5,(0x40,0x130),75,fl)
@@ -197,37 +189,6 @@ for eax,al in ((0,1),(2,0)):
 r=trainer('Max Criminal Profile',0x04895f90,0x04895f96,eax_in=1)
 check(r['lock']==['lock','unlock'] and r['rax']&0xff==1 and r['rsp']==0x7f080000 and r['keep'] and not r['mis'],
       'criminal profile: takes and releases the game lock, restores eax, stack/callee-saved ok, calls aligned')
-
-# ---------------- Max Cardio, and Strength -> Cardio chained ----------------
-def cardio(names, start, stop):
-    uc=new_uc()
-    for nm in names:
-        for a,b in entry(nm): uc.mem_write(a,b)
-    PT=0x20000000; CH=0x20001000
-    q(uc,0xb543d30,PT); q(uc,PT,CH); d(uc,PT+8,0x400)
-    objs=[]
-    for c in range(2):
-        base=CH+c*0x400; q(uc,base+8,1)
-        for i,f in enumerate((0x30,0x120,0x118,0x38,0x128)):
-            o=0x20010000+c*0x1000+i*0x100; q(uc,base+f,o); d(uc,o+0x2c,10); objs.append((f,o))
-    st=Stubs(uc,{0x1e4aa80:lambda u,r:d(u,r['rdi']+0x2c,r['rsi'])})
-    init,xm=seed(uc,0x7f080008,0x283)
-    ARG=0x2001f000; uc.reg_write(UC_X86_REG_RDI,ARG); q(uc,ARG+8,0x1122334455667788); d(uc,ARG+4,0x99aabbcc)
-    uc.emu_start(start,stop,count=200000)
-    vals={f:[] for f,_ in objs}
-    for f,o in objs: vals[f].append(rd(uc,o+0x2c))
-    out={k:uc.reg_read(GPR[k]) for k in GPR}
-    return vals,out,init,uc,st
-print('== Max Cardio')
-vals,out,init,uc,st=cardio(['Max Cardio'],0x23fb08e,0x23fb095)
-check(vals[0x38]==[100,100] and vals[0x128]==[100,100] and vals[0x30]==[10,10], 'cardio: both cardio stats x 2 characters set to 100, strength untouched')
-check(out['rax']==0x1122334455667788 and out['rsi']&0xffffffff==0x99aabbcc and all(out[k]==init[k] for k in GPR if k not in ('rax','rsi','rdi')) and out["rdi"]==0x2001f000,
-      'cardio: replayed mov rax,[rdi+8] / mov esi,[rdi+4], other GPRs preserved')
-check(uc.reg_read(UC_X86_REG_RSP)==0x7f080008 and (uc.reg_read(UC_X86_REG_EFLAGS)&0x8d5)==(0x283&0x8d5) and not st.misaligned, 'cardio: stack, flags and call alignment ok')
-print('== Max Strength + Max Cardio chained')
-vals,out,init,uc,st=cardio(['Max Strength','Max Cardio'],0x23fb087,0x23fb095)
-check(all(v==[100,100] for v in vals.values()), 'chain: strength hook returns into the cardio hook; all 5 stats x 2 set to 100')
-check(uc.reg_read(UC_X86_REG_RSP)==0x7f080008-0x10 and out['rdx']==init['rsi'] and out['rax']==0x1122334455667788, 'chain: both replays applied (sub rsp,0x10 / mov rdx,rsi, then cardio loads)')
 
 # ---------------- Smooth steering ----------------
 print('== Smooth steering')

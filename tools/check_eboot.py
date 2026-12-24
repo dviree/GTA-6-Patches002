@@ -35,8 +35,6 @@ LINES = [
     ('full_weather_fix_181_days', 0x014b8b7f, '418b0c90'),
     ('full_weather_fix_181_days', 0x0529beb0, '55415741564155415453'),
     ('autosave_every_5_minutes', 0x064892d0, '554889e55350'),
-    ('max_strength', 0x01fab7c7, '4883ec104889f2'),
-    ('max_cardio', 0x01fab7ce, '488b47088b7704'),
     ('max_focus', 0x01fab7de, '4889f1c5d057ed'),
     ('mandy_replaces_lucia', 0x08ec9700, 233),
     ('mandy_replaces_lucia', 0x08ec9b80, 1127),
