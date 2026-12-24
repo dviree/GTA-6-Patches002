@@ -87,6 +87,10 @@ Waiting on hardware results from the user. Do not change patch code before these
 - Crash with v1.0.6 ELF + FGNG reported 2026-12-21 (game, not updated), later worked. Need xmlpatch-prev.log + FGNG blackbox to find the cause.
 - Newer game update: everything is mapped (v2.0.2-test4); needs a hardware test (autosave and snow first). Game clock fixed (Leonida's address). Maybe a separate XML for the newer build.
 
+## Ideas offered, not chosen (2026-12-24)
+- Button to save both logs, crash guard for all patches, greyed-out conflicts, groups in the patch list, English web UI, snow + Markov both on by default although only one works at a time.
+- OfficerMeido/VI-Patch branch Mandy-Outfits-and-breast-settings (fork at 1.9.5, own version 1.9.16): Mandy keeps clothes over a load / character switch, body textures kept on a clothing change, Mandy outfit + hair rows, breast sliders. Older build only. Its caves overlap ours (0x0936a940, 0x0936b400-0x0936b992). User only asked what it does.
+
 ## Pouya v1.6.0-v1.6.4 checked (2026-12-24)
 - Function-by-function compare of the release ELFs against v1.6.0-test: snow code the same (only his config offsets moved), same weather addresses, game clock still the wrong 0x0dce66e0, no newer-build addresses found. Nothing to port for what we have.
 - New there: vehicle spawner, Full Restore and Reveal Map shortcuts, safer browser auto-open; v1.6.4 tries 3 loader spots for his own memory block (new 0x8f6bc00 / 0x8412407). No source published. Not added; the user has not asked for them.

@@ -342,6 +342,25 @@ int main(void){
         snprintf(want,sizeof want,"\"game\":1,\"build\":%d,\"game_version\":\"01.0",v); CHECK(strstr(out,want), v==3?"web: status shows build 3":v==2?"web: status shows build 2":"web: status shows an unknown build"); }
       g_st_pid=0; HTTP("GET /api/status HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"\"game\":0,\"build\":0,"), "web: no game -> no build");
       g_build=kb; g_st_pid=kp; }
+    /* what became of each patch */
+    { int kb=g_build,kh=g_refresh_hz,km=g_markov,kp3=g_pro_auto; uint32_t kp=g_st_pid; uint8_t kon[XP_GROUP_COUNT]; struct patch_state kps[XP_GROUP_COUNT]; const char *kw=g_hz_why;
+      memcpy(kon,g_on,sizeof kon); memcpy(kps,g_ps,sizeof kps); memset(g_on,0,sizeof g_on); g_markov=1; g_pro_auto=0; g_refresh_hz=HZ_AUTO;
+      #define PST(w) ({ config_save(); HTTP("GET /api/patches HTTP/1.1\r\n\r\n", out); strstr(out,w)!=NULL; })
+      int si=group_index("skip_intro_logos"), nd=group_index("no_dark_edges"), sk=group_index("sky_and_side_lighting_fix"), wf=group_index("weather_fix"), as=-1;
+      for(uint32_t i=0;i<XP_GROUP_COUNT;i++) if(strstr(XP_GROUPS[i].key,"autosave")) as=i;
+      g_on[si]=g_on[nd]=g_on[sk]=g_on[wf]=1; g_st_pid=0;
+      CHECK(PST("\"skip_intro_logos\":[\"wait\",\"\",\"\"]") && PST("\"first_person\":[\"off\"") && PST("\"refresh_hz\":[\"wait\""), "status: no game -> waiting / off");
+      CHECK(PST("\"no_dark_edges\":[\"skip\",\"conflict\",\"sky_and_side_lighting_fix\"]") && PST("\"weather_fix\":[\"skip\",\"conflict\",\"weather_markov\"]"), "status: conflicts named before the game starts");
+      uint32_t hr=0; for(uint32_t l=0;l<XP_GROUPS[as].count;l++) if(XP_GROUPS[as].lines[l].rva>=XP_CAVE_LO&&XP_GROUPS[as].lines[l].rva<XP_CAVE_HI) hr=XP_GROUPS[as].lines[l].rva;
+      uint8_t ks[64]; memcpy(ks,MEM+hr,64); memset(MEM+hr,0x5a,64); g_on[as]=1; g_build=2; apply_all(1,0); g_st_pid=77; g_hz_why="tv"; memcpy(MEM+hr,ks,64);
+      CHECK(PST("\"skip_intro_logos\":[\"on\"") && PST("autosave") && PST(":[\"skip\",\"busy\",\"\"]") && PST("\"refresh_hz\":[\"skip\",\"tv\""), "status: applied, skipped (place in use), no 120 Hz on the TV");
+      HTTP("POST /api/config HTTP/1.1\r\nContent-Length: 35\r\n\r\nskip_intro_logos=0\nno_vignette=1\n\n\n", out);
+      #undef PST
+      #define PST(w) ({ HTTP("GET /api/patches HTTP/1.1\r\n\r\n", out); strstr(out,w)!=NULL; })
+      CHECK(g_on[si] && PST("\"skip_intro_logos\":[\"stays\"") && PST("\"no_vignette\":[\"restart\""), "status: changed after the start -> restart the game");
+      g_build=0; CHECK(PST("\"no_vignette\":[\"skip\",\"build\"") && PST("\"refresh_hz\":[\"skip\",\"build\""), "status: unknown game version");
+      { const char *b=strstr(out,"\r\n\r\n")+4; size_t L=strlen(b); int d=0; for(size_t i=0;i<L;i++) d+=b[i]=='{'?1:b[i]=='}'?-1:0; CHECK(d==0 && b[L-1]=='}' && !strstr(b,",}"), "status: whole JSON"); }
+      memcpy(g_on,kon,sizeof kon); memcpy(g_ps,kps,sizeof kps); g_build=kb; g_refresh_hz=kh; g_markov=km; g_pro_auto=kp3; g_st_pid=kp; g_hz_why=kw; config_save(); }
     HTTP("POST /api/upload?folder=Jul&name=b%20c.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);
     struct stat st; CHECK(strstr(out,"200 OK") && !stat("/tmp/xp_host_radio/Jul/b c.mp3",&st) && st.st_size==5, "web: song uploaded into the folder");
     HTTP("POST /api/upload?folder=Jul&name=..%2Fx.mp3 HTTP/1.1\r\nContent-Length: 5\r\n\r\nhello", out);

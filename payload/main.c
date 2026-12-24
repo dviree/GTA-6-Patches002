@@ -258,6 +258,12 @@ static int all_byte(const uint8_t *b, uint32_t n, uint8_t v) {
     return 1;
 }
 
+/* What became of each patch at the last attach, for the web UI (/api/patches). */
+enum { PS_OFF, PS_ON, PS_SKIP };
+struct patch_state { uint8_t st; const char *why, *with; }; /* why: read busy code write unmapped conflict pro */
+static struct patch_state g_ps[XP_GROUP_COUNT];
+static const char *g_why = ""; /* set where apply_group / apply_group3 give up */
+
 /* 1 applied, 2 already, 0 skipped */
 static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
     uint8_t cur[2048];
@@ -266,6 +272,7 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
         const struct xp_line *l = &g->lines[i];
         if (l->len > sizeof(cur) || proc_read(pid, base + l->rva, cur, l->len)) {
             logmsg("WARN", "patch=%s RVA=0x%08x read failed: SKIPPED", g->key, l->rva);
+            g_why = "read";
             return 0;
         }
         if (!memcmp(cur, l->data, l->len)) continue;
@@ -273,6 +280,7 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
         if (l->rva >= XP_CAVE_LO && l->rva < XP_CAVE_HI &&
             !all_byte(cur, l->len, 0x00) && !all_byte(cur, l->len, 0xcc)) {
             logmsg("WARN", "patch=%s cave 0x%08x busy (another mod?): SKIPPED", g->key, l->rva);
+            g_why = "busy";
             return 0;
         }
     }
@@ -282,32 +290,42 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
         if (proc_write(pid, base + l->rva, l->data, l->len) ||
             proc_read(pid, base + l->rva, cur, l->len) || memcmp(cur, l->data, l->len)) {
             logmsg("WARN", "patch=%s RVA=0x%08x write failed", g->key, l->rva);
+            g_why = "write";
             return 0;
         }
     }
     return 1;
 }
 
-/* the patches that go in: g_on, then the exclusive pairs, weather_fix vs Markov and pro_auto; log = say why */
-static void effective_on(uint8_t on[XP_GROUP_COUNT], int log) {
-    memcpy(on, g_on, XP_GROUP_COUNT);
+/* the patches that go in: g_on, then the exclusive pairs, weather_fix vs Markov and pro_auto; log = say why; ps (may be NULL) =
+ * the same for the web UI */
+static void effective_from(const uint8_t *cfg_on, int markov, int pro_auto, uint8_t on[XP_GROUP_COUNT], int log, struct patch_state *ps) {
+    if (ps) memset(ps, 0, sizeof(*ps) * XP_GROUP_COUNT);
+    memcpy(on, cfg_on, XP_GROUP_COUNT);
     for (unsigned e = 0; e < sizeof(EXCLUSIVE) / sizeof(EXCLUSIVE[0]); e++) {
         int a = group_index(EXCLUSIVE[e][0]), b = group_index(EXCLUSIVE[e][1]);
         if (a >= 0 && b >= 0 && on[a] && on[b]) {
             if (log) logmsg("WARN", "%s and %s are both on: %s SKIPPED", EXCLUSIVE[e][0], EXCLUSIVE[e][1], EXCLUSIVE[e][1]);
             on[b] = 0;
+            if (ps) ps[b] = (struct patch_state){ PS_SKIP, "conflict", EXCLUSIVE[e][0] };
         }
     }
     int wf = group_index("weather_fix");
-    if (g_markov && wf >= 0 && on[wf]) {
+    if (markov && wf >= 0 && on[wf]) {
         if (log) logmsg("WARN", "weather_fix uses the weather_markov hook: weather_fix SKIPPED");
         on[wf] = 0;
+        if (ps) ps[wf] = (struct patch_state){ PS_SKIP, "conflict", "weather_markov" };
     }
     int sky = group_index("pssr_sky_flash_fix_ps5_pro");
-    if (g_pro_auto && sky >= 0 && !on[sky] && xp_is_pro() == 1) {
+    if (pro_auto && sky >= 0 && !on[sky] && xp_is_pro() == 1) {
         if (log) logmsg("INFO", "PS5 Pro: pssr_sky_flash_fix_ps5_pro on (pro_auto=1)");
         on[sky] = 1;
+        if (ps) ps[sky].why = "pro";
     }
+}
+
+static void effective_on(uint8_t on[XP_GROUP_COUNT], int log, struct patch_state *ps) {
+    effective_from(g_on, (int)g_markov, (int)g_pro_auto, on, log, ps);
 }
 
 /* ------------------------------------------------------------ game build */
@@ -408,6 +426,7 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
         const struct xp3_line *l = &g->lines[i];
         if (l->len > sizeof cur || proc_read(pid, base + l->rva, cur, l->len)) {
             logmsg("WARN", "patch=%s 0x%08x read failed: SKIPPED", g->key, l->rva);
+            g_why = "read";
             return 0;
         }
         if (!memcmp(cur, l->patch, l->len)) continue;
@@ -416,6 +435,7 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
         if (cave ? !(all_byte(cur, l->len, 0x00) || all_byte(cur, l->len, 0xcc)) : memcmp(cur, l->orig, l->len) != 0) {
             logmsg("WARN", "patch=%s 0x%08x %s: SKIPPED", g->key, l->rva,
                    cave ? "cave busy (another mod?)" : "not the expected game code (another mod, or not this build)");
+            g_why = cave ? "busy" : "code";
             return 0;
         }
     }
@@ -425,6 +445,7 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
         if (proc_write(pid, base + l->rva, l->patch, l->len) ||
             proc_read(pid, base + l->rva, cur, l->len) || memcmp(cur, l->patch, l->len)) {
             logmsg("WARN", "patch=%s 0x%08x write failed", g->key, l->rva);
+            g_why = "write";
             return 0;
         }
     }
@@ -434,30 +455,38 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
 static int apply_all(uint32_t pid, uint64_t base) {
     int n = 0;
     uint8_t on[XP_GROUP_COUNT];
-    effective_on(on, 1);
+    struct patch_state ps[XP_GROUP_COUNT];
+    effective_on(on, 1, ps);
     int want = 0;
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) want += on[i];
     logmsg("INFO", "patches: writing %d into the game (pid %u); each line below once it is in", want, pid);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
         if (!on[i]) continue;
         int r;
+        g_why = "";
         if (B3) {
             const struct xp3_group *g3 = xp3_find(XP_GROUPS[i].key);
             if (!g3) {
                 logmsg("WARN", "patch=%s not mapped on this game update yet: SKIPPED", XP_GROUPS[i].key);
+                ps[i].st = PS_SKIP; ps[i].why = "unmapped";
                 continue;
             }
             r = apply_group3(pid, base, g3);
             logmsg(r ? "OK" : "WARN", "patch=%s %s%s%s", XP_GROUPS[i].key,
                    r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED", g3->note[0] ? ": " : "", g3->note);
+            ps[i].st = r ? PS_ON : PS_SKIP;
+            if (!r) ps[i].why = g_why;
             if (r) n++;
             continue;
         }
         r = apply_group(pid, base, &XP_GROUPS[i]);
         logmsg(r ? "OK" : "WARN", "patch=%s %s", XP_GROUPS[i].key,
                r == 1 ? "APPLIED" : r == 2 ? "APPLIED(already)" : "SKIPPED");
+        ps[i].st = r ? PS_ON : PS_SKIP;
+        if (!r) ps[i].why = g_why;
         if (r) n++;
     }
+    memcpy(g_ps, ps, sizeof(g_ps)); /* read by the web thread only once g_st_pid is set */
     return n;
 }
 
@@ -696,11 +725,13 @@ static int hz_install(uint32_t pid, uint64_t base, int *frozen) {
 }
 
 static struct { int pending; unsigned long deadline; } hz;
+static const char *volatile g_hz_why = "wait"; /* web UI: wait on tv late fail fg off */
 
 static int hz_apply(uint32_t pid, uint64_t base) {
     uint8_t lock = 0xffu;
     int r = vt_apply(pid, base, "refresh_hz", VT_SEL(VT_HZ), VT_SELN(VT_HZ));
     if (r) proc_write(pid, base + VT_G_REQUESTED_FRAMELOCK, &lock, 1); /* SetFlipRate recalculates */
+    g_hz_why = r ? "on" : "fail";
     return vt_log("refresh_hz", r);
 }
 
@@ -708,16 +739,19 @@ static int hz_apply(uint32_t pid, uint64_t base) {
 static void hz_boot(uint32_t pid, uint64_t base, int *frozen) {
     uint32_t st = 0, cur_us = 0;
     hz.pending = 0;
+    g_hz_why = g_refresh_hz == 60 ? "off" : "wait";
     if (g_refresh_hz == 60) return;
     proc_read(pid, base + HZ_STATUS_RVA, (uint8_t *)&st, 4);
     proc_read(pid, base + VT_G_TARGET_FRAMETIME_US, (uint8_t *)&cur_us, 4);
     if (st == 1u) { hz_apply(pid, base); return; }
-    if (st == 2u) { logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz"); return; }
+    if (st == 2u) { g_hz_why = "tv"; logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz"); return; }
     if (cur_us != 0) {
+        g_hz_why = "late";
         logmsg("WARN", "refresh_hz: game was already running; start this ELF before the game for 120 Hz");
         return;
     }
     if (hz_install(pid, base, frozen) > 0) { hz.pending = 1; hz.deadline = elapsed_ms() + 15000ul; }
+    else g_hz_why = "fail";
 }
 
 /* After launch: wait for sceVideoOutOpen to report the result. */
@@ -731,9 +765,11 @@ static void hz_tick(uint32_t pid, uint64_t base, unsigned long now) {
         if (hz_apply(pid, base)) notify_raw("VIREE VI | 120 Hz on");
     } else if (st == 2u) {
         hz.pending = 0;
+        g_hz_why = "tv";
         logmsg("INFO", "refresh_hz: the TV has no 120 Hz: 60 Hz");
     } else if ((long)(now - hz.deadline) >= 0) {
         hz.pending = 0;
+        g_hz_why = "fail";
         logmsg("WARN", "refresh_hz: no sceVideoOutOpen within 15 s: 60 Hz");
     }
 }
@@ -1153,7 +1189,7 @@ int main(void) {
         uint8_t on[XP_GROUP_COUNT];
         char list[1024];
         size_t L = 0;
-        effective_on(on, 0);
+        effective_on(on, 0, NULL);
         list[0] = 0;
         for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
             if (on[i] && L < sizeof list - 64) L += (size_t)snprintf(list + L, sizeof list - L, "%s%s", L ? " " : "", XP_GROUPS[i].key);
@@ -1227,7 +1263,7 @@ int main(void) {
                         if (!g_build) notify_raw("VIREE VI | unknown game update: patches off");
                         else n = apply_all(pid, base);
                         if (!g_build) ;
-                        else if (g_fg_on) logmsg("INFO", "FGNG runs: refresh_hz left to it");
+                        else if (g_fg_on) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: refresh_hz left to it"); }
                         else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;

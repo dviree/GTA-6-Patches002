@@ -32,6 +32,7 @@ main{max-width:920px;margin:0 auto;padding:18px}
 .row:first-of-type{border-top:0}
 .row label{flex:1}
 .row small{display:block;color:var(--dim);font-size:12px}
+.row small.st{margin-top:2px}.st.ok{color:var(--ok)}.st.bad{color:var(--warn)}
 input[type=number],input[type=text],select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:inherit}
 input[type=number]{width:90px}
 .sw{appearance:none;width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;cursor:pointer;flex:none}
@@ -152,7 +153,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 function render(){
  const wx=[],pt=[];
  for(const c of cfg){if(HIDE.includes(c.k))continue;
-  const row=`<div class="row"><label>${esc(WX[c.k]||LBL[c.k]||c.d||c.k)}<small>${esc(c.k)}</small></label>${field(c)}</div>`;
+  const row=`<div class="row"><label>${esc(WX[c.k]||LBL[c.k]||c.d||c.k)}<small>${esc(c.k)}</small><small class="st" data-s="${esc(c.k)}"></small></label>${field(c)}</div>`;
   (c.k in WX?wx:pt).push(row)}
  $('wx').innerHTML=wx.join('')+'<div class="dim" style="margin-top:8px">Snö och Markov-väder går inte samtidigt: med snön på står vädret still. Slår du på den ena stängs den andra av.</div>';$('pt').innerHTML=pt.join('');
  const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
@@ -160,7 +161,16 @@ function render(){
  const g=k=>(cfg.find(c=>c.k==k)||{}).v;
  $('r_on').checked=g('custom_radio')=='1';$('mode').value=g('radio_mode')||'car';
  if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}
-async function loadCfg(){cfg=parseCfg(await (await api('/api/config')).text());render()}
+const WHY={read:'spelets minne gick inte att läsa',busy:'platsen används av en annan mod',code:'spelets kod ser annorlunda ut (annan mod?)',
+ write:'kunde inte skrivas klart, starta om spelet',unmapped:'finns inte för den här spelversionen',build:'okänd spelversion',tv:'TV:n stöder inte 120 Hz',
+ late:'spelet var redan igång, starta ELF:en före spelet',fail:'gick inte att slå på, spelet kör 60 Hz',fg:'FGNG sköter det'};
+const nm=k=>{const c=cfg.find(x=>x.k==k);return k=='weather_markov'?'Markov-väder':c&&c.d||k};
+function stText(a){const [s,w,x]=a,y=w=='conflict'?'krockar med '+nm(x):WHY[w]||'';
+ return s=='on'?['✓ Inlagd'+(w=='pro'?' automatiskt (PS5 Pro)':''),'ok']:s=='wait'?['Väntar på spelet','']:s=='skip'?['✕ Hoppades över'+(y?': '+y:''),'bad']:
+  s=='restart'?['Starta om spelet för att lägga in den','bad']:s=='stays'?['Fortfarande inlagd, starta om spelet för att ta bort den','bad']:['Av','']}
+async function pst(){try{const p=(await (await api('/api/patches')).json()).p;
+ document.querySelectorAll('[data-s]').forEach(e=>{const a=p[e.dataset.s];if(!a)return;const [t,c]=stText(a);e.textContent=t;e.className='st '+c})}catch(e){}}
+async function loadCfg(){cfg=parseCfg(await (await api('/api/config')).text());render();pst()}
 async function saveKeys(o){const body=Object.entries(o).map(([k,v])=>k+'='+v).join('\n')+'\n';
  try{const r=await api('/api/config',{method:'POST',body});toast(await r.text());await loadCfg()}catch(e){toast('Fel: '+e.message)}}
 function saveForm(id){const o={};$(id).querySelectorAll('[data-k]').forEach(e=>o[e.dataset.k]=e.type=='checkbox'?(e.checked?1:0):e.value);saveKeys(o)}
@@ -182,7 +192,7 @@ async function upload(){const fs=[...$('files').files];if(!fs.length)return toas
   catch(e){toast('Fel: '+e.message);$('up').textContent='';return}}
  $('up').textContent=`${fs.length} uppladdade`;$('files').value='';songs();rc('start')}
 async function loadLog(){const t=await (await api('/api/log')).text();const p=$('log');p.textContent=t;p.scrollTop=p.scrollHeight}
-loadCfg();status();songs();setInterval(status,3000);
+loadCfg();status();songs();setInterval(()=>{status();if(!$('p-patches').classList.contains('hide'))pst()},3000);
 </script>
 </body>
 </html>
