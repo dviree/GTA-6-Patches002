@@ -126,7 +126,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 const $=id=>document.getElementById(id);
 const WX={weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lås vädret',weather_hold_hours:'Timmar i spelet per väder',
  weather_interval_min:'Minuter per väder (om timmar = 0)',weather_seed:'Seed (0 = slump)',weather_snow:'Snö',snow_intensity:'Snömängd'};
-const LBL={max_stats:'Max stats 4/4 (stäng av och starta om spelet = dina egna nivåer tillbaka)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',
+const LBL={pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',
  refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
 const HIDE=['custom_radio','radio_volume','radio_mode'];
@@ -153,7 +153,7 @@ function render(){
  const wx=[],pt=[];
  for(const c of cfg){if(HIDE.includes(c.k))continue;
   const row=`<div class="row"><label>${esc(WX[c.k]||LBL[c.k]||c.d||c.k)}<small>${esc(c.k)}</small></label>${field(c)}</div>`;
-  if(c.k=='max_stats')pt.unshift(row);else (c.k in WX?wx:pt).push(row)}
+  (c.k in WX?wx:pt).push(row)}
  $('wx').innerHTML=wx.join('')+'<div class="dim" style="margin-top:8px">Snö och Markov-väder går inte samtidigt: med snön på står vädret still. Slår du på den ena stängs den andra av.</div>';$('pt').innerHTML=pt.join('');
  const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
  if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
