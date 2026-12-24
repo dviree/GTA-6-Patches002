@@ -76,10 +76,14 @@ static void set_hour(int h){ int32_t c[8]={3,14,6,2026,h,30,15,500}; memcpy(MEM+
 #define H64(a) (*(uint64_t*)(HI+((a)-HIB)))
 static int station_tests(void){ int fails=0;
     /* ---- the station on the radio wheel (station.h), both builds ---- */
-    { config_defaults(); CHECK(g_station==0, "station: off by default"); config_save(); cfg_update("radio_station=1\n"); config_load(); CHECK(g_station==1, "station: radio_station read back"); }
+    { config_defaults(); CHECK(g_station==1, "station: on by default"); config_save(); cfg_update("radio_station=0\n"); config_load(); CHECK(g_station==0, "station: radio_station read back"); }
     { uint8_t *pl=malloc(vi_radio_elf_len); memcpy(pl,vi_radio_elf,vi_radio_elf_len); int d=0;
       CHECK(!st_player3(pl,vi_radio_elf_len), "station: the player has the 22 known addresses"); for(size_t i=0;i<vi_radio_elf_len;i++) d+=pl[i]!=vi_radio_elf[i];
       CHECK(d>40 && d<=88 && st_player3(pl,vi_radio_elf_len), "station: only those are changed, and only once"); free(pl); }
+    { g_build=2; g_station=1; g_radio=1; memset(&st,0,sizeof st); system("rm -rf /tmp/xp_host_radio"); g_attach_ms=0; unsigned long T=20000; int r=0;
+      for(int q=0;q<15;q++) r|=st_tick(60,0,T+=1000); CHECK(!r && st.state==ST_OFF && !strcmp(st_text(),"nomusic"), "station: no songs: not put on the wheel");
+      mkdir("/tmp/xp_host_radio",0777); FILE *mm=fopen("/tmp/xp_host_radio/s.mp3","w"); fputs("x",mm); fclose(mm);
+      for(int q=0;q<11;q++) r+=st_tick(60,0,T+=1000); CHECK(r==1 && st.state==ST_WAIT, "station: songs uploaded while the game runs: goes on, player started once"); }
     for (int bb=2;bb<=3;bb++) {
       char tm[160]; 
       #define SAY(x) (snprintf(tm,sizeof tm,"station %d: %s",bb,x),tm)
@@ -146,10 +150,10 @@ int main(void){
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==13, "config: 13 patches on by default");
   int n=apply_all(1,0);
-  CHECK(n==13, "apply: 13 patches applied on clean memory");
+  CHECK(n==13, "apply: 13 patches applied on clean memory"); CHECK(g_close_wrote==1, "close fix: written by us is noted"); g_close_wrote=0;
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
-  CHECK(apply_all(1,0)==13, "apply: second pass reports already-applied");
+  CHECK(apply_all(1,0)==13, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
   { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
@@ -471,7 +475,7 @@ int main(void){
       while((r=read(c,b,sizeof b))>0) t+=r;
       FILE *o=fopen("/tmp/xp_host_loader.txt","w"); fprintf(o,"%ld %d",t,b[1]=='E'); fclose(o); _exit(0); }
     close(ls);
-    g_radio_vol=70; g_radio_mode=0;
+    g_radio_vol=70; g_radio_mode=0; g_station=0; /* the usual way, not as a station */
     CHECK(rd_start("test")==0, "radio: player sent to the loader");
     waitpid(ch,0,0);
     long got=0; int elf=0; FILE *lf=fopen("/tmp/xp_host_loader.txt","r"); fscanf(lf,"%ld %d",&got,&elf); fclose(lf);
@@ -565,8 +569,23 @@ int main(void){
       CHECK(memcmp(MEM+L->rva,L->data,L->len)==0, "pro_auto: PS5 Pro -> PSSR sky flash fix applied");
       memset(MEM+L->rva,0,L->len); g_pro_auto=0; apply_all(1,0);
       CHECK(memcmp(MEM+L->rva,L->data,L->len)!=0, "pro_auto=0: not applied on a Pro"); g_pro_auto=1; xp_test_direct_mem=12438ll<<20; }
-    { system("rm -rf /tmp/xp_host_fgng; mkdir -p /tmp/xp_host_fgng"); FILE *xf=fopen(XP_FG_XML,"w"); fprintf(xf,"<Patch/>\n"); fclose(xf);
-      fg_remove_old_xml(); struct stat xs; CHECK(stat(XP_FG_XML,&xs)!=0, "FGNG: our old hand-over XML removed"); }
+    { /* the hand-over to FGNG */
+      #define RDF(p) ({ static char rb[65536]; memset(rb,0,sizeof rb); FILE *rf=fopen(p,"r"); if(rf){ fread(rb,1,sizeof rb-1,rf); fclose(rf);} rb; })
+      #define PUT(p,t) do { FILE *pf=fopen(p,"w"); fputs(t,pf); fclose(pf); } while(0)
+      system("rm -rf " XP_FG_DIR " " XP_FG_XML_DIR " " XP_PARAM_ROOT "/user/appmeta; mkdir -p " XP_FG_DIR "/state " XP_FG_XML_DIR " " XP_PARAM_ROOT "/user/appmeta/" XP_TITLE);
+      struct stat xs; config_defaults(); PUT(XP_FG_XML_OLD,"<Patch/>\n");
+      xp_test_fgng_running=0; fg_look(); PUT(XP_FG_XML,"x"); CHECK(fg_hand()==0 && stat(XP_FG_XML,&xs) && stat(XP_FG_XML_OLD,&xs), "hand-over: without FGNG no file (old ones removed)");
+      xp_test_fgng_running=1; fg_look(); CHECK(fg_hand()==-1 && stat(XP_FG_XML,&xs), "hand-over: game version not known -> nothing handed over");
+      PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.002.002\"}"); PUT(XP_FG_SET,"mode=2\nxml_patches=0\nfov=1\n");
+      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==13 && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 13 default patches, no AppVer");
+      CHECK(!strcmp(RDF(XP_FG_SET),"mode=2\nxml_patches=1\nfov=1\n"), "hand-over: FGNG's xml_patches 0 -> 1, the rest of its settings kept");
+      system("cp " XP_FG_XML " /tmp/xp_host_hand.xml");
+      PUT(XP_FG_SET,"xml_patches=2\n"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=2\n"), "hand-over: xml_patches=2 kept");
+      PUT(XP_FG_SET,"mode=1"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"mode=1\nxml_patches=1\n"), "hand-over: the setting added when it is not there");
+      PUT(XP_FG_SET,"xml_patches=0\n"); PUT(XP_FG_XML_DIR "/mine.xml","<Patch/>"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=0\n"), "hand-over: the player's own XML files are not switched on"); remove(XP_FG_XML_DIR "/mine.xml");
+      PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.003.001\"}"); fg_hand(); x=RDF(XP_FG_XML);
+      CHECK(strstr(x,"Address=\"0x068885d2\" Value=\"01\"") && !strstr(x,"0x069743b2"), "hand-over: the newer build's own addresses");
+      system("rm -rf " XP_PARAM_ROOT "/user/appmeta"); xp_test_fgng_running=0; fg_look(); fg_hand(); config_defaults(); config_save(); }
     { FILE *l=fopen("/tmp/xp_host_rot.log","w"); fprintf(l,"a\nb\nlast line before the crash\n"); fclose(l);
       char tl[XP_LOG_TAIL_LINES][256], sm[300]; int nt=0; int r=xp_log_rotate("/tmp/xp_host_rot.log",tl,&nt,sm,sizeof sm);
       struct stat rs; CHECK(r==0 && nt==3 && !strcmp(tl[2],"last line before the crash") && strstr(sm,"NOT end cleanly") && !stat("/tmp/xp_host_rot-prev.log",&rs) && stat("/tmp/xp_host_rot.log",&rs)!=0, "log: last run without end line -> kept as -prev.log, its last lines carried over");
@@ -578,6 +597,8 @@ int main(void){
       fflush(stdout); int fd=dup(1); FILE *cap=freopen("/tmp/xp_host_bbout.txt","w",stdout); fg_bb_tick(); fflush(stdout); dup2(fd,1); close(fd); (void)cap; stdout=fdopen(1,"w");
       char ob[512]={0}; FILE *o=fopen("/tmp/xp_host_bbout.txt","r"); fread(ob,1,sizeof ob-1,o); fclose(o);
       CHECK(strstr(ob,"[FGNG] launch: stopped; console PS5 Pro") && !strstr(ob,"old line") && !strstr(ob," ms 2026"), "log: FGNG's new black box lines mirrored (head cut, old lines not)"); }
+    CHECK(fg_left_pid("launch ended: code 11, pid 241, hooked 0, Auto-Launch is Off: FGNG is off for this start only, and Auto-Launch is On again for the next start")==241, "FGNG: a start it leaves alone is seen in its log");
+    CHECK(!fg_left_pid("launch ended: code 0, pid 241, hooked 1, ok") && !fg_left_pid("launch ended: code 11, pid 241, hooked 0, ps5-mvfg runs") && !fg_left_pid("launch ended: code 7, pid 241, hooked 0, x") && !fg_left_pid("launch: stopped"), "FGNG: every other start keeps the 45 s wait");
     CHECK(tile_setup()==1, "tile: Media tab tile would be registered (param.json + icon0.png)");
     HTTP("GET /nope HTTP/1.1\r\n\r\n", out); CHECK(strstr(out,"404"), "web: unknown path 404");
 

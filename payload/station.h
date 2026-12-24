@@ -1,4 +1,4 @@
-/* station.h -- your music as a station on the car radio's wheel (config radio_station, off by default).
+/* station.h -- your music as a station on the car radio's wheel (config radio_station, on by default; needs songs).
  *
  * From Leonida Enhanced Edition 1.2.0 / 2.1.1 by lowbit (https://github.com/lowbit/leonida-enhanced-edition),
  * built on VI-Patch by ZiZc3 (https://github.com/ZiZc3/VI-Patch): its "radio inject". The game has a hidden station
@@ -48,7 +48,7 @@ static struct {
     uint32_t fl, ord, fx;                 /* the station's own values */
     uint64_t icon_at, icon;
     uint16_t sid;
-    int have, heard, guard;
+    int have, heard, guard, nomusic;
     unsigned long t1, tguard, tlog;
 } st;
 
@@ -57,11 +57,13 @@ static int st_wr(uint64_t a, const void *d, uint32_t n) { return proc_write(st.p
 static int st_ptr(uint64_t p) { return p >= 0x10000u && p < 0x800000000000ull && !(p & 7u); }
 static int st_rdp(uint64_t a, uint64_t *p) { return st_rd(a, p, 8) || !st_ptr(*p); }
 
+static int rd_music(void);
+
 /* the station is wanted and has not failed in this game */
 static int st_wanted(void) { return g_station && st.state != ST_FAIL; }
 
 static const char *st_text(void) {
-    return !g_station ? "off" : st.state == ST_FAIL ? st.why : st.state == ST_ON ? (st.heard ? "playing" : "ready") : "waiting";
+    return !g_station ? "off" : st.state == ST_FAIL ? st.why : st.state == ST_ON ? (st.heard ? "playing" : "ready") : st.nomusic ? "nomusic" : "waiting";
 }
 
 static void st_code(uint32_t cave, uint8_t out[ST_CODE_LEN]) {
@@ -253,6 +255,7 @@ static void st_guard_arm(unsigned long now, const char *what) {
 static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
     uint32_t cnt = 0, wheel = 0, v = 0;
     uint64_t obj = 0, p = 0;
+    int again = 0;
     if (st.pid != pid) {
         memset(&st, 0, sizeof(st));
         st.pid = pid;
@@ -271,15 +274,26 @@ static int st_tick(uint32_t pid, uint64_t base, unsigned long now) {
     if (!g_station || !g_radio) {
         int was = st.state;
         if (st.in || st.have) { st_undo(base); logmsg("INFO", "radio station: off, the game's own code is back"); }
-        st.state = ST_OFF; st.tries = st.stable = 0; st.heard = 0; st.sid = 0xffff;
+        st.state = ST_OFF; st.nomusic = 0; st.tries = st.stable = 0; st.heard = 0; st.sid = 0xffff;
         return was == ST_ON || was == ST_WAIT;
     }
     if (st.state == ST_FAIL) return 0;
     if (st.state == ST_OFF) {
         if (now - g_attach_ms < XP_RADIO_DELAY_MS) return 0;
         if (base != 0x400000u && !XP_ST_ANY_BASE) { st_fail("the game is at an unusual address"); return 1; }
+        /* no songs: the wheel is left alone (looked at again every 10 s) */
+        if (st.nomusic && now - st.t1 < 10000ul) return 0;
+        st.t1 = now;
+        if (!rd_music()) {
+            if (!st.nomusic) logmsg("INFO", "radio station: no music in " XP_RADIO_DIR " or USB:/radio: not put on the wheel");
+            st.nomusic = 1;
+            return 0;
+        }
+        again = st.nomusic; /* songs came while the game runs: the player starts now */
+        st.nomusic = 0;
         st.state = ST_WAIT;
         logmsg("INFO", "radio station: waiting for the game's station list");
+        if (again) return 1;
     }
     if (st.guard && now - st.tguard >= 60000ul) { remove(XP_ST_GUARD_PATH); st.guard = 0; logmsg("OK", "radio station: 60 s without trouble"); }
     if (st.state == ST_ON) {

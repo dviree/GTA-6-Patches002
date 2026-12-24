@@ -1,9 +1,12 @@
 /* fg.h -- running beside FGNG (FrameGen NextGeneration, ps5-fg-ng.elf, Swordpdf; after LPZ Framegen by HSgod and
- * Lilpez), sent as its own payload. This ELF has no frame generation of its own and hands nothing to FGNG. When a
+ * Lilpez), sent as its own payload. This ELF has no frame generation of its own. When a
  * process ps5-fg-ng.elf runs, this ELF
  *  - leaves 120 Hz to FGNG (refresh_hz not applied, the game not frozen at launch),
+ *  - hands the patches that are on to FGNG as an XML file (fg_hand): FGNG writes them while the game is stopped at its
+ *    launch, before the game runs, so ours are in from the first moment,
  *  - keeps out of the game for 45 s after it appears (FGNG stops the game at its launch and writes its code then), and
  *    writes its own patches after that (a cave FGNG holds is skipped, never written over),
+ *  - but goes in at once, 120 Hz too, when FGNG says it leaves this start alone (g_fg_left_pid),
  *  - mirrors FGNG's log into ours.
  * Included by main.c after radio.h. */
 
@@ -24,8 +27,8 @@ static int fgng_running(void) { return ps5_proc_named(XP_FG_PROC); }
 static void fg_look(void) {
     int on = fgng_running();
     if (on != g_fg_on)
-        logmsg("INFO", on ? "FGNG (" XP_FG_PROC ") runs: 120 Hz left to it, our patches written 45 s after the "
-                            "game appears"
+        logmsg("INFO", on ? "FGNG (" XP_FG_PROC ") runs: 120 Hz left to it, our patches go in through it at the "
+                            "game's start, the rest 45 s later"
                           : "FGNG not running: our 120 Hz patch as usual");
     g_fg_on = on;
 }
@@ -51,14 +54,114 @@ static int xp_is_pro(void) {
     return !strncmp(w, "pro", 3) ? 1 : !strncmp(w, "base", 4) ? 0 : -1;
 }
 
-/* Earlier versions handed our cave patches to FGNG as an XML file in its patches folder; no more: removed if there */
+/* Our patches first: FGNG holds the game at its launch and then writes the XML files of its patches folder, each entry
+ * all or none. An entry on a place FGNG needs itself is refused there; this ELF writes that one 45 s later. Two of us
+ * writing at the launch took the console down (test3), so FGNG does the writing. Entries carry no AppVer: FGNG refuses
+ * every one but its own version's, and checks the game's code itself. */
 #ifndef XP_FG_XML_DIR
 #define XP_FG_XML_DIR XP_FG_DIR "/patches"
 #endif
-#define XP_FG_XML XP_FG_XML_DIR "/gtavi_xml_patch.xml"
+#define XP_FG_XML XP_FG_XML_DIR "/viree_vi.xml"
+#define XP_FG_XML_OLD XP_FG_XML_DIR "/gtavi_xml_patch.xml"
+#define XP_FG_SET XP_FG_DIR "/settings.txt"
 
-static void fg_remove_old_xml(void) {
-    if (!unlink(XP_FG_XML)) logmsg("INFO", "FGNG: our old patch file " XP_FG_XML " removed (no hand-over any more)");
+static int fg_other_xml(void) {
+    DIR *d = opendir(XP_FG_XML_DIR);
+    struct dirent *e;
+    int n = 0;
+    if (!d) return 0;
+    while ((e = readdir(d))) {
+        size_t l = strlen(e->d_name);
+        if (l > 4 && !strcasecmp(e->d_name + l - 4, ".xml") && strcmp(e->d_name, "viree_vi.xml") && e->d_name[0] != '.') n++;
+    }
+    closedir(d);
+    return n;
+}
+
+/* FGNG reads its patches folder only with xml_patches 1 or 2 (default 0). 0 -> 1, unless the folder has the player's own
+ * XML files: those would come on too. 1 = on (already or now), 0 = left off, -1 = no settings file yet / not written */
+static int fg_settings_xml(void) {
+    static char text[32768], out[32900];
+    FILE *f = fopen(XP_FG_SET, "r");
+    if (!f) return -1;
+    size_t n = fread(text, 1, sizeof text - 1, f), o = 0;
+    fclose(f);
+    if (n >= sizeof text - 1) return -1;
+    text[n] = 0;
+    int found = 0;
+    for (char *l = text; *l;) {
+        char *e = strchr(l, '\n');
+        size_t len = e ? (size_t)(e - l) + 1 : strlen(l);
+        const char *v = l + 11;
+        if (!strncmp(l, "xml_patches", 11)) {
+            while (*v == ' ') v++;
+            if (*v == '=') {
+                if (atoi(v + 1) >= 1) return 1;
+                found = 1;
+                memcpy(out + o, "xml_patches=1\n", 14);
+                o += 14; l += len;
+                continue;
+            }
+        }
+        memcpy(out + o, l, len);
+        o += len; l += len;
+    }
+    if (fg_other_xml()) return 0;
+    if (!found) o += (size_t)snprintf(out + o, sizeof out - o, "%sxml_patches=1\n", o && out[o - 1] != '\n' ? "\n" : "");
+    if (!(f = fopen(XP_FG_SET ".viree", "w"))) return -1;
+    size_t w = fwrite(out, 1, o, f);
+    if (fclose(f) != 0 || w != o || rename(XP_FG_SET ".viree", XP_FG_SET) != 0) { remove(XP_FG_SET ".viree"); return -1; }
+    logmsg("INFO", "FGNG: xml_patches=1 set in " XP_FG_SET " (so it puts our patches in)");
+    return 1;
+}
+
+static void fg_xml_line(FILE *f, uint32_t rva, const uint8_t *b, uint32_t len) {
+    fprintf(f, "      <Line Type=\"bytes\" Address=\"0x%08x\" Value=\"", rva + 0x400000u);
+    for (uint32_t k = 0; k < len; k++) fprintf(f, "%02x", b[k]);
+    fprintf(f, "\"/>\n");
+}
+
+/* Written while no game runs, at start and after a config change. Returns the patches handed over, -1 = not written. */
+static int fg_hand(void) {
+    uint8_t on[XP_GROUP_COUNT];
+    char ver[16];
+    int n = 0, b3;
+    unlink(XP_FG_XML_OLD);
+    if (!g_fg_on) { unlink(XP_FG_XML); return 0; }
+    xp_game_version(0, ver); /* the game does not run yet: the build from its param.json, "01.002.002" */
+    if (strncmp(ver + 3, "002", 3) && strncmp(ver + 3, "003", 3)) {
+        unlink(XP_FG_XML);
+        logmsg("WARN", "FGNG: game version not known: our patches go in 45 s after the start");
+        return -1;
+    }
+    b3 = ver[5] == '3';
+    effective_on(on, 0, NULL);
+    mkdir(XP_FG_XML_DIR, 0777);
+    FILE *f = fopen(XP_FG_XML ".tmp", "w");
+    if (!f) { logmsg("WARN", "FGNG: " XP_FG_XML " not written"); return -1; }
+    fprintf(f, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- written by VIREE VI v" XP_VERSION ": the patches it has on. "
+               "Change them in its config.txt or web UI, not here. -->\n<Patch>\n");
+    for (uint32_t g = 0; g < XP_GROUP_COUNT; g++) {
+        const struct xp3_group *g3 = b3 ? xp3_find(XP_GROUPS[g].key) : NULL;
+        if (!on[g] || (b3 && !g3)) continue;
+        fprintf(f, "  <Metadata Title=\"VIREE VI\" Name=\"VIREE VI: %s\" Author=\"VIREE VI\" AppElf=\"eboot.bin\">\n    <PatchList>\n", XP_GROUPS[g].name);
+        if (b3) for (uint32_t i = 0; i < g3->count; i++) fg_xml_line(f, g3->lines[i].rva, g3->lines[i].patch, g3->lines[i].len);
+        else for (uint32_t i = 0; i < XP_GROUPS[g].count; i++) fg_xml_line(f, XP_GROUPS[g].lines[i].rva, XP_GROUPS[g].lines[i].data, XP_GROUPS[g].lines[i].len);
+        fprintf(f, "    </PatchList>\n  </Metadata>\n");
+        n++;
+    }
+    fprintf(f, "</Patch>\n");
+    int bad = ferror(f);
+    if (fclose(f) != 0 || bad || rename(XP_FG_XML ".tmp", XP_FG_XML) != 0) {
+        remove(XP_FG_XML ".tmp");
+        logmsg("WARN", "FGNG: " XP_FG_XML " not written");
+        return -1;
+    }
+    int s = fg_settings_xml();
+    if (s == 1) logmsg("OK", "FGNG: %d patches handed over: it puts them in at the game's start, before the game runs", n);
+    else if (s == 0) logmsg("WARN", "FGNG: xml_patches=0 left as it is (your own XML files are in " XP_FG_XML_DIR "): ours go in 45 s after the start. Set XML Patches on in FGNG for the start");
+    else logmsg("WARN", "FGNG: " XP_FG_SET " not there or not written: our patches go in 45 s after the start");
+    return n;
 }
 
 /* FGNG's own log (its black box, /data/ps5-fg-ng/blackbox.txt) into ours, line by line as "FGNG" lines: one log tells
@@ -71,6 +174,17 @@ static long g_fg_bb_off = -1;
 static char g_fg_bb_part[512];
 static size_t g_fg_bb_plen;
 
+/* The game start FGNG leaves alone (its launch code 11 = nothing touched: Auto-Launch Off, or the start after one that
+ * went wrong): no reason to wait, and FGNG's own Close game fix and 120 Hz are not in that game. Not when ps5-mvfg is
+ * the reason: that one hooks the same start. */
+static uint32_t g_fg_left_pid;
+static uint32_t fg_left_pid(const char *l) {
+    int code = 0, hooked = 1;
+    unsigned p = 0;
+    if (sscanf(l, "launch ended: code %d, pid %u, hooked %d", &code, &p, &hooked) != 3) return 0;
+    return code == 11 && !hooked && !strstr(l, "mvfg") ? p : 0;
+}
+
 static void fg_bb_line(char *l) {
     char *p = strstr(l, " ms ");
     if (p && p - l < 14) { /* "<ms> ms YYYY-MM-DD HH:MM:SS " */
@@ -79,6 +193,8 @@ static void fg_bb_line(char *l) {
         l = p;
     }
     if (*l) logmsg("FGNG", "%s", l);
+    uint32_t lp = fg_left_pid(l);
+    if (lp) g_fg_left_pid = lp;
 }
 
 static void fg_bb_tick(void) {

@@ -113,8 +113,8 @@ static uint32_t g_rain = 1, g_water = 0;
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
 static uint32_t g_radio = 1, g_radio_vol = 70, g_radio_mode = 0;
-/* radio_station: the music as a station on the radio wheel (station.h), off */
-static uint32_t g_station = 0;
+/* radio_station: the music as a station on the radio wheel (station.h), on */
+static uint32_t g_station = 1;
 /* pro_auto: on a PS5 Pro the PSSR sky flash fix is applied too (fg.h xp_is_pro) */
 static uint32_t g_pro_auto = 1;
 static int xp_is_pro(void);
@@ -167,7 +167,7 @@ static void config_defaults(void) {
     g_snow = 1; g_snow_lv = 3;
     g_rain = 1; g_water = 0;
     g_auto_update = 1;
-    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 0;
+    g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
     g_pro_auto = 1;
 }
@@ -206,8 +206,8 @@ static int config_save(void) {
                "radio_station=%u\n"
                "# web_ui: 1 = settings, radio and log on http://<PS5 IP>:8095/\nweb_ui=%u\n\n",
             g_radio, g_radio_vol, g_radio_mode ? "always" : "car", g_station, g_web);
-    fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, this ELF writes its patches 45 s after the game\n"
-               "# starts and leaves refresh_hz below to it ---\n"
+    fprintf(f, "# --- FGNG (ps5-fg-ng.elf), its own payload: while it runs, our patches go in through it at the\n"
+               "# game's start and refresh_hz below is left to it ---\n"
                "# pro_auto: 1 = on a PS5 Pro the PSSR sky flash fix is applied too\n"
                "pro_auto=%u\n\n", g_pro_auto);
     fprintf(f, "# --- 120 Hz output from ViceTuner v1.32 ---\n"
@@ -468,6 +468,11 @@ static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) 
     return 1;
 }
 
+/* The game mounts its save test slot about 8 s after it starts (Leonida's console test): Close game fix written later
+ * than this has no effect on that start. g_close_wrote: this ELF wrote it now (0 = it was in already, from FGNG) */
+#define XP_SAVE_MOUNT_MS 6000ul
+static int g_close_wrote;
+
 static int apply_all(uint32_t pid, uint64_t base) {
     int n = 0;
     uint8_t on[XP_GROUP_COUNT];
@@ -493,6 +498,7 @@ static int apply_all(uint32_t pid, uint64_t base) {
             ps[i].st = r ? PS_ON : PS_SKIP;
             if (!r) ps[i].why = g_why;
             if (r) n++;
+            if (r == 1 && !strcmp(XP_GROUPS[i].key, "close_game_fix")) g_close_wrote = 1;
             continue;
         }
         r = apply_group(pid, base, &XP_GROUPS[i]);
@@ -501,6 +507,7 @@ static int apply_all(uint32_t pid, uint64_t base) {
         ps[i].st = r ? PS_ON : PS_SKIP;
         if (!r) ps[i].why = g_why;
         if (r) n++;
+        if (r == 1 && !strcmp(XP_GROUPS[i].key, "close_game_fix")) g_close_wrote = 1;
     }
     memcpy(g_ps, ps, sizeof(g_ps)); /* read by the web thread only once g_st_pid is set */
     return n;
@@ -1197,6 +1204,9 @@ int main(void) {
     time_t cfg_mtime = 0;
     uint32_t fg_wait_pid = 0;
     unsigned long fg_wait_since = 0;
+    uint32_t seen_pid = 0;          /* the game process and when it was first seen; running = already there at our first look */
+    unsigned long seen_at = 0;
+    int seen_running = 0, first_scan = 1;
     int update_checked = 0;
 
     ps5_set_name(XP_PROC_NAME);
@@ -1232,8 +1242,8 @@ int main(void) {
                g_radio, g_station, g_web);
         logmsg("INFO", "start: patches on: %s", L ? list : "none");
     }
-    fg_remove_old_xml();
     fg_look();
+    fg_hand();
     notify_raw("VIREE VI v" XP_VERSION " | ready%s", g_web && g_web_fd >= 0 ? " | web UI port 8095" : "");
     logmsg("INFO", "daemon started (%u patches, replaced=%d)", XP_GROUP_COUNT, replaced);
 
@@ -1247,15 +1257,23 @@ int main(void) {
             now = elapsed_ms();
         }
         /* 50 ms while waiting for the game when 120 Hz is on: the hook must be in before sceVideoOutOpen */
-        if (now - last_scan >= (pid ? 500ul : (!g_fg_on && g_refresh_hz != 60 ? 50ul : 1000ul))) {
+        if (now - last_scan >= (pid ? 500ul : (g_fg_on ? 100ul : g_refresh_hz != 60 ? 50ul : 1000ul))) {
             uint32_t p = find_gtavi();
             last_scan = now;
-            if (!pid) fg_look();
+            if (!pid) {
+                int was = g_fg_on;
+                fg_look();
+                if (g_fg_on != was && !p) fg_hand();
+            }
             if (g_fg_on) fg_bb_tick();
             /* FGNG runs: it stops the game at its launch and writes its code then; this ELF
              * keeps out of the game until that is long done (test3 on hardware: both in the game at once at its
              * start, then the console went down). 45 s, as the ELF attached when FGNG ran beside it without trouble */
-            if (g_fg_on && p && p != pid) {
+            int fg_in = g_fg_on && !(p && p == g_fg_left_pid); /* FGNG is, or may come, in this game */
+            if (p && p != pid && p != seen_pid) { seen_pid = p; seen_at = now; seen_running = first_scan; }
+            first_scan = 0;
+            if (g_fg_on && !fg_in && p != pid) logmsg("INFO", "FGNG leaves this start alone: patches and 120 Hz go in now");
+            if (fg_in && p && p != pid) {
                 if (p != fg_wait_pid) {
                     fg_wait_pid = p; fg_wait_since = now;
                     logmsg("INFO", "FGNG runs: GTA VI pid %u seen; waiting %lu s for FGNG's start before attaching",
@@ -1268,6 +1286,7 @@ int main(void) {
             if (!pid && !p && !stat(XP_CONFIG_PATH, &cst) && cst.st_mtime != cfg_mtime) {
                 if (cfg_mtime) {
                     if (config_load() != 0) { config_defaults(); config_save(); }
+                    if (g_fg_on) fg_hand();
                 }
                 if (!stat(XP_CONFIG_PATH, &cst)) cfg_mtime = cst.st_mtime;
             }
@@ -1276,9 +1295,9 @@ int main(void) {
                 pid = 0; base = 0; hz.pending = 0;
                 g_st_pid = 0; g_st_patches = 0;
                 if (p) {
-                    int frozen = 0;
+                    int frozen = 0, close_late = 0;
                     if (config_load() != 0) { config_defaults(); config_save(); }
-                    if (!g_fg_on && g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
+                    if (!fg_in && g_refresh_hz != 60 && !xp_kill(p, SIGSTOP)) frozen = 1;
                     if (eboot_base(p, &base) == 0 && base) {
                         pid = p;
                         g_attach_ms = now;
@@ -1294,13 +1313,21 @@ int main(void) {
                         logmsg("INFO", "game version: %s", g_game_ver[0] ? g_game_ver : "param.json not readable");
                         int n = 0;
                         if (!g_build) notify_raw("VIREE VI | unknown game update: patches off");
-                        else n = apply_all(pid, base);
+                        else {
+                            g_close_wrote = 0;
+                            n = apply_all(pid, base);
+                            close_late = g_close_wrote && (seen_running || elapsed_ms() - seen_at >= XP_SAVE_MOUNT_MS);
+                        }
                         if (!g_build) ;
-                        else if (g_fg_on) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: refresh_hz left to it"); }
+                        else if (fg_in) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: refresh_hz left to it"); }
                         else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
                         notify_raw("VIREE VI | %d patch(es) active%s", n, g_markov ? " + Markov weather" : "");
+                        if (close_late) {
+                            logmsg("WARN", "close_game_fix came too late for this start (it must be in within about 6 s): closing the game may hang or end in CE-108255-1. Save first; the next start is covered when this ELF runs before the game");
+                            notify_raw("VIREE VI | Close game fix came too late this time: save before you close the game");
+                        }
                     }
                     if (frozen) xp_kill(p, SIGCONT);
                 }
