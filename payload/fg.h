@@ -140,7 +140,9 @@ static int fg_hand(void) {
     FILE *f = fopen(XP_FG_XML ".tmp", "w");
     if (!f) { logmsg("WARN", "FGNG: " XP_FG_XML " not written"); return -1; }
     fprintf(f, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- written by VIREE VI v" XP_VERSION ": the patches it has on. "
-               "Change them in its config.txt or web UI, not here. -->\n<Patch>\n");
+               "Change them in its config.txt or web UI, not here. -->\n<Patch>\n"
+               /* an FGNG with tables for more than one game version reads only files that name the game */
+               "  <TitleID>\n    <ID>" XP_TITLE "</ID>\n  </TitleID>\n");
     for (uint32_t g = 0; g < XP_GROUP_COUNT; g++) {
         const struct xp3_group *g3 = b3 ? xp3_find(XP_GROUPS[g].key) : NULL;
         if (!on[g] || (b3 && !g3)) continue;
