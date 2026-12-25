@@ -7,7 +7,7 @@ relocated to its cave: rel32 branches/calls and rip-relative operands are
 re-encoded, and the build checks that every target outside the cave is
 unchanged. The patch's <PatchList> in the XML is rewritten to two lines: the
 cave and a `jmp cave` hook (padded with nops) at the hook address. Other
-patches in the XML (Weather fix, Mandy, ...) are copied from upstream and
+patches in the XML (Full weather fix, Mandy, ...) are copied from upstream and
 left as they are.
 
     python3 tools/build.py          # rebuild the XML in place
@@ -49,9 +49,7 @@ PATCHES = [
 ]
 
 # Patches that may share bytes because they cannot be used together.
-EXCLUSIVE = [{'Weather fix', 'Weather fix Classic'},
-             {'Weather fix Classic', 'Full weather fix (181 days)'},
-             {'Sky and side-lighting fix', 'No Dark Edges'}]
+EXCLUSIVE = [{'Sky and side-lighting fix', 'No Dark Edges'}]
 
 
 def run(*cmd):

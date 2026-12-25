@@ -109,8 +109,7 @@ def build():
         out += ls + ['};', f'/* {k}: {g["source"]} */']
         note = g.get('note', '')
         rows.append(f'    {{ "{k}", "{note}", {len(ls)}u, xp3_l{gi} }},')
-    excl = {frozenset(('weather_fix_classic', 'full_weather_fix_181_days')),
-            frozenset(('no_dark_edges', 'sky_and_side_lighting_fix'))}
+    excl = {frozenset(('no_dark_edges', 'sky_and_side_lighting_fix'))}
     for i, (s, e, n) in enumerate(spans):
         for s2, e2, n2 in spans[i + 1:]:
             if s < e2 and s2 < e and n != n2 and frozenset((n, n2)) not in excl:

@@ -1,7 +1,9 @@
 Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](https://github.com/illusionyy/ps-patch-system).
 
 ## Download
-**`VIREE_VI.elf`**: the same patches as a PS5 payload plus Markov weather (the weather changes every few minutes in natural steps). Also has ViceTuner's 120 Hz output as a plain patch. Load the ELF **before** you start the game (needed for 120 Hz). Config in `/data/viree_vi/config.txt`, log in `/data/viree_vi/viree_vi.log`. Use the ELF or the XML, not both. New in the ELF: **Real Snow** from Pouya's CustomPatch v1.6.0-test (snowfall, snow on the ground and snow weather FX; `weather_snow=1`, `snow_intensity=1..3`), a **Crash Guard** that turns snow off if the game crashes within 60 s, **auto update** through PS5 Payload Manager's Payload API when the ELF is installed from our Payload Manager source, and **visible weather**: the weather type is held directly as in Pouya's CustomPatch, with 13 weathers for `weather_lock` (hurricane, thunderstorm, sandstorm, fog …) `weather_hold_hours=48` game hours per weather, a **web UI** on `http://<PS5 IP>:8095/` (radio, song upload, weather, patches, log) and **Custom radio**: your own music while you drive, with VI-Patch's radio player (songs in `/data/vi-patch/radio/`; set the game radio to Off).
+**`VIREE_VI.elf`**: the same patches as a PS5 payload plus Leonida Enhanced Edition's weather and rain fixes and optional Markov weather (the weather changes every few minutes in natural steps). Also has ViceTuner's 120 Hz output as a plain patch. Load the ELF **before** you start the game (needed for 120 Hz). Config in `/data/viree_vi/config.txt`, log in `/data/viree_vi/viree_vi.log`. Use the ELF or the XML, not both. New in the ELF: **Real Snow** from Pouya's CustomPatch v1.6.0-test (snowfall, snow on the ground and snow weather FX; `weather_snow=1`, `snow_intensity=1..3`), a **Crash Guard** that turns snow off if the game crashes within 60 s, **auto update** through PS5 Payload Manager's Payload API when the ELF is installed from our Payload Manager source, and **visible weather**: the weather type is held directly as in Pouya's CustomPatch, with 13 weathers for `weather_lock` (hurricane, thunderstorm, sandstorm, fog …) `weather_hold_hours=48` game hours per weather, a **web UI** on `http://<PS5 IP>:8095/` (radio, song upload, weather, patches, log) and **Custom radio**: your own music while you drive, with VI-Patch's radio player (songs in `/data/vi-patch/radio/`; set the game radio to Off).
+
+**New in v2.0.8:** the weather comes from **Leonida Enhanced Edition** (by lowbit) by default: its **Weather fix** (`leonida_weather_fix=1`, new: weather a mission left stuck is let go, the season follows the story) together with its **Rain fix**. **Markov weather is now off by default**; a config from an older version is switched over once, set `weather_markov=1` again if you want it (Weather fix then rests, also while `weather_lock` is used). VI-Patch's **Weather fix** and **Weather fix Classic are removed** (XML and ELF). Pouya's **Full weather fix (181 days)** is still there, off by default. The XML has no Leonida fixes: they need the ELF. Not confirmed on a console with this ELF yet.
 
 **New in v2.0.7:** works with **FGNG Community** (by johnnybarroso, the FGNG build that also knows the newer game update). FGNG builds that know more than one game version only read patch files that name the game; the file we hand over now does, so our patches can go in at the game's launch there too, instead of 45 s later. Start FGNG first, then VIREE VI, then the game. Not confirmed on a console yet.
 
@@ -36,8 +38,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 ## Patches
 | Patch | Version | By |
 |---|---|---|
-| Weather fix (story-aware) | 3.3 | ZiZc3, TaPiOn-, idarius ([VI-Patch](https://github.com/ZiZc3/VI-Patch)) |
-| Weather fix Classic | 1.0 | ZiZc3 |
+| Weather fix and Rain fix (ELF only) | 3.0.0 | lowbit ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 | Full weather fix (181 days) | 1.2.1 | Pouyatalebian ([GTAVI CustomPatch](https://github.com/Pouyapn/GTAVI_CustomPatch)), cycle by ZiZc3 |
 | Remove Regional Censorship | 1.3 | exploitizm |
 | Autosave Every 5 Minutes | 1.3 | exploitizm, based on [deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)'s relocation; preserves the hooked function's registers |
@@ -58,7 +59,7 @@ Patches for **Grand Theft Auto VI** (PS5, `PPSA38500`), for [PS Patch System](ht
 | Remote Play vibration fix | 1.0 | brianbri6, VibePorter ([Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)) |
 
 ## Don't combine
-- Only one of **Weather fix**, **Weather fix Classic** and **Full weather fix (181 days)**.
+- **Full weather fix (181 days)** *or* one of VI-Patch's weather fixes, not both.
 - **Remove Regional Censorship** *or* VI-Patch's *Uncensored*.
 - **Mandy replaces Lucia** *or* VI-Patch's *Vicky replaces Lucia*.
 - **Sky and side-lighting fix** *or* **No Dark Edges**, not both.
