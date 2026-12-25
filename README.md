@@ -20,10 +20,7 @@ VIREE VI is a set of patches for Grand Theft Auto VI, made for [PS Patch System]
 
 ### Gameplay
 
-- **Weather fix** *(v3.3, by ZiZc3, TaPiOn- and idarius, from [VI-Patch](https://github.com/ZiZc3/VI-Patch))*: fixes the weather getting stuck in winter (a game bug). The season now follows the story chapter, as Rockstar designed it, so rain, storms and fog come back.
-
-- **Weather fix Classic** *(by ZiZc3)*: the first Weather fix from VI-Patch 1.4. Rain, storms, fog and all seasons come back, without following the story chapters. Use this **or** Weather fix, not both.
-- **Full weather fix (181 days)** *(v1.2.1, by [Pouyatalebian](https://github.com/Pouyatalebian/GTAVI_CustomPatch), cycle by ZiZc3)*: Pouya's weather fix from GTAVI CustomPatch, as plain byte patches: Weather fix Classic's 181-day cycle plus `GetForecastForDate` turned into `xor eax,eax; ret`, so the weather no longer gets stuck and the forecast gives no errors. Use only one of the three weather fixes.
+- **Full weather fix (181 days)** *(v1.2.1, by [Pouyatalebian](https://github.com/Pouyatalebian/GTAVI_CustomPatch), cycle by ZiZc3)*: Pouya's weather fix from GTAVI CustomPatch, as plain byte patches: a 181-day weather cycle plus `GetForecastForDate` turned into `xor eax,eax; ret`, so the weather no longer gets stuck and the forecast gives no errors. The seasons do not follow the story. For rain that really rains, the ELF also has Leonida's Rain fix (`rain_fix`).
 - **Sky and side-lighting fix** *(v1.2.1, by [Pouyatalebian](https://github.com/Pouyatalebian/GTAVI_CustomPatch))*: Pouya's sky fix, on in his Recommended settings together with Full weather fix. The 5 sky and side-shadow loads read safe `.rodata` constants (1.0 ×4 / 0.0 ×4) instead. Patches the same 5 instructions as No Dark Edges, so use one or the other.
 
 - **Remove Regional Censorship**: clears the regional `NoDrugs` (`C001`) flag on the ANZ build, so the game no longer treats drug items as censored. Don't combine with VI-Patch's *Uncensored* patch (same address).
@@ -116,12 +113,11 @@ You need a PS5 with **[PS Patch System](https://github.com/illusionyy/ps-patch-s
 
 - **[deFIATer](https://github.com/deFIATer/ps-patch-miami-complete-edition)**: autosave cave relocation
 - **[PS Patch System](https://github.com/illusionyy/ps-patch-system)** by illusionyy: the patch loader
-- **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the Weather fix patches and Mandy replaces Lucia, reference patch format and layout, and the radio player `vi-radio.elf` (with **[lowbit](https://github.com/lowbit)**; decoders from dr_libs by mackron and stb_vorbis by Sean Barrett)
+- **[VI-Patch](https://github.com/ZiZc3/VI-Patch)** by ZiZc3: the 181-day cycle in Full weather fix and Mandy replaces Lucia, reference patch format and layout, and the radio player `vi-radio.elf` (with **[lowbit](https://github.com/lowbit)**; decoders from dr_libs by mackron and stb_vorbis by Sean Barrett)
 - **[Leonida Enhanced Edition](https://github.com/lowbit/leonida-enhanced-edition)** by lowbit: the radio station in the car (`asm/station.c`, `payload/station.h`), on top of ZiZc3's work in VI-Patch
 - **brianbri6** & **VibePorter**: Remote Play vibration fix
 - **Criminal**, **Raul**, **[HSgod](https://github.com/HSgod/ps5-fpsunlocker-gta6)**, **[OverkillLabs3](https://github.com/OverkillLabs3)**, **[Eizovoid](https://github.com/Eizovoid/gta-vi-ps5-patches)**: the performance and visual patches
 - **GeeOhGee** & **[TeeKay87](https://github.com/TeeKay87/HEN-Cheats-Collection)**: Max Focus
 - **GTA6-PS5-Web-Trainer**: Max Relationship and Max Criminal Profile
 - **[SoftCastleCode](https://github.com/SoftCastleCode)**: Mandy on loaded saves
-- **[idarius](https://github.com/idarius)** & **[TaPiOn-](https://github.com/TaPiOn-)**: findings behind the Weather fix
 - **Swordpdf** (FGNG, github.com/Swordpdf/ps5-fgng), **HSgod** & **Lilpez** (LPZ Framegen): FGNG frame generation, which this ELF works beside

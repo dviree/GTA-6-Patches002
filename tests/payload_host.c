@@ -156,6 +156,12 @@ int main(void){
   CHECK(apply_all(1,0)==13, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
+  { int fw=group_index("full_weather_fix_181_days"), was=g_on[fw];
+    CHECK(group_index("weather_fix")<0 && group_index("weather_fix_classic")<0, "weather: VI-Patch's two fixes are gone");
+    FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("weather_fix=0\nweather_fix_classic=0\n",cf); fclose(cf); config_load(); CHECK(g_on[fw]==was, "config: old weather fixes off -> full weather fix as it was");
+    cf=fopen(XP_CONFIG_PATH,"a"); fputs("weather_fix=1\nfull_weather_fix_181_days=0\n",cf); fclose(cf); config_load(); CHECK(g_on[fw]==1, "config: old weather_fix=1 -> full weather fix on");
+    char b[8192]={0}; cf=fopen(XP_CONFIG_PATH,"r"); fread(b,1,sizeof b-1,cf); fclose(cf); CHECK(!strstr(b,"\nweather_fix") && strstr(b,"full_weather_fix_181_days=1"), "config: written again without the old keys");
+    g_on[fw]=0; config_save(); config_load(); CHECK(g_on[fw]==0, "config: and can be turned off after that"); g_on[fw]=was; config_save(); }
   { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
     cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(!strstr(buf,"fps=") && !strstr(buf,"res_pct") && !strstr(buf,"max_stats") && strstr(buf,"\nrefresh_hz=auto\n"), "config: old fps / res_pct / max_stats lines are taken out of the file"); }
@@ -187,12 +193,12 @@ int main(void){
   CHECK(hz.pending && MEM[0x44a326e]==0x3c, "hz: dividers untouched while sceVideoOutOpen has not run");
   *(uint32_t*)(MEM+HZ_STATUS_RVA)=1; hz_tick(1,0,200);
   CHECK(!hz.pending && MEM[0x44a326e]==0x78 && MEM[0x44a3288]==0x79 && MEM[0x851c81e]==0x78 && MEM[0x851c838]==0x79 && MEM[0x852228c]==0x78 && MEM[0x85222a7]==0x79 && MEM[VT_G_REQUESTED_FRAMELOCK]==0xff, "hz: 120 Hz active -> 6 dividers patched + flip-rate recalc");
-  /* exclusive + weather_fix vs markov */
-  g_on[group_index("sky_and_side_lighting_fix")]=1; g_on[group_index("no_dark_edges")]=1; g_on[group_index("weather_fix")]=1;
+  /* exclusive; Pouya's weather fix goes in beside markov */
+  g_on[group_index("sky_and_side_lighting_fix")]=1; g_on[group_index("no_dark_edges")]=1; g_on[group_index("full_weather_fix_181_days")]=1;
   apply_all(1,0);
-  int nd=group_index("no_dark_edges"), wf=group_index("weather_fix");
+  int nd=group_index("no_dark_edges"), wf=group_index("full_weather_fix_181_days");
   CHECK(memcmp(MEM+XP_GROUPS[nd].lines[0].rva, XP_GROUPS[nd].lines[0].data, XP_GROUPS[nd].lines[0].len)!=0, "exclusive: no_dark_edges skipped while sky fix is on");
-  CHECK(memcmp(MEM+0x151bf25, XP_WX_STOCK, 7)==0 && memcmp(MEM+XP_GROUPS[wf].lines[0].rva, XP_GROUPS[wf].lines[0].data, 8)!=0, "markov: weather_fix skipped, weather hook still stock");
+  CHECK(memcmp(MEM+0x151bf25, XP_WX_STOCK, 7)==0 && !memcmp(MEM+XP_GROUPS[wf].lines[0].rva, XP_GROUPS[wf].lines[0].data, XP_GROUPS[wf].lines[0].len), "markov: full weather fix goes in beside it, weather hook still stock");
   g_on[nd]=0; g_on[wf]=0;
   /* markov */
   g_seed=7; set_hour(0);
@@ -522,11 +528,11 @@ int main(void){
     { int kb=g_build,kh=g_refresh_hz,km=g_markov,kp3=g_pro_auto; uint32_t kp=g_st_pid; uint8_t kon[XP_GROUP_COUNT]; struct patch_state kps[XP_GROUP_COUNT]; const char *kw=g_hz_why;
       memcpy(kon,g_on,sizeof kon); memcpy(kps,g_ps,sizeof kps); memset(g_on,0,sizeof g_on); g_markov=1; g_pro_auto=0; g_refresh_hz=HZ_AUTO;
       #define PST(w) ({ config_save(); HTTP("GET /api/patches HTTP/1.1\r\n\r\n", out); strstr(out,w)!=NULL; })
-      int si=group_index("skip_intro_logos"), nd=group_index("no_dark_edges"), sk=group_index("sky_and_side_lighting_fix"), wf=group_index("weather_fix"), as=-1;
+      int si=group_index("skip_intro_logos"), nd=group_index("no_dark_edges"), sk=group_index("sky_and_side_lighting_fix"), as=-1;
       for(uint32_t i=0;i<XP_GROUP_COUNT;i++) if(strstr(XP_GROUPS[i].key,"autosave")) as=i;
-      g_on[si]=g_on[nd]=g_on[sk]=g_on[wf]=1; g_st_pid=0;
+      g_on[si]=g_on[nd]=g_on[sk]=1; g_st_pid=0;
       CHECK(PST("\"skip_intro_logos\":[\"wait\",\"\",\"\"]") && PST("\"first_person\":[\"off\"") && PST("\"refresh_hz\":[\"wait\""), "status: no game -> waiting / off");
-      CHECK(PST("\"no_dark_edges\":[\"skip\",\"conflict\",\"sky_and_side_lighting_fix\"]") && PST("\"weather_fix\":[\"skip\",\"conflict\",\"weather_markov\"]"), "status: conflicts named before the game starts");
+      CHECK(PST("\"no_dark_edges\":[\"skip\",\"conflict\",\"sky_and_side_lighting_fix\"]"), "status: conflicts named before the game starts");
       uint32_t hr=0; for(uint32_t l=0;l<XP_GROUPS[as].count;l++) if(XP_GROUPS[as].lines[l].rva>=XP_CAVE_LO&&XP_GROUPS[as].lines[l].rva<XP_CAVE_HI) hr=XP_GROUPS[as].lines[l].rva;
       uint8_t ks[64]; memcpy(ks,MEM+hr,64); memset(MEM+hr,0x5a,64); g_on[as]=1; g_build=2; apply_all(1,0); g_st_pid=77; g_hz_why="tv"; memcpy(MEM+hr,ks,64);
       CHECK(PST("\"skip_intro_logos\":[\"on\"") && PST("autosave") && PST(":[\"skip\",\"busy\",\"\"]") && PST("\"refresh_hz\":[\"skip\",\"tv\""), "status: applied, skipped (place in use), no 120 Hz on the TV");
@@ -637,13 +643,13 @@ int main(void){
     CHECK(!memcmp(MEM+f3->lines[1].rva, keep, f3->lines[1].len) || MEM[f3->lines[1].rva]==0, "newer build: hook site not holding the expected code -> nothing written");
     CHECK(VT_G_TARGET_FRAMETIME_US==0x0e2da8a0u && HZ_GOT_RVA==0x0a346af8u && WX_TCUR_RVA==0x0d6b2750u, "newer build: 120 Hz / weather addresses switched");
     CHECK(WX_CLOCK_RVA==0x0dc08a20u, "newer build: game clock address switched");
-    { const char *ks[]={"remove_regional_censorship","weather_fix","no_clothing","mandy_replaces_lucia","max_criminal_profile","autosave_every_5_minutes"};
+    { const char *ks[]={"remove_regional_censorship","full_weather_fix_181_days","no_clothing","mandy_replaces_lucia","max_criminal_profile","autosave_every_5_minutes"};
       g_markov=0; g_wx_lock=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0;
       for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); g_on[group_index(ks[q])]=1;
         for (uint32_t j=0;j<k->count;j++) memcpy(MEM+k->lines[j].rva,k->lines[j].orig,k->lines[j].len); }
       int na=apply_all(1,0), ok=1;
       for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) ok&=!memcmp(MEM+k->lines[j].rva,k->lines[j].patch,k->lines[j].len); }
-      CHECK(na==6 && ok, "newer build: censorship, story weather fix, No clothing 2.2, Mandy 1.1, criminal profile and autosave written together"); }
+      CHECK(na==6 && ok, "newer build: censorship, full weather fix, No clothing 2.2, Mandy 1.1, criminal profile and autosave written together"); }
     for (uint32_t i=0;i<XP3_GROUP_COUNT;i++) for (uint32_t j=0;j<XP3_GROUPS[i].count;j++) { const struct xp3_line *l=&XP3_GROUPS[i].lines[j];
       if (l->rva<HZ_CAVE_RVA+0x70u && HZ_CAVE_RVA<l->rva+l->len) CHECK(0, "newer build: a cave overlaps the 120 Hz cave"); }
     { const struct xp3_group *k3=xp3_find("sky_and_side_lighting_fix"); int sk=group_index("sky_and_side_lighting_fix"), ok=1;

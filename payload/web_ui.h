@@ -169,7 +169,7 @@ static const char XP_WEB_HTML[] =
     "const WHY={read:'spelets minne gick inte att l\303\244sa',busy:'platsen anv\303\244nds av en annan mod',code:'spelets kod ser annorlunda ut (annan mod?)',\n"
     " write:'kunde inte skrivas klart, starta om spelet',unmapped:'finns inte f\303\266r den h\303\244r spelversionen',build:'ok\303\244nd spelversion',tv:'TV:n st\303\266der inte 120 Hz',\n"
     " late:'spelet var redan ig\303\245ng, starta ELF:en f\303\266re spelet',fail:'gick inte att sl\303\245 p\303\245, spelet k\303\266r 60 Hz',fg:'FGNG sk\303\266ter det',shader:'vattnets shaders hittades inte'};\n"
-    "const nm=k=>{const c=cfg.find(x=>x.k==k);return k=='weather_markov'?'Markov-v\303\244der':c&&c.d||k};\n"
+    "const nm=k=>{const c=cfg.find(x=>x.k==k);return c&&c.d||k};\n"
     "function stText(a){const [s,w,x]=a,y=w=='conflict'?'krockar med '+nm(x):WHY[w]||'';\n"
     " return s=='on'?['\342\234\223 Inlagd'+(w=='pro'?' automatiskt (PS5 Pro)':''),'ok']:s=='wait'?[w=='search'?'Letar efter vattnet i spelet, det tar en stund':w=='tables'?'V\303\244ntar p\303\245 spelets v\303\244der':'V\303\244ntar p\303\245 spelet','']:s=='skip'?['\342\234\225 Hoppades \303\266ver'+(y?': '+y:''),'bad']:\n"
     "  s=='restart'?['Starta om spelet f\303\266r att l\303\244gga in den','bad']:s=='stays'?['Fortfarande inlagd, starta om spelet f\303\266r att ta bort den','bad']:['Av','']}\n"

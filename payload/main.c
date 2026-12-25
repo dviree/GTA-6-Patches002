@@ -143,9 +143,6 @@ static const char *const DEFAULT_ON[] = {
 
 /* Pairs that must not be on together (shared bytes or shared hook). */
 static const char *const EXCLUSIVE[][2] = {
-    { "weather_fix", "weather_fix_classic" },
-    { "weather_fix", "full_weather_fix_181_days" },
-    { "weather_fix_classic", "full_weather_fix_181_days" },
     { "sky_and_side_lighting_fix", "no_dark_edges" },
 };
 
@@ -177,8 +174,6 @@ static int config_save(void) {
     FILE *f = fopen(XP_CONFIG_PATH, "w");
     if (!f) { pthread_mutex_unlock(&g_cfg_mx); return -1; }
     fprintf(f, "# VIREE VI v" XP_VERSION " -- 1 = on, 0 = off. Restart the game after a change.\n"
-               "# Use only one of: weather_fix / weather_fix_classic / full_weather_fix_181_days.\n"
-               "# weather_markov uses the same hook as weather_fix: with it on, weather_fix is skipped.\n"
                "# sky_and_side_lighting_fix or no_dark_edges, not both.\n\n");
     fprintf(f, "# --- Markov weather ---\nweather_markov=%u\nweather_interval_min=%u\n"
                "# 0 = random seed every game start\nweather_seed=%u\n"
@@ -224,7 +219,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 17, old_keys = 0;
+    int missing = (int)XP_GROUP_COUNT + 17, old_keys = 0, old_wf = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -253,6 +248,7 @@ static int config_load(void) {
         else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio")) old_keys = 1; /* gone: the file is written again without them */
+        else if (!strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) { old_keys = 1; if (v) old_wf = 1; }
         else if (!strcmp(p, "refresh_hz")) {
             const char *q = eq + 1;
             while (*q == ' ' || *q == '\t') q++;
@@ -262,6 +258,8 @@ static int config_load(void) {
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
+    /* VI-Patch's two weather fixes are gone: who had one on gets the one that is left */
+    if (old_wf) g_on[group_index("full_weather_fix_181_days")] = 1;
     if (missing > 0 || old_keys) config_save(); /* add keys of new patches */
     return 0;
 }
@@ -313,9 +311,9 @@ static int apply_group(uint32_t pid, uint64_t base, const struct xp_group *g) {
     return 1;
 }
 
-/* the patches that go in: g_on, then the exclusive pairs, weather_fix vs Markov and pro_auto; log = say why; ps (may be NULL) =
+/* the patches that go in: g_on, then the exclusive pairs and pro_auto; log = say why; ps (may be NULL) =
  * the same for the web UI */
-static void effective_from(const uint8_t *cfg_on, int markov, int pro_auto, uint8_t on[XP_GROUP_COUNT], int log, struct patch_state *ps) {
+static void effective_from(const uint8_t *cfg_on, int pro_auto, uint8_t on[XP_GROUP_COUNT], int log, struct patch_state *ps) {
     if (ps) memset(ps, 0, sizeof(*ps) * XP_GROUP_COUNT);
     memcpy(on, cfg_on, XP_GROUP_COUNT);
     for (unsigned e = 0; e < sizeof(EXCLUSIVE) / sizeof(EXCLUSIVE[0]); e++) {
@@ -326,12 +324,6 @@ static void effective_from(const uint8_t *cfg_on, int markov, int pro_auto, uint
             if (ps) ps[b] = (struct patch_state){ PS_SKIP, "conflict", EXCLUSIVE[e][0] };
         }
     }
-    int wf = group_index("weather_fix");
-    if (markov && wf >= 0 && on[wf]) {
-        if (log) logmsg("WARN", "weather_fix uses the weather_markov hook: weather_fix SKIPPED");
-        on[wf] = 0;
-        if (ps) ps[wf] = (struct patch_state){ PS_SKIP, "conflict", "weather_markov" };
-    }
     int sky = group_index("pssr_sky_flash_fix_ps5_pro");
     if (pro_auto && sky >= 0 && !on[sky] && xp_is_pro() == 1) {
         if (log) logmsg("INFO", "PS5 Pro: pssr_sky_flash_fix_ps5_pro on (pro_auto=1)");
@@ -341,7 +333,7 @@ static void effective_from(const uint8_t *cfg_on, int markov, int pro_auto, uint
 }
 
 static void effective_on(uint8_t on[XP_GROUP_COUNT], int log, struct patch_state *ps) {
-    effective_from(g_on, (int)g_markov, (int)g_pro_auto, on, log, ps);
+    effective_from(g_on, (int)g_pro_auto, on, log, ps);
 }
 
 /* ------------------------------------------------------------ game build */
