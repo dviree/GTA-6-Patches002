@@ -24,9 +24,11 @@
 #define XP_PARAM_ROOT "/tmp/xp_host_root"
 #define XP_FG_DIR "/tmp/xp_host_fgdir"
 #define XP_FG_XML_DIR "/tmp/xp_host_fgng"
+#define XP_SAVE_HOME "/tmp/xp_host_home"
 #define XP_FG_BB "/tmp/xp_host_fgng_bb.txt"
 #include <sys/wait.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -144,9 +146,9 @@ int main(void){
   set_cycle(0x12345678);
   remove(XP_CONFIG_PATH);
   config_defaults(); config_save();
-  memset(g_on,0,sizeof g_on); g_markov=0;
+  memset(g_on,0,sizeof g_on); g_markov=1; g_stuck=0;
   g_refresh_hz=60;
-  CHECK(config_load()==0 && g_markov==1 && g_interval_min==10 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (markov on, 10 min, refresh_hz auto)");
+  CHECK(config_load()==0 && g_markov==0 && g_stuck==1 && g_rain==1 && g_interval_min==10 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (Leonida's weather and rain fix on, markov off, 10 min, refresh_hz auto)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
   CHECK(on==13, "config: 13 patches on by default");
   int n=apply_all(1,0);
@@ -156,12 +158,13 @@ int main(void){
   CHECK(apply_all(1,0)==13, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
-  { int fw=group_index("full_weather_fix_181_days"), was=g_on[fw];
+  { int fw=group_index("full_weather_fix_181_days"); char b[8192]={0};
     CHECK(group_index("weather_fix")<0 && group_index("weather_fix_classic")<0, "weather: VI-Patch's two fixes are gone");
-    FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("weather_fix=0\nweather_fix_classic=0\n",cf); fclose(cf); config_load(); CHECK(g_on[fw]==was, "config: old weather fixes off -> full weather fix as it was");
-    cf=fopen(XP_CONFIG_PATH,"a"); fputs("weather_fix=1\nfull_weather_fix_181_days=0\n",cf); fclose(cf); config_load(); CHECK(g_on[fw]==1, "config: old weather_fix=1 -> full weather fix on");
-    char b[8192]={0}; cf=fopen(XP_CONFIG_PATH,"r"); fread(b,1,sizeof b-1,cf); fclose(cf); CHECK(!strstr(b,"\nweather_fix") && strstr(b,"full_weather_fix_181_days=1"), "config: written again without the old keys");
-    g_on[fw]=0; config_save(); config_load(); CHECK(g_on[fw]==0, "config: and can be turned off after that"); g_on[fw]=was; config_save(); }
+    FILE *cf=fopen(XP_CONFIG_PATH,"w"); fputs("weather_markov=1\nweather_fix=1\nweather_fix_classic=0\nfull_weather_fix_181_days=0\nweather_lock=off\n",cf); fclose(cf); config_load();
+    CHECK(g_stuck && !g_markov && !g_on[fw], "config: from before Leonida's weather fix -> it is on, markov off, Pouya's as it was");
+    cf=fopen(XP_CONFIG_PATH,"r"); fread(b,1,sizeof b-1,cf); fclose(cf); CHECK(!strstr(b,"\nweather_fix") && strstr(b,"\nleonida_weather_fix=1\n") && strstr(b,"\nweather_markov=0\n"), "config: written again without the old keys");
+    g_markov=1; g_stuck=0; config_save(); g_markov=0; config_load(); CHECK(g_markov && !g_stuck, "config: markov=1 and leonida_weather_fix=0 set after that are kept");
+    config_defaults(); config_save(); }
   { FILE *cf=fopen(XP_CONFIG_PATH,"a"); fputs("fps=60\nres_pct=55\nmax_stats=1\n",cf); fclose(cf); config_load();
     cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(!strstr(buf,"fps=") && !strstr(buf,"res_pct") && !strstr(buf,"max_stats") && strstr(buf,"\nrefresh_hz=auto\n"), "config: old fps / res_pct / max_stats lines are taken out of the file"); }
@@ -196,12 +199,12 @@ int main(void){
   /* exclusive; Pouya's weather fix goes in beside markov */
   g_on[group_index("sky_and_side_lighting_fix")]=1; g_on[group_index("no_dark_edges")]=1; g_on[group_index("full_weather_fix_181_days")]=1;
   apply_all(1,0);
-  int nd=group_index("no_dark_edges"), wf=group_index("full_weather_fix_181_days");
+  int nd=group_index("no_dark_edges"), fwf=group_index("full_weather_fix_181_days");
   CHECK(memcmp(MEM+XP_GROUPS[nd].lines[0].rva, XP_GROUPS[nd].lines[0].data, XP_GROUPS[nd].lines[0].len)!=0, "exclusive: no_dark_edges skipped while sky fix is on");
-  CHECK(memcmp(MEM+0x151bf25, XP_WX_STOCK, 7)==0 && !memcmp(MEM+XP_GROUPS[wf].lines[0].rva, XP_GROUPS[wf].lines[0].data, XP_GROUPS[wf].lines[0].len), "markov: full weather fix goes in beside it, weather hook still stock");
-  g_on[nd]=0; g_on[wf]=0;
+  CHECK(memcmp(MEM+0x151bf25, XP_WX_STOCK, 7)==0 && !memcmp(MEM+XP_GROUPS[fwf].lines[0].rva, XP_GROUPS[fwf].lines[0].data, XP_GROUPS[fwf].lines[0].len), "markov: full weather fix goes in beside it, weather hook still stock");
+  g_on[nd]=0; g_on[fwf]=0;
   /* markov */
-  g_seed=7; set_hour(0);
+  g_markov=1; g_seed=7; set_hour(0);
   wx_tick(1,0,1000);
   CHECK(wx.hooked==1 && !memcmp(MEM+0x151bf25, XP_WX_HOOK, 7) && !memcmp(MEM+XP_WX_CAVE_RVA, XP_WX_CAVE, sizeof XP_WX_CAVE), "markov: hook + cave installed");
   CHECK(*(uint32_t*)(MEM+XP_WX_MBOX_RVA)==0, "markov: no request before the first 30 s");
@@ -357,6 +360,36 @@ int main(void){
     rain_tick(4,0,0,T+=5000); CHECK(CL(2)==cc+0x2e0 && CL(3)==0x1234 && sn.vs[0].p40==cc+0x2e0 && !rf.on, "rain: off puts back, also what snow saved");
     memset(MEM+tt,0,0x6000); U32(RF_BLK)=U32(RF_BLK+4)=0; U64(RF_TYPES)=U64(RF_RECS)=0; *(int32_t*)(MEM+SN_WCUR0)=*(int32_t*)(MEM+SN_WCUR1)=0; memset(&sn,0,sizeof sn); memset(&rf,0,sizeof rf);
     rain_tick(4,0,1,T+=5000); rain_tick(4,0,1,T+=5000); CHECK(!rf.on, "rain: no tables: waits"); memset(&rf,0,sizeof rf); }
+  /* Leonida's weather fix, both builds; the tables at odd addresses, as the game packs some of its own */
+  for (int b=2;b<=3;b++) { g_build=b; memset(&wf,0,sizeof wf); unsigned long T=1000; char SV[]=XP_SAVE_HOME "/1/savedata_prospero/PPSA38500/sdimg_SAVEDATASARC0";
+    static uint8_t keepw[0x800]; memcpy(keepw,MEM+WX_TCNT_RVA,0x800); uint8_t keepf[16]; memcpy(keepf,MEM+WF_FLAGS,16); uint8_t keepc[32]; memcpy(keepc,MEM+WF_CLOCK,32);
+    uint64_t ss=0x0fd00001, cy=0x0fd01003, fl=0x0fd02005; memset(MEM+0x0fd00000,0,0x6000);
+#define I32(a) (*(int32_t*)(MEM+(a)))
+#define CLK(d,h,m) ({ int32_t c_[8]={1,d,5,2026,h,m,0,0}; memcpy(MEM+WF_CLOCK,c_,32); })
+#define SAVE(t) ({ system("mkdir -p " XP_SAVE_HOME "/1/savedata_prospero/PPSA38500"); FILE*f_=fopen(SV,"w"); fclose(f_); struct timeval tv_[2]={{t,0},{t,0}}; utimes(SV,tv_); })
+#define TK() stuck_tick(5,0,1,T+=3000)
+    U32(WF_TYPES)=100; I32(WF_TARGET)=I32(WF_PINNED)=-1; I32(WF_HOLD)=0; I32(WF_DAYOFS)=0; U32(WF_DAYOFS+4)=0; *(uint16_t*)(MEM+WF_SETS-8)=50; U64(WF_SETS)=ss; *(uint16_t*)(MEM+WF_SETS+8)=4;
+    U32(WF_ACTIVE)=0; U32(WF_ACTIVE+4)=0;
+    uint32_t sn_[4]={0x3eac282a,0x6a4fdbc9,0x91f6d955,0x6c51f409}, cn_[4][2]={{1,0xd74c17e3},{0x011cfbc6,0x6f9d6d8a},{0xe402eeea,2},{0xb0f34e0c,3}};
+    for(int i=0;i<4;i++){ U32(ss+i*24)=sn_[i]; U64(ss+i*24+8)=cy+i*80; *(uint16_t*)(MEM+ss+i*24+16)=2; for(int j=0;j<2;j++){ U32(cy+i*80+j*40)=cn_[i][j]; U64(cy+i*80+j*40+8)=0x20000; *(uint16_t*)(MEM+cy+i*80+j*40+16)=30; } }
+    U32(WF_FLAGS)=16; U64(WF_FLAGS+8)=fl; U32(fl+(0x01612dbb&15)*12)=0x01612dbb; { uint32_t q=0x35c1167e&15; while(U32(fl+q*12)) q=(q+1)&15; U32(fl+q*12)=0x35c1167e; }
+    SAVE(1000);
+    CLK(1,10,0); stuck_tick(5,0,0,T); CHECK(!wf.on && U32(WF_ACTIVE)==0, "stuck: off: nothing");
+    TK(); CHECK(wf.on && wf.s.prev.step==2 && wf.s.prev.want.set==1 && wf.s.prev.want.cycle==1, "stuck: furthest story flag -> spring, second half");
+    TK(); CHECK(U32(WF_ACTIVE)==0, "stuck: the clock stands still: waits");
+    CLK(1,10,2); TK(); CHECK(U32(WF_ACTIVE)==1 && U32(WF_ACTIVE+4)==1, "stuck: season set after a game minute");
+    U32(WF_ACTIVE)=2; U32(WF_ACTIVE+4)=0; CLK(1,10,4); TK(); CLK(1,10,8); TK(); CHECK(U32(WF_ACTIVE)==2, "stuck: a season the game chose later is left alone");
+    I32(WF_PINNED)=7; CLK(1,10,10); TK(); CLK(1,10,22); TK(); CHECK(I32(WF_PINNED)==7, "stuck: locked weather without a save is kept (a mission)");
+    SAVE(2000); CLK(1,10,24); TK(); CHECK(I32(WF_PINNED)==7, "stuck: right after the save not yet");
+    I32(WF_TARGET)=3; CLK(1,10,26); TK(); I32(WF_TARGET)=-1; CLK(1,10,38); TK(); CHECK(I32(WF_PINNED)==7, "stuck: a script changing the weather starts the wait again");
+    CLK(1,10,40); TK(); SAVE(3000); CLK(1,10,42); TK(); CLK(1,10,53); TK(); CHECK(I32(WF_PINNED)==-1, "stuck: 10 game minutes after a save the lock is let go");
+    I32(WF_PINNED)=9; for(int m=0;m<=25*60;m+=10){ CLK(2+m/1440,(m/60)%24,m%60); TK(); if(m==23*60) CHECK(I32(WF_PINNED)==9, "stuck: 23 game hours: kept"); }
+    CHECK(I32(WF_PINNED)==-1, "stuck: let go after a whole game day");
+    struct wf_clock now_; CLK(4,1,0); memcpy(&now_,MEM+WF_CLOCK,32); I32(WF_HOLD)=(int32_t)wf_seconds(&now_)+60; TK(); TK(); CHECK(I32(WF_HOLD)!=0, "stuck: timed weather runs its time");
+    CLK(4,1,2); TK(); CLK(4,1,4); TK(); CHECK(I32(WF_HOLD)==0, "stuck: timed weather that is over is cleared");
+    I32(WF_PINNED)=100; TK(); CHECK(!wf.on && I32(WF_PINNED)==100, "stuck: a value outside the weather table: nothing written"); I32(WF_PINNED)=-1;
+    U32(ss)=0x777; U32(WF_ACTIVE)=0; TK(); CLK(4,1,9); TK(); CLK(4,1,12); TK(); CHECK(!wf.on && U32(WF_ACTIVE)==0, "stuck: unknown season table: nothing written");
+    memset(MEM+0x0fd00000,0,0x6000); memcpy(MEM+WX_TCNT_RVA,keepw,0x800); memcpy(MEM+WF_FLAGS,keepf,16); memcpy(MEM+WF_CLOCK,keepc,32); memset(&wf,0,sizeof wf); system("rm -rf " XP_SAVE_HOME); }
   g_build=2;
   /* water sun fix */
   { static const uint64_t at[4]={0x1068400010ull,0x1068440000ull-12,0x1068480040ull,0x10a0050000ull}; unsigned long T=0;
@@ -531,6 +564,7 @@ int main(void){
       int si=group_index("skip_intro_logos"), nd=group_index("no_dark_edges"), sk=group_index("sky_and_side_lighting_fix"), as=-1;
       for(uint32_t i=0;i<XP_GROUP_COUNT;i++) if(strstr(XP_GROUPS[i].key,"autosave")) as=i;
       g_on[si]=g_on[nd]=g_on[sk]=1; g_st_pid=0;
+      CHECK(PST("\"leonida_weather_fix\":[\"skip\",\"conflict\",\"weather_markov\"]"), "status: Leonida's weather fix rests beside markov"); uint32_t kl=g_wx_lock; g_wx_lock=1; g_markov=0; CHECK(PST("\"leonida_weather_fix\":[\"skip\",\"conflict\",\"weather_lock\"]"), "status: and beside a locked weather"); g_wx_lock=0; CHECK(PST("\"leonida_weather_fix\":[\"wait\",\"\",\"\"]"), "status: and waits for the game without them"); g_markov=1; g_wx_lock=kl;
       CHECK(PST("\"skip_intro_logos\":[\"wait\",\"\",\"\"]") && PST("\"first_person\":[\"off\"") && PST("\"refresh_hz\":[\"wait\""), "status: no game -> waiting / off");
       CHECK(PST("\"no_dark_edges\":[\"skip\",\"conflict\",\"sky_and_side_lighting_fix\"]"), "status: conflicts named before the game starts");
       uint32_t hr=0; for(uint32_t l=0;l<XP_GROUPS[as].count;l++) if(XP_GROUPS[as].lines[l].rva>=XP_CAVE_LO&&XP_GROUPS[as].lines[l].rva<XP_CAVE_HI) hr=XP_GROUPS[as].lines[l].rva;

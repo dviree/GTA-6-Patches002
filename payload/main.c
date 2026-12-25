@@ -69,7 +69,7 @@ static void on_sig(int sig) { (void)sig; g_running = 0; }
 /* ------------------------------------------------------------------ config */
 
 static uint8_t  g_on[XP_GROUP_COUNT];
-static uint32_t g_markov = 1, g_interval_min = 10, g_seed = 0;
+static uint32_t g_markov = 0, g_interval_min = 10, g_seed = 0;
 /* Weather presets (name, weather-type hash), as in GTAVI CustomPatch v1.6.0-test. */
 #define WXP_N 13
 static const struct { const char *name; uint32_t hash; } WXP[WXP_N] = {
@@ -108,7 +108,7 @@ static uint32_t g_refresh_hz = HZ_AUTO;
 /* Real Snow: on, level 3 (heavy) */
 static uint32_t g_snow = 1, g_snow_lv = 3;
 /* rain_fix (rain.h) on, water_sun_fix (water_sun.h) off */
-static uint32_t g_rain = 1, g_water = 0;
+static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weather_fix (stuck.h) */
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
 /* Custom radio (radio.h): on, volume 0..100, mode 0 = in vehicles only, 1 = always */
@@ -159,10 +159,10 @@ static void config_defaults(void) {
         int g = group_index(DEFAULT_ON[i]);
         if (g >= 0) g_on[g] = 1;
     }
-    g_markov = 1; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
+    g_markov = 0; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
     g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
-    g_rain = 1; g_water = 0;
+    g_rain = 1; g_water = 0; g_stuck = 1;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
     g_web = 1;
@@ -175,7 +175,7 @@ static int config_save(void) {
     if (!f) { pthread_mutex_unlock(&g_cfg_mx); return -1; }
     fprintf(f, "# VIREE VI v" XP_VERSION " -- 1 = on, 0 = off. Restart the game after a change.\n"
                "# sky_and_side_lighting_fix or no_dark_edges, not both.\n\n");
-    fprintf(f, "# --- Markov weather ---\nweather_markov=%u\nweather_interval_min=%u\n"
+    fprintf(f, "# --- Markov weather: this ELF chooses the weather instead of the game ---\nweather_markov=%u\nweather_interval_min=%u\n"
                "# 0 = random seed every game start\nweather_seed=%u\n"
                "# weather_lock: off = Markov chooses; or always one weather: sunny clouds overcast dark_overcast misty fog\n"
                "#   drizzle shower rain thunder thunderstorm (storm) hurricane sandstorm. Can be changed while playing.\n"
@@ -187,10 +187,12 @@ static int config_save(void) {
                "# weather_snow: snowfall, snow on the ground and snow weather FX; 1 = on, 0 = off (can be changed while playing)\n"
                "weather_snow=%u\n# snow_intensity: 1 = light, 2 = normal, 3 = heavy\nsnow_intensity=%u\n\n",
             g_snow, g_snow_lv);
-    fprintf(f, "# --- Rain fix and Water Sun Fix (Leonida Enhanced Edition / Diner0l); both can be changed while playing ---\n"
+    fprintf(f, "# --- Weather fix and Rain fix (Leonida Enhanced Edition), Water Sun Fix (Diner0l); can be changed while playing ---\n"
+               "# leonida_weather_fix: 1 = weather a mission left stuck is let go, the season follows the story (rests while\n"
+               "# weather_markov or weather_lock choose the weather)\nleonida_weather_fix=%u\n"
                "# rain_fix: 1 = rain days really rain (the seasons' rain weather has no rain clouds in the game)\n"
                "rain_fix=%u\n# water_sun_fix: 1 = the sun's path on water dims when clouds cover the sun (takes a minute or so to show)\n"
-               "water_sun_fix=%u\n\n", g_rain, g_water);
+               "water_sun_fix=%u\n\n", g_stuck, g_rain, g_water);
     fprintf(f, "# auto_update: 1 = update this ELF through Payload Manager (Payload API) when it was installed from our source\n"
                "auto_update=%u\n\n", g_auto_update);
     fprintf(f, "# --- Custom radio (VI-Patch's radio player): your music from /data/vi-patch/radio/ or USB:/radio/ ---\n"
@@ -219,7 +221,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 17, old_keys = 0, old_wf = 0;
+    int missing = (int)XP_GROUP_COUNT + 18, old_keys = 0, seen_wf = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -247,8 +249,9 @@ static int config_load(void) {
         else if (!strcmp(p, "rain_fix")) { g_rain = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "water_sun_fix")) { g_water = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
-                 !strcmp(p, "max_strength") || !strcmp(p, "max_cardio")) old_keys = 1; /* gone: the file is written again without them */
-        else if (!strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) { old_keys = 1; if (v) old_wf = 1; }
+                 !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
+                 !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
+        else if (!strcmp(p, "leonida_weather_fix")) { g_stuck = v ? 1 : 0; seen_wf = 1; missing--; }
         else if (!strcmp(p, "refresh_hz")) {
             const char *q = eq + 1;
             while (*q == ' ' || *q == '\t') q++;
@@ -258,8 +261,8 @@ static int config_load(void) {
         else { int g = group_index(p); if (g >= 0) { g_on[g] = v ? 1 : 0; missing--; } }
     }
     fclose(f);
-    /* VI-Patch's two weather fixes are gone: who had one on gets the one that is left */
-    if (old_wf) g_on[group_index("full_weather_fix_181_days")] = 1;
+    /* a config from before leonida_weather_fix: Markov was on by default there and would keep the fix resting */
+    if (!seen_wf && g_markov) { g_markov = 0; logmsg("INFO", "weather_markov=0: Leonida's weather fix is the default now (set it to 1 again if you want it)"); }
     if (missing > 0 || old_keys) config_save(); /* add keys of new patches */
     return 0;
 }
@@ -1094,6 +1097,7 @@ static uint32_t find_gtavi(void) {
 
 #include "snow.h"
 #include "rain.h"
+#include "stuck.h"
 #include "water_sun.h"
 #include "update.h"
 
@@ -1114,6 +1118,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
         while (f && fgets(line, sizeof(line), f)) {
             if (!strncmp(line, "weather_snow=", 13)) g_snow = strtoul(line + 13, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "rain_fix=", 9)) g_rain = strtoul(line + 9, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "leonida_weather_fix=", 20)) g_stuck = strtoul(line + 20, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "water_sun_fix=", 14)) g_water = strtoul(line + 14, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "weather_lock=", 13)) {
                 uint32_t l = wx_lock_parse(line + 13);
@@ -1330,6 +1335,7 @@ int main(void) {
             wx_tick(pid, base, now);
             snow_tick(pid, base, now);
             rain_tick(pid, base, (int)g_rain, now);
+            stuck_tick(pid, base, g_stuck && !g_markov && !g_wx_lock, now);
             ws_tick(pid, now);
         }
         if (pid) {
