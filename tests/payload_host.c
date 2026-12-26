@@ -23,6 +23,8 @@
 #define XP_WEB_PORT 18095
 #define XP_FOCUS_BK "/tmp/xp_host_focus_bk.txt"
 #define XP_PARAM_ROOT "/tmp/xp_host_root"
+#define XP_FG_MODE_DONE "/tmp/xp_host_fgmode.done"
+#define XP_FG_HZ_GUARD "/tmp/xp_host_hz.trying"
 #define XP_FG_DIR "/tmp/xp_host_fgdir"
 #define XP_FG_XML_DIR "/tmp/xp_host_fgng"
 #define XP_SAVE_HOME "/tmp/xp_host_home"
@@ -44,7 +46,7 @@ static uint8_t SH[0x40000], SG[0x200000];
 static uint8_t *xp_at(uint64_t a, uint32_t n){ if(a>=MBASE&&a+n<=MBASE+MSIZE) return MEM+(a-MBASE); if(a>=HIB&&a+n<=HIB+sizeof HI) return HI+(a-HIB); if(a>=SHB&&a+n<=SHB+sizeof SH) return SH+(a-SHB); if(a>=SGB&&a+n<=SGB+sizeof SG) return SG+(a-SGB); return NULL; }
 int proc_read(uint32_t pid, uint64_t a, uint8_t *o, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(o,m,n); return 0;}
 int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(m,d,n); return 0;}
-int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){return proc_write(p,a,d,n);}
+int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){(void)p;(void)a;(void)d;(void)n;return -1;} /* refused on the console */
 void logmsg(const char *l,const char *f,...){va_list ap;va_start(ap,f);printf("[%s] ",l);vprintf(f,ap);printf("\n");va_end(ap);}
 int region_clean_or_matches(const uint8_t*a,const uint8_t*b,size_t n){(void)a;(void)b;(void)n;return 0;}
 void ps5_sys_init_clock(void){} static unsigned long g_test_ms; unsigned long elapsed_ms(void){return g_test_ms++/64;} void ps5_log_open(const char*a,const char*b){(void)a;(void)b;} void ps5_sys_cleanup(void){}
@@ -665,23 +667,42 @@ int main(void){
       xp_test_fgng_running=0; fg_look(); PUT(XP_FG_XML,"x"); CHECK(fg_hand()==0 && stat(XP_FG_XML,&xs) && stat(XP_FG_XML_OLD,&xs), "hand-over: without FGNG no file (old ones removed)");
       xp_test_fgng_running=1; fg_look(); CHECK(fg_hand()==-1 && stat(XP_FG_XML,&xs), "hand-over: game version not known -> nothing handed over");
       PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.002.002\"}"); PUT(XP_FG_SET,"mode=2\nxml_patches=0\nfov=1\n");
-      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==12 && strstr(x,"<ID>PPSA38500</ID>") && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 13 default patches, no AppVer");
+      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==12 && strstr(x,"<ID>PPSA38500</ID>") && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 12 default patches, no AppVer");
       CHECK(!strcmp(RDF(XP_FG_SET),"mode=2\nxml_patches=1\nfov=1\n"), "hand-over: FGNG's xml_patches 0 -> 1, the rest of its settings kept");
       system("cp " XP_FG_XML " /tmp/xp_host_hand.xml");
       PUT(XP_FG_SET,"xml_patches=2\n"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=2\n"), "hand-over: xml_patches=2 kept");
       PUT(XP_FG_SET,"mode=1"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"mode=1\nxml_patches=1\n"), "hand-over: the setting added when it is not there");
-      { uint32_t kh=g_refresh_hz; long long kd=xp_test_direct_mem; g_refresh_hz=HZ_AUTO;
-#define HZT(in,ret,want,m) do{ PUT(XP_FG_SET,in); int r_=fg_settings_hz(); CHECK(r_==(ret) && !strcmp(RDF(XP_FG_SET),want), m); }while(0)
-        HZT("mode=0\nfov=1\n",0,"mode=0\nfov=1\n","fg 120 Hz: auto on a base PS5: left");
-        xp_test_direct_mem=13654ll<<20;
-        HZT("#mode=0\n mode = 0\nfov=1\n",1,"#mode=0\nmode=1\nfov=1\n","fg 120 Hz: a Pro at 30 to 60 -> 40 to 120, comments and the rest kept");
-        HZT("mode=1\nmode_now=0\n",0,"mode=1\nmode_now=0\n","fg 120 Hz: 40 to 120 kept, mode_now is another setting");
-        HZT("mode=2\n",0,"mode=2\n","fg 120 Hz: 60 to 120 kept"); HZT("mode=3\n",0,"mode=3\n","fg 120 Hz: Unlocked kept");
-        HZT("#mode=0\nfov=1\n",0,"#mode=0\nfov=1\n","fg 120 Hz: AUTO preset is 40 to 120 on a Pro already");
-        HZT("preset=2",1,"preset=2\nmode=1\n","fg 120 Hz: QUALITY preset (30 to 60) gets a line of its own");
-        g_refresh_hz=60; HZT("mode=0\n",0,"mode=0\n","fg 120 Hz: refresh_hz=60 leaves it");
-        g_refresh_hz=120; xp_test_direct_mem=12438ll<<20; HZT("mode=0",1,"mode=1\n","fg 120 Hz: refresh_hz=120 on a base PS5");
-        remove(XP_FG_SET); CHECK(fg_settings_hz()==-1, "fg 120 Hz: no settings file"); g_refresh_hz=kh; xp_test_direct_mem=kd; }
+      { remove(XP_FG_MODE_DONE); PUT(XP_FG_SET,"#mode=1\n mode = 1\nmode_now=1\nfov=1\n");
+        CHECK(fg_mode_back()==1 && !strcmp(RDF(XP_FG_SET),"#mode=1\nmode=0\nmode_now=1\nfov=1\n"), "fg: our old 40 to 120 set back, the rest kept");
+        PUT(XP_FG_SET,"mode=1\n"); CHECK(fg_mode_back()==0 && !strcmp(RDF(XP_FG_SET),"mode=1\n"), "fg: only once: the player's own later choice stays"); remove(XP_FG_MODE_DONE); }
+      { /* our 120 Hz beside FGNG */
+        uint32_t kh=g_refresh_hz; int kb=g_build; unsigned long t=1000; g_refresh_hz=HZ_AUTO; g_fg_hz_asked=0; remove(XP_FG_HZ_GUARD);
+        struct sv { uint32_t a,n; uint8_t b[128]; } sv[16]; int ns=0;
+        #define KEEP(r,l) do{ sv[ns].a=(r); sv[ns].n=(l); memcpy(sv[ns].b,MEM+(r),(l)); ns++; }while(0)
+        g_build=3; for(unsigned k=0;k<sizeof XP_SIG3/sizeof XP_SIG3[0];k++) KEEP(XP_SIG3[k].rva,16);
+        for(unsigned k=0;k<VT_N(VT_HZ3);k++) KEEP(VT_HZ3[k].rva,VT_HZ3[k].len);
+        KEEP(HZ_CAVE3_FG,111); KEEP(HZ_CAVE_RVA,111); KEEP(HZ_SYM_RVA,24); KEEP(HZ_STATUS_RVA,4); KEEP(HZ_GOT_RVA,8); KEEP(VT_G_TARGET_FRAMETIME_US,4); KEEP(VT_G_REQUESTED_FRAMELOCK,1);
+        #define SITES(f) ({ int ok_=1; for(unsigned k=0;k<VT_N(VT_HZ3);k++) ok_&=!memcmp(MEM+VT_HZ3[k].rva,VT_HZ3[k].f,VT_HZ3[k].len); ok_; })
+        #define FRESH() do{ for(unsigned k=0;k<sizeof XP_SIG3/sizeof XP_SIG3[0];k++) memcpy(MEM+XP_SIG3[k].rva,XP_SIG3[k].b,16); for(unsigned k=0;k<VT_N(VT_HZ3);k++) memcpy(MEM+VT_HZ3[k].rva,VT_HZ3[k].stock,VT_HZ3[k].len); \
+          memset(MEM+HZ_CAVE3_FG,0,111); memset(MEM+HZ_CAVE_RVA,0,111); memset(MEM+HZ_SYM_RVA,0,24); memset(MEM+HZ_STATUS_RVA,0,4); *(uint64_t*)(MEM+HZ_GOT_RVA)=0x800001000ull; memset(MEM+VT_G_TARGET_FRAMETIME_US,0,4); MEM[VT_G_REQUESTED_FRAMELOCK]=0; g_build=0; }while(0)
+        #define RAW() (*(uint64_t*)(MEM+0x0a346af8u)==0x800001000ull)
+        g_build=3; FRESH(); CHECK(!hz_hits_xml(HZ_CAVE3_FG,111) && HZ_CAVE3_FG>=0x08ecac00u, "hz beside FGNG: its cave overlaps no patch and lies above FGNG's own places"); g_build=3; CHECK(!hz_hits_xml(HZ_CAVE3_FG,111), "hz beside FGNG: same on the newer build");
+        char ln1[]="5 ms 2026-12-26 11:22:58 launch: stopped; console PS5 Pro, mode 0, made for 0; about to look up the system's functions and the video output's (120 Hz not asked), then", ln2[]="6 ms 2026-12-26 11:22:59 launch: resumed pid 9 (the lines of the stop are on the disk with this one)";
+        fg_bb_line(ln1); fg_bb_line(ln2); uint8_t c[111]; g_build=3; hz_build_cave(c,HZ_CAVE3_FG);
+        CHECK(fhz.pid==9 && *(uint64_t*)(MEM+HZ_GOT_RVA)==HZ_CAVE3_FG && !memcmp(MEM+HZ_CAVE3_FG,c,111) && all_byte(MEM+HZ_CAVE_RVA,111,0) && SITES(patch) && !access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: in at the end of its launch stop, only in our own cave, guard there");
+        t=fhz.at; fg_hz_tick(t+100); CHECK(!strcmp(g_hz_why,"wait"), "hz beside FGNG: waits for the screen");
+        *(uint32_t*)(MEM+HZ_STATUS_RVA)=1; fg_hz_tick(t+500); CHECK(!strcmp(g_hz_why,"on") && MEM[VT_G_REQUESTED_FRAMELOCK]==0xff && !access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: 120 Hz on");
+        fg_hz_tick(t+61000); CHECK(!fhz.pid && access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: a minute later the guard is gone");
+        FRESH(); fg_hz_go(9,t); xp_test_gone=-1; fg_hz_tick(t+4000); xp_test_gone=0; CHECK(!strcmp(g_hz_why,"rest") && !access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: game closed after 4 s -> guard stays");
+        FRESH(); fg_hz_go(9,t); CHECK(!fhz.pid && RAW() && SITES(stock) && !strcmp(g_hz_why,"rest"), "hz beside FGNG: the next start is untouched");
+        g_refresh_hz=60; fg_hand(); CHECK(access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: refresh_hz=60 clears it"); FRESH(); fg_hz_go(9,t); CHECK(RAW() && !fhz.pid, "hz beside FGNG: 60 = nothing written"); g_refresh_hz=HZ_AUTO;
+        FRESH(); fg_hz_go(9,t); g_build=3; *(uint32_t*)(MEM+HZ_STATUS_RVA)=2; fg_hz_tick(t+500); CHECK(SITES(stock) && !strcmp(g_hz_why,"tv"), "hz beside FGNG: no 120 Hz screen -> the frame lock's constants back"); fg_hz_tick(t+61000);
+        FRESH(); fg_hz_go(9,t); g_build=3; fg_hz_tick(t+15000); CHECK(SITES(stock) && !strcmp(g_hz_why,"late"), "hz beside FGNG: screen opened before us -> constants back"); fg_hz_tick(t+61000);
+        FRESH(); *(uint32_t*)(MEM+0x0e2da8a0u)=33333; fg_hz_go(9,t); CHECK(RAW() && !fhz.pid && !strcmp(g_hz_why,"late"), "hz beside FGNG: game already drawing -> nothing written");
+        FRESH(); memset(MEM+HZ_CAVE3_FG,0x90,8); fg_hz_go(9,t); CHECK(RAW() && SITES(stock) && !fhz.pid && access(XP_FG_HZ_GUARD,F_OK), "hz beside FGNG: cave taken -> all as before");
+        FRESH(); *(uint64_t*)(MEM+0x0a346af8u)=0x1234; fg_hz_go(9,t); CHECK(SITES(stock) && !fhz.pid, "hz beside FGNG: someone else on sceVideoOutOpen -> nothing written");
+        FRESH(); char ln3[]="launch: stopped; console PS5 Pro, mode 1, made for 1; (120 Hz asked for)"; fg_bb_line(ln3); fg_hz_go(9,t); CHECK(RAW() && !strcmp(g_hz_why,"fg"), "hz beside FGNG: FGNG asks itself -> left to it"); g_fg_hz_asked=0;
+        g_build=kb; g_refresh_hz=kh; for(int k=0;k<ns;k++) memcpy(MEM+sv[k].a,sv[k].b,sv[k].n); memset(&fhz,0,sizeof fhz); }
       PUT(XP_FG_SET,"xml_patches=0\n"); PUT(XP_FG_XML_DIR "/mine.xml","<Patch/>"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=0\n"), "hand-over: the player's own XML files are not switched on"); remove(XP_FG_XML_DIR "/mine.xml");
       PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.003.001\"}"); fg_hand(); x=RDF(XP_FG_XML);
       CHECK(strstr(x,"Address=\"0x068885d2\" Value=\"01\"") && !strstr(x,"0x069743b2"), "hand-over: the newer build's own addresses");
