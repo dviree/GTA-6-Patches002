@@ -168,7 +168,7 @@ static const char XP_WEB_HTML[] =
     " if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}\n"
     "const WHY={read:'spelets minne gick inte att l\303\244sa',busy:'platsen anv\303\244nds av en annan mod',code:'spelets kod ser annorlunda ut (annan mod?)',\n"
     " write:'kunde inte skrivas klart, starta om spelet',unmapped:'finns inte f\303\266r den h\303\244r spelversionen',build:'ok\303\244nd spelversion',tv:'TV:n st\303\266der inte 120 Hz',\n"
-    " late:'spelet var redan ig\303\245ng, starta ELF:en f\303\266re spelet',fail:'gick inte att sl\303\245 p\303\245, spelet k\303\266r 60 Hz',fg:'FGNG sk\303\266ter det',shader:'vattnets shaders hittades inte'};\n"
+    " late:'spelet var redan ig\303\245ng, starta ELF:en f\303\266re spelet',fail:'gick inte att sl\303\245 p\303\245, spelet k\303\266r 60 Hz',fg:'FGNG sk\303\266ter det (40 till 120)',shader:'vattnets shaders hittades inte'};\n"
     "const nm=k=>{const c=cfg.find(x=>x.k==k);return WX[k]||c&&c.d||k};\n"
     "function stText(a){const [s,w,x]=a,y=w=='conflict'?'krockar med '+nm(x):WHY[w]||'';\n"
     " return s=='on'?['\342\234\223 Inlagd'+(w=='pro'?' automatiskt (PS5 Pro)':''),'ok']:s=='wait'?[w=='search'?'Letar efter vattnet i spelet, det tar en stund':w=='tables'?'V\303\244ntar p\303\245 spelets v\303\244der':'V\303\244ntar p\303\245 spelet','']:s=='skip'?['\342\234\225 Hoppades \303\266ver'+(y?': '+y:''),'bad']:\n"

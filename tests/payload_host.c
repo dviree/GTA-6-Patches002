@@ -622,6 +622,18 @@ int main(void){
       system("cp " XP_FG_XML " /tmp/xp_host_hand.xml");
       PUT(XP_FG_SET,"xml_patches=2\n"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=2\n"), "hand-over: xml_patches=2 kept");
       PUT(XP_FG_SET,"mode=1"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"mode=1\nxml_patches=1\n"), "hand-over: the setting added when it is not there");
+      { uint32_t kh=g_refresh_hz; long long kd=xp_test_direct_mem; g_refresh_hz=HZ_AUTO;
+#define HZT(in,ret,want,m) do{ PUT(XP_FG_SET,in); int r_=fg_settings_hz(); CHECK(r_==(ret) && !strcmp(RDF(XP_FG_SET),want), m); }while(0)
+        HZT("mode=0\nfov=1\n",0,"mode=0\nfov=1\n","fg 120 Hz: auto on a base PS5: left");
+        xp_test_direct_mem=13654ll<<20;
+        HZT("#mode=0\n mode = 0\nfov=1\n",1,"#mode=0\nmode=1\nfov=1\n","fg 120 Hz: a Pro at 30 to 60 -> 40 to 120, comments and the rest kept");
+        HZT("mode=1\nmode_now=0\n",0,"mode=1\nmode_now=0\n","fg 120 Hz: 40 to 120 kept, mode_now is another setting");
+        HZT("mode=2\n",0,"mode=2\n","fg 120 Hz: 60 to 120 kept"); HZT("mode=3\n",0,"mode=3\n","fg 120 Hz: Unlocked kept");
+        HZT("#mode=0\nfov=1\n",0,"#mode=0\nfov=1\n","fg 120 Hz: AUTO preset is 40 to 120 on a Pro already");
+        HZT("preset=2",1,"preset=2\nmode=1\n","fg 120 Hz: QUALITY preset (30 to 60) gets a line of its own");
+        g_refresh_hz=60; HZT("mode=0\n",0,"mode=0\n","fg 120 Hz: refresh_hz=60 leaves it");
+        g_refresh_hz=120; xp_test_direct_mem=12438ll<<20; HZT("mode=0",1,"mode=1\n","fg 120 Hz: refresh_hz=120 on a base PS5");
+        remove(XP_FG_SET); CHECK(fg_settings_hz()==-1, "fg 120 Hz: no settings file"); g_refresh_hz=kh; xp_test_direct_mem=kd; }
       PUT(XP_FG_SET,"xml_patches=0\n"); PUT(XP_FG_XML_DIR "/mine.xml","<Patch/>"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=0\n"), "hand-over: the player's own XML files are not switched on"); remove(XP_FG_XML_DIR "/mine.xml");
       PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.003.001\"}"); fg_hand(); x=RDF(XP_FG_XML);
       CHECK(strstr(x,"Address=\"0x068885d2\" Value=\"01\"") && !strstr(x,"0x069743b2"), "hand-over: the newer build's own addresses");

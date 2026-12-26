@@ -209,7 +209,8 @@ static int config_save(void) {
                "pro_auto=%u\n\n", g_pro_auto);
     fprintf(f, "# --- 120 Hz output from ViceTuner v1.32 ---\n"
                "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
-               "# 120 = the same; 60 = off\nrefresh_hz=%s\n\n",
+               "# 120 = the same; 60 = off. While FGNG runs: its Frame Rates 30 to 60 becomes 40 to 120 (auto: PS5 Pro only)\n"
+               "refresh_hz=%s\n\n",
             g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
@@ -1316,7 +1317,7 @@ int main(void) {
                             close_late = g_close_wrote && (seen_running || elapsed_ms() - seen_at >= XP_SAVE_MOUNT_MS);
                         }
                         if (!g_build) ;
-                        else if (fg_in) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: refresh_hz left to it"); }
+                        else if (fg_in) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: the 120 Hz output is its own (Frame Rates 40 to 120)"); }
                         else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;

@@ -1,7 +1,7 @@
 /* fg.h -- running beside FGNG (FrameGen NextGeneration, ps5-fg-ng.elf, Swordpdf; after LPZ Framegen by HSgod and
  * Lilpez), sent as its own payload. This ELF has no frame generation of its own. When a
  * process ps5-fg-ng.elf runs, this ELF
- *  - leaves 120 Hz to FGNG (refresh_hz not applied, the game not frozen at launch),
+ *  - leaves the 120 Hz output to FGNG (the game not frozen at launch) and sets FGNG to 40 to 120 for it (refresh_hz),
  *  - hands the patches that are on to FGNG as an XML file (fg_hand): FGNG writes them while the game is stopped at its
  *    launch, before the game runs, so ours are in from the first moment,
  *  - keeps out of the game for 45 s after it appears (FGNG stops the game at its launch and writes its code then), and
@@ -115,6 +115,54 @@ static int fg_settings_xml(void) {
     return 1;
 }
 
+/* 120 Hz while FGNG runs: only one of the two may hook the game's screen, and that is FGNG. So refresh_hz is put into
+ * FGNG's own setting: Frame Rates (mode) 30 to 60 -> 40 to 120. auto: on a PS5 Pro (a base PS5 does not hold 40), 120:
+ * on any. 40 to 120, 60 to 120 and Unlocked stay as they are, and refresh_hz=60 leaves FGNG's setting alone. A screen
+ * without 120 Hz runs as 30 to 60 all the same (FGNG asks it at each start). 1 = set now, 0 = nothing to do, -1 = not
+ * written */
+static int fg_settings_hz(void) {
+    static char text[32768], out[32900];
+    if (g_refresh_hz == 60 || (g_refresh_hz != 120 && xp_is_pro() != 1)) return 0;
+    FILE *f = fopen(XP_FG_SET, "r");
+    if (!f) return -1;
+    size_t n = fread(text, 1, sizeof text - 1, f), o = 0;
+    fclose(f);
+    if (n >= sizeof text - 1) return -1;
+    text[n] = 0;
+    int zero = 0, there = 0, preset = 1;
+    for (char *l = text; *l;) {
+        char *e = strchr(l, '\n'), *v = l;
+        size_t len = e ? (size_t)(e - l) + 1 : strlen(l), k;
+        while (*v == ' ' || *v == '\t') v++;
+        k = strcspn(v, " \t=\r\n");
+        const char *q = v + k + strspn(v + k, " \t");
+        if (*q == '=' && k == 6 && !strncmp(v, "preset", 6)) preset = atoi(q + 1);
+        if (*q == '=' && k == 4 && !strncmp(v, "mode", 4)) {
+            there = 1;
+            if (atoi(q + 1) == 0) {
+                zero = 1;
+                memcpy(out + o, "mode=1\n", 7);
+                o += 7; l += len;
+                continue;
+            }
+        }
+        if (o + len > sizeof out - 16) return -1;
+        memcpy(out + o, l, len);
+        o += len; l += len;
+    }
+    /* no line of its own: the preset decides; none (0) and QUALITY (2) are 30 to 60, the others 40 to 120 on a Pro */
+    if (!there && (preset == 0 || preset == 2 || xp_is_pro() != 1)) {
+        zero = 1;
+        o += (size_t)snprintf(out + o, sizeof out - o, "%smode=1\n", o && out[o - 1] != '\n' ? "\n" : "");
+    }
+    if (!zero) return 0;
+    if (!(f = fopen(XP_FG_SET ".viree", "w"))) return -1;
+    size_t w = fwrite(out, 1, o, f);
+    if (fclose(f) != 0 || w != o || rename(XP_FG_SET ".viree", XP_FG_SET) != 0) { remove(XP_FG_SET ".viree"); return -1; }
+    logmsg("INFO", "refresh_hz: FGNG set from 30 to 60 to 40 to 120 (mode=1 in " XP_FG_SET "): 120 Hz from the next game start");
+    return 1;
+}
+
 static void fg_xml_line(FILE *f, uint32_t rva, const uint8_t *b, uint32_t len) {
     fprintf(f, "      <Line Type=\"bytes\" Address=\"0x%08x\" Value=\"", rva + 0x400000u);
     for (uint32_t k = 0; k < len; k++) fprintf(f, "%02x", b[k]);
@@ -128,6 +176,7 @@ static int fg_hand(void) {
     int n = 0, b3;
     unlink(XP_FG_XML_OLD);
     if (!g_fg_on) { unlink(XP_FG_XML); return 0; }
+    if (fg_settings_hz() < 0) logmsg("WARN", "refresh_hz: " XP_FG_SET " not there or not written: choose 40 to 120 in FGNG's Frame Rates");
     xp_game_version(0, ver); /* the game does not run yet: the build from its param.json, "01.002.002" */
     if (strncmp(ver + 3, "002", 3) && strncmp(ver + 3, "003", 3)) {
         unlink(XP_FG_XML);
