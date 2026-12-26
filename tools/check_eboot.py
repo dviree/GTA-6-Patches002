@@ -9,7 +9,7 @@ import sys
 
 # patch, RVA, expected bytes (a number = a code cave of that many zero bytes)
 LINES = [
-    ('first_person', 0x08ec92e0, 156),
+    ('first_person', 0x08ecb300, 156),
     ('first_person', 0x04a84d03, '80bbd8000000018b83980000000f84500d0000'),
     ('close_game_fix', 0x064885d2, '20'),
     ('remote_play_vibration_fix', 0x043902cf, '20c8'),
@@ -53,9 +53,9 @@ LINES = [
     ('sky_and_side_lighting_fix', 0x063cd6b2, 'c5f8c60545842e074c'),
     ('sky_and_side_lighting_fix', 0x063cd76e, 'c5fa1005de832e07'),
     ('sky_and_side_lighting_fix', 0x063cd77c, 'c5f8c605d3832e074c'),
-    ('max_criminal_profile', 0x08ecab60, 30),
-    ('max_criminal_profile', 0x08ecab80, 25),
-    ('max_criminal_profile', 0x08ecaba0, 25),
+    ('max_criminal_profile', 0x08ecb3c0, 30),
+    ('max_criminal_profile', 0x08ecb3e0, 25),
+    ('max_criminal_profile', 0x08ecb400, 25),
     ('max_criminal_profile', 0x05d3353c, 'c5fa118b44010000'),
     ('max_criminal_profile', 0x06bc8b1a, 'c5fa104308c5fa118044010000'),
     ('max_criminal_profile', 0x064caa63, 'c5fa118044010000'),
@@ -65,7 +65,7 @@ LINES = [
     ('max_relationship', 0x0434a7db, 'e8305443fd'),
     ('max_relationship', 0x08ecad20, 205),
     ('remove_regional_censorship', 0x083f26a4, '89f981c900100000'),
-    ('remove_regional_censorship', 0x08ecaaf0, 19),
+    ('remove_regional_censorship', 0x08ecb3a0, 19),
     ('120hz', 0x043581ad, 'b83c000000'),
     ('120hz', 0x043581c6, '83fe3d0f'),
     ('120hz', 0x084915cd, 'b83c000000'),

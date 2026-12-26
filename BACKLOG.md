@@ -96,3 +96,5 @@ Waiting on hardware results from the user. Do not change patch code before these
 - Function-by-function compare of the release ELFs against v1.6.0-test: snow code the same (only his config offsets moved), same weather addresses, game clock still the wrong 0x0dce66e0, no newer-build addresses found. Nothing to port for what we have.
 - New there: vehicle spawner, Full Restore and Reveal Map shortcuts, safer browser auto-open; v1.6.4 tries 3 loader spots for his own memory block (new 0x8f6bc00 / 0x8412407). No source published. Not added; the user has not asked for them.
 - 2026-12-24: hand-over to FGNG is back (all patches that are on, 2.0.5-test3). Wait for the user's log: FGNG lines + `APPLIED(already)` = in from the start. Payload Manager showed v2.0.2 as latest (its cached catalog) while repo.json said v2.0.4.
+- [ ] v2.0.9: console log with FGNG Community on the newer update: 15 of 15 patches in (four caves moved 2026-12-26)
+- [ ] Newer update: No clothing and Mandy replaces Lucia (off by default) share places with FGNG

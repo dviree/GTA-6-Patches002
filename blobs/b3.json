@@ -5,14 +5,14 @@
    "source": "Leonida Enhanced Edition (lowbit), src/patches.h at c893b45",
    "lines": [
     {
-     "rva": "0x08ec92e0",
+     "rva": "0x08ecb300",
      "orig": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
-     "patch": "8b839800000080bbd8000000010f8473c7bbfb48837d88000f8418babbfb80bbd4000000000f850bbabbfb6683bbda000000000f85fdb9bbfb8b0dc1690b0581e10024000081f9002400000f85e5b9bbfb8b0dad690b0581e10024000081f9002400000f84cdb9bbfb810d91690b050024000085c00f84a8c8bbfb83f8020f85b2b9bbfb48b9000000000200000048898b9800000031c0e99ab9bbfb"
+     "patch": "8b839800000080bbd8000000010f8453a7bbfb48837d88000f84f899bbfb80bbd4000000000f85eb99bbfb6683bbda000000000f85dd99bbfb8b0da1490b0581e10024000081f9002400000f85c599bbfb8b0d8d490b0581e10024000081f9002400000f84ad99bbfb810d71490b050024000085c00f8488a8bbfb83f8020f859299bbfb48b9000000000200000048898b9800000031c0e97a99bbfb"
     },
     {
      "rva": "0x04a84d03",
      "orig": "80bbd8000000018b83980000000f84500d0000",
-     "patch": "e9d84544049090909090909090909090909090"
+     "patch": "e9f86544049090909090909090909090909090"
     }
    ]
   },
@@ -270,34 +270,34 @@
    "source": "VI-Patch's No criminal profile (ZiZc3), ported XML pasted by the user 2026-12-23; original bytes from Leonida Enhanced Edition",
    "lines": [
     {
-     "rva": "0x08ecab60",
+     "rva": "0x08ecb3c0",
      "orig": "000000000000000000000000000000000000000000000000000000000000",
-     "patch": "c5fa1043086a00c5fa5f0424488d642408c5fa118044010000e9a9dfcffd"
+     "patch": "c5fa1043086a00c5fa5f0424488d642408c5fa118044010000e949d7cffd"
     },
     {
-     "rva": "0x08ecab80",
+     "rva": "0x08ecb3e0",
      "orig": "00000000000000000000000000000000000000000000000000",
-     "patch": "6a00c5fa5f0424488d642408c5fa118044010000e9d2fe5ffd"
+     "patch": "6a00c5fa5f0424488d642408c5fa118044010000e972f65ffd"
     },
     {
-     "rva": "0x08ecaba0",
+     "rva": "0x08ecb400",
      "orig": "00000000000000000000000000000000000000000000000000",
-     "patch": "6a00c5f25f0c24488d642408c5fa118b44010000e98b89e6fc"
+     "patch": "6a00c5f25f0c24488d642408c5fa118b44010000e92b81e6fc"
     },
     {
      "rva": "0x05d3353c",
      "orig": "c5fa118b44010000",
-     "patch": "e95f761903909090"
+     "patch": "e9bf7e1903909090"
     },
     {
      "rva": "0x06bc8b1a",
      "orig": "c5fa104308c5fa118044010000",
-     "patch": "e9412030029090909090909090"
+     "patch": "e9a12830029090909090909090"
     },
     {
      "rva": "0x064caa63",
      "orig": "c5fa118044010000",
-     "patch": "e91801a002909090"
+     "patch": "e97809a002909090"
     },
     {
      "rva": "0x06bccb8a",
@@ -338,7 +338,7 @@
    "source": "exploitizm (asm/censorship.s); address from VI-Patch (ZiZc3) ported to the newer update, XML pasted by the user 2026-12-23 (Uncensored, same place)",
    "code": "89f981c90010000081e1fffffbffe9a90d51ff",
    "original_cave": "0x08f6aaf0",
-   "cave": "0x08ecaaf0",
+   "cave": "0x08ecb3a0",
    "remap": {
     "0x0847b8ac": "0x083f26ac"
    },
@@ -351,7 +351,7 @@
   "autosave_every_5_minutes": {
    "source": "asm/autosave.s; addresses matched 2026-12-23 between the two builds' eboot.bin (tools/match_builds.py)",
    "src": "autosave.s",
-   "cave": "0x08eca600",
+   "cave": "0x08ecb420",
    "hook": "0x064892d0",
    "hook_len": 6,
    "hook_orig": "554889e55350",
