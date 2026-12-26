@@ -108,14 +108,22 @@ static void fs_scan(uint32_t pid, uint64_t arena) {
 #define FS_GUARD_MS 60000ul
 static int fs_hold;             /* the game ended right after a write: hands off until switched off and on, or a new start */
 
-/* 12 bytes, only if the record is still what was read; never through the kernel's own map (proc_write's fallback).
+/* 12 bytes, only if the record is still what was read. proc_write, as every other patch: the plain write (proc_write_rw)
+ * was refused on the console (user's log 2026-12-26, v2.0.10).
  * 1 = the game changed it meanwhile: later */
 static int fs_put(uint32_t pid, int w, const uint32_t was[9], const uint32_t v[3], unsigned long now) {
     uint32_t lv[9], want[9];
     memcpy(want, was, sizeof(want));
     memcpy(want + 6, v, 12);
     if (!fs_record(pid, fs.at[w], w, lv) || memcmp(lv, was, sizeof(lv))) { fs.calm[w] = 0; return 1; }
-    if (proc_write_rw(pid, fs.at[w] + 0x34u, v, 12) || !fs_record(pid, fs.at[w], w, lv) || memcmp(lv, want, 12 * 3)) return -1;
+    if (proc_write(pid, fs.at[w] + 0x34u, (const uint8_t *)v, 12)) {
+        logmsg("WARN", "max_focus_save: the game's memory at 0x%llx refused the write", (unsigned long long)fs.at[w] + 0x34u);
+        return -1;
+    }
+    if (!fs_record(pid, fs.at[w], w, lv) || memcmp(lv, want, 12 * 3)) {
+        logmsg("WARN", "max_focus_save: written, but reads back as %u %u %u (wanted %u %u %u)", lv[6], lv[7], lv[8], v[0], v[1], v[2]);
+        return -1;
+    }
     memcpy(fs.last[w], want, sizeof(want));
     fs.wrote = now ? now : 1;
     return 0;

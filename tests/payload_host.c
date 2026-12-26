@@ -46,7 +46,7 @@ static uint8_t SH[0x40000], SG[0x200000];
 static uint8_t *xp_at(uint64_t a, uint32_t n){ if(a>=MBASE&&a+n<=MBASE+MSIZE) return MEM+(a-MBASE); if(a>=HIB&&a+n<=HIB+sizeof HI) return HI+(a-HIB); if(a>=SHB&&a+n<=SHB+sizeof SH) return SH+(a-SHB); if(a>=SGB&&a+n<=SGB+sizeof SG) return SG+(a-SGB); return NULL; }
 int proc_read(uint32_t pid, uint64_t a, uint8_t *o, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(o,m,n); return 0;}
 int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(m,d,n); return 0;}
-int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){return proc_write(p,a,d,n);}
+int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){(void)p;(void)a;(void)d;(void)n;return -1;} /* refused on the console */
 void logmsg(const char *l,const char *f,...){va_list ap;va_start(ap,f);printf("[%s] ",l);vprintf(f,ap);printf("\n");va_end(ap);}
 int region_clean_or_matches(const uint8_t*a,const uint8_t*b,size_t n){(void)a;(void)b;(void)n;return 0;}
 void ps5_sys_init_clock(void){} static unsigned long g_test_ms; unsigned long elapsed_ms(void){return g_test_ms++/64;} void ps5_log_open(const char*a,const char*b){(void)a;(void)b;} void ps5_sys_cleanup(void){}
