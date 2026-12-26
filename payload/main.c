@@ -108,6 +108,7 @@ static uint32_t g_refresh_hz = HZ_AUTO;
 /* Real Snow: on, level 3 (heavy) */
 static uint32_t g_snow = 1, g_snow_lv = 3;
 /* rain_fix (rain.h) on, water_sun_fix (water_sun.h) off */
+static uint32_t g_focus; /* max_focus_save (focus.h): writes the level in the save, so off by default */
 static uint32_t g_rain = 1, g_water = 0, g_stuck = 1; /* g_stuck: leonida_weather_fix (stuck.h) */
 /* auto update through Payload Manager */
 static uint32_t g_auto_update = 1;
@@ -162,6 +163,7 @@ static void config_defaults(void) {
     g_markov = 0; g_interval_min = 10; g_seed = 0; g_wx_lock = 0; g_hold_h = 48;
     g_refresh_hz = HZ_AUTO;
     g_snow = 1; g_snow_lv = 3;
+    g_focus = 0;
     g_rain = 1; g_water = 0; g_stuck = 1;
     g_auto_update = 1;
     g_radio = 1; g_radio_vol = 70; g_radio_mode = 0; g_station = 1;
@@ -209,8 +211,11 @@ static int config_save(void) {
                "pro_auto=%u\n\n", g_pro_auto);
     fprintf(f, "# --- 120 Hz output from ViceTuner v1.32 ---\n"
                "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
-               "# 120 = the same; 60 = off\nrefresh_hz=%s\n\n",
+               "# 120 = the same; 60 = off. While FGNG runs: its Frame Rates 30 to 60 becomes 40 to 120 (auto: PS5 Pro only)\n"
+               "refresh_hz=%s\n\n",
             g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
+    fprintf(f, "# max_focus_save: 1 = Focus 4/4 for Jason and Lucia in the stats menu; the game saves it. 0 = your own level (kept\n"
+               "# in max_focus_backup.txt) is put back, while playing or about a minute after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
@@ -221,7 +226,7 @@ static int config_save(void) {
 static int config_load(void) {
     char line[256];
     FILE *f = fopen(XP_CONFIG_PATH, "r");
-    int missing = (int)XP_GROUP_COUNT + 18, old_keys = 0, seen_wf = 0;
+    int missing = (int)XP_GROUP_COUNT + 19, old_keys = 0, seen_wf = 0;
     if (!f) return -1;
     config_defaults();
     while (fgets(line, sizeof(line), f)) {
@@ -251,6 +256,7 @@ static int config_load(void) {
         else if (!strcmp(p, "fps") || !strcmp(p, "res_pct") || !strcmp(p, "max_stats") ||
                  !strcmp(p, "max_strength") || !strcmp(p, "max_cardio") ||
                  !strcmp(p, "weather_fix") || !strcmp(p, "weather_fix_classic")) old_keys = 1; /* gone: the file is written again without them */
+        else if (!strcmp(p, "max_focus_save")) { g_focus = v ? 1 : 0; missing--; }
         else if (!strcmp(p, "leonida_weather_fix")) { g_stuck = v ? 1 : 0; seen_wf = 1; missing--; }
         else if (!strcmp(p, "refresh_hz")) {
             const char *q = eq + 1;
@@ -1098,6 +1104,7 @@ static uint32_t find_gtavi(void) {
 #include "snow.h"
 #include "rain.h"
 #include "stuck.h"
+#include "focus.h"
 #include "water_sun.h"
 #include "update.h"
 
@@ -1119,6 +1126,7 @@ static void snow_tick(uint32_t pid, uint64_t base, unsigned long now) {
             if (!strncmp(line, "weather_snow=", 13)) g_snow = strtoul(line + 13, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "rain_fix=", 9)) g_rain = strtoul(line + 9, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "leonida_weather_fix=", 20)) g_stuck = strtoul(line + 20, NULL, 10) ? 1 : 0;
+            else if (!strncmp(line, "max_focus_save=", 15)) g_focus = strtoul(line + 15, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "water_sun_fix=", 14)) g_water = strtoul(line + 14, NULL, 10) ? 1 : 0;
             else if (!strncmp(line, "weather_lock=", 13)) {
                 uint32_t l = wx_lock_parse(line + 13);
@@ -1316,7 +1324,7 @@ int main(void) {
                             close_late = g_close_wrote && (seen_running || elapsed_ms() - seen_at >= XP_SAVE_MOUNT_MS);
                         }
                         if (!g_build) ;
-                        else if (fg_in) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: refresh_hz left to it"); }
+                        else if (fg_in) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: the 120 Hz output is its own (Frame Rates 40 to 120)"); }
                         else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;
@@ -1336,6 +1344,7 @@ int main(void) {
             snow_tick(pid, base, now);
             rain_tick(pid, base, (int)g_rain, now);
             stuck_tick(pid, base, g_stuck && !g_markov && !g_wx_lock, now);
+            focus_tick(pid, base, (int)g_focus, now);
             ws_tick(pid, now);
         }
         if (pid) {

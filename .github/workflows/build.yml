@@ -41,6 +41,7 @@ jobs:
           python3 tools/station.py --check
           python3 tests/emulate_payload.py
           python3 tests/emulate_station.py
+          python3 tests/emulate_b3.py
           gcc -w -Ipayload -Ipayload/core tests/payload_host.c -o /tmp/xp_host -lpthread && /tmp/xp_host
 
       - name: Build payload ELF

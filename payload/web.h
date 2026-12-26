@@ -217,7 +217,7 @@ static void web_patches(int fd) {
     size_t k = (size_t)snprintf(js, sizeof(js), "{\"game\":%d,\"build\":%d,\"p\":{", game, build);
     /* what config.txt says now: the main thread reads the patch keys again only when a game starts */
     uint8_t want[XP_GROUP_COUNT];
-    int pro = (int)g_pro_auto, hz60 = g_refresh_hz == 60, rain = (int)g_rain, water = (int)g_water, stuck = (int)g_stuck, own = g_markov || g_wx_lock;
+    int pro = (int)g_pro_auto, hz60 = g_refresh_hz == 60, rain = (int)g_rain, water = (int)g_water, stuck = (int)g_stuck, foc = (int)g_focus, own = g_markov || g_wx_lock;
     char line[256], *eq;
     FILE *f;
     memcpy(want, g_on, sizeof(want));
@@ -229,6 +229,7 @@ static void web_patches(int fd) {
             *eq++ = 0;
             if (!strcmp(line, "pro_auto")) pro = atoi(eq) != 0;
             else if (!strcmp(line, "leonida_weather_fix")) stuck = atoi(eq) != 0;
+            else if (!strcmp(line, "max_focus_save")) foc = atoi(eq) != 0;
             else if (!strcmp(line, "rain_fix")) rain = atoi(eq) != 0;
             else if (!strcmp(line, "water_sun_fix")) water = atoi(eq) != 0;
             else if (!strcmp(line, "refresh_hz")) hz60 = !strncmp(eq, "60", 2) || eq[0] == '0';
@@ -261,6 +262,10 @@ static void web_patches(int fd) {
                           !stuck ? "off" : nob || own ? "skip" : run && wf.on ? "on" : "wait",
                           !stuck ? "" : nob ? "build" : own ? "conflict" : run && !wf.on ? "tables" : "",
                           stuck && !nob && own ? g_markov ? "weather_markov" : "weather_lock" : "");
+    int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && (fs.stop || (fs.said & 2 && !(fs.at[0] && fs.at[1])));
+    k += (size_t)snprintf(js + k, sizeof(js) - k, "\"max_focus_save\":[\"%s\",\"%s\",\"\"],",
+                          foc ? nob || bad ? "skip" : same && fs.top[0] && fs.top[1] ? "on" : "wait" : undo ? bad ? "skip" : fs.did[0] || fs.did[1] ? "off" : "wait" : "off",
+                          foc ? nob ? "build" : bad ? "stats" : "" : undo ? bad ? "stats" : fs.did[0] || fs.did[1] ? "undone" : "undo" : "");
     const char *h = game && build ? g_hz_why : "wait";
     int hz_on = !strcmp(h, "on"), hz_wait = !strcmp(h, "wait"), was_off = !strcmp(h, "off"), off = hz60;
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"refresh_hz\":[\"%s\",\"%s\",\"\"]}}",
