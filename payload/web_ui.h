@@ -166,7 +166,7 @@ static const char XP_WEB_HTML[] =
     " const so=g('radio_station')=='1';$('r_st').checked=so;$('mode').disabled=so;\n"
     " $('rhint').textContent=so?'V\303\244lj stationen VIREE VI p\303\245 radiohjulet i bilen.':'S\303\244tt spelets egen radio p\303\245 Off n\303\244r din musik spelar.';\n"
     " if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}\n"
-    "const WHY={read:'spelets minne gick inte att l\303\244sa',busy:'platsen anv\303\244nds av en annan mod',code:'spelets kod ser annorlunda ut (annan mod?)',\n"
+    "const WHY={later:'g\303\245r in 45 sekunder efter spelstart',read:'spelets minne gick inte att l\303\244sa',busy:'platsen anv\303\244nds av en annan mod',code:'spelets kod ser annorlunda ut (annan mod?)',\n"
     " write:'kunde inte skrivas klart, starta om spelet',unmapped:'finns inte f\303\266r den h\303\244r spelversionen',build:'ok\303\244nd spelversion',tv:'TV:n st\303\266der inte 120 Hz',\n"
     " late:'spelet var redan ig\303\245ng, starta ELF:en f\303\266re spelet',fail:'gick inte att sl\303\245 p\303\245, spelet k\303\266r 60 Hz',fg:'FGNG sk\303\266ter det (40 till 120)',rest:'spelet st\303\244ngdes direkt efter: vilar. V\303\244lj 60, starta spelet en g\303\245ng, v\303\244lj auto igen',shader:'vattnets shaders hittades inte',stats:'hittades inte s\303\244kert i spelet, inget \303\244ndrat'};\n"
     "const nm=k=>{const c=cfg.find(x=>x.k==k);return WX[k]||c&&c.d||k};\n"
