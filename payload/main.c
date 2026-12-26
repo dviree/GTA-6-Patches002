@@ -1159,6 +1159,7 @@ static uint32_t find_gtavi(void) {
 #include "rain.h"
 #include "stuck.h"
 #include "focus.h"
+#include "relation.h"
 #include "water_sun.h"
 #include "update.h"
 
@@ -1417,6 +1418,7 @@ int main(void) {
             stuck_tick(pid, base, g_stuck && !g_markov && !g_wx_lock, now);
             focus_tick(pid, base, (int)g_focus, now);
             ws_tick(pid, now);
+            relation_tick(pid, base, now);
         }
         if (pid) {
             guard_tick(now);

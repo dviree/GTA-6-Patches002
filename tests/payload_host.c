@@ -783,5 +783,10 @@ int main(void){
       CHECK(ok, "newer build: sky and side-lighting fix written"); }
     g_build=0; for (uint32_t i=0;i<XP_GROUP_COUNT;i++) g_on[i]=0; config_defaults();
   }
+  { g_build=3; uint8_t kp[8], kb[0x20]; memcpy(kp,MEM+0x0c282b30u,8); memcpy(kb,MEM+0x5000178u,0x20);
+    *(uint64_t*)(MEM+0x0c282b30u)=0x5000000; int32_t *q=(int32_t*)(MEM+0x500017cu); q[0]=70; q[3]=80; q[5]=0x100; q[6]=2;
+    relation_tick(5,0,1000); CHECK(rl.score==-1, "relationship log: waits for the game to load");
+    relation_tick(5,0,70000); CHECK(rl.score==70 && rl.top==80 && rl.state==0x100 && q[0]==70, "relationship log: score, ceiling and lock read, nothing written");
+    memcpy(MEM+0x0c282b30u,kp,8); memcpy(MEM+0x5000178u,kb,0x20); g_build=0; }
   printf("FAILS: %d\n",fails); return fails;
 }
