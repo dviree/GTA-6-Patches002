@@ -98,3 +98,4 @@ Waiting on hardware results from the user. Do not change patch code before these
 - 2026-12-24: hand-over to FGNG is back (all patches that are on, 2.0.5-test3). Wait for the user's log: FGNG lines + `APPLIED(already)` = in from the start. Payload Manager showed v2.0.2 as latest (its cached catalog) while repo.json said v2.0.4.
 - [ ] v2.0.9: console log with FGNG Community on the newer update: 15 of 15 patches in (four caves moved 2026-12-26)
 - [ ] Newer update: No clothing and Mandy replaces Lucia (off by default) share places with FGNG
+- [ ] max_focus_save: raise and undo on a console (log lines `max_focus_save: ... set to Focus 4/4` / `back to Focus`)

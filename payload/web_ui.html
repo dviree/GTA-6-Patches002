@@ -128,7 +128,7 @@ ul.songs li b{color:var(--acc);font-weight:600}
 const $=id=>document.getElementById(id);
 const WX={leonida_weather_fix:'Väderfix (Leonida): släpper väder som fastnat, årstid efter storyn',weather_markov:'Markov-väder (byter väder själv)',weather_lock:'Lås vädret',weather_hold_hours:'Timmar i spelet per väder',
  weather_interval_min:'Minuter per väder (om timmar = 0)',weather_seed:'Seed (0 = slump)',rain_fix:'Regnfix (Leonida: regndagar regnar på riktigt)',weather_snow:'Snö',snow_intensity:'Snömängd'};
-const LBL={water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',
+const LBL={max_focus_save:'Max Focus 4/4 i sparfilen (stäng av = din egen nivå tillbaka)',max_focus:'Max Focus (bara medan du spelar)',water_sun_fix:'Water Sun Fix (solen på vattnet dämpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',
  refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};
 const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];
 const HIDE=['custom_radio','radio_volume','radio_mode','radio_station'];
@@ -155,7 +155,7 @@ function render(){
  const wx=[],pt=[];
  for(const c of cfg){if(HIDE.includes(c.k))continue;
   const row=`<div class="row"><label>${esc(WX[c.k]||LBL[c.k]||c.d||c.k)}<small>${esc(c.k)}</small><small class="st" data-s="${esc(c.k)}"></small></label>${field(c)}</div>`;
-  (c.k in WX?wx:pt).push(row)}
+  if(c.k=='max_focus_save')pt.unshift(row);else (c.k in WX?wx:pt).push(row)}
  $('wx').innerHTML=wx.join('')+'<div class="dim" style="margin-top:8px">Snö och Markov-väder går inte samtidigt: med snön på står vädret still. Slår du på den ena stängs den andra av.</div>';$('pt').innerHTML=pt.join('');
  const sn=$('wx').querySelector('[data-k=weather_snow]'),mk=$('wx').querySelector('[data-k=weather_markov]');
  if(sn&&mk){sn.onchange=()=>{if(sn.checked)mk.checked=false};mk.onchange=()=>{if(mk.checked)sn.checked=false}}
@@ -166,11 +166,11 @@ function render(){
  if(document.activeElement!=$('vol')){$('vol').value=g('radio_volume')||70;$('volv').textContent=$('vol').value}}
 const WHY={read:'spelets minne gick inte att läsa',busy:'platsen används av en annan mod',code:'spelets kod ser annorlunda ut (annan mod?)',
  write:'kunde inte skrivas klart, starta om spelet',unmapped:'finns inte för den här spelversionen',build:'okänd spelversion',tv:'TV:n stöder inte 120 Hz',
- late:'spelet var redan igång, starta ELF:en före spelet',fail:'gick inte att slå på, spelet kör 60 Hz',fg:'FGNG sköter det (40 till 120)',shader:'vattnets shaders hittades inte'};
+ late:'spelet var redan igång, starta ELF:en före spelet',fail:'gick inte att slå på, spelet kör 60 Hz',fg:'FGNG sköter det (40 till 120)',shader:'vattnets shaders hittades inte',stats:'hittades inte säkert i spelet, inget ändrat'};
 const nm=k=>{const c=cfg.find(x=>x.k==k);return WX[k]||c&&c.d||k};
 function stText(a){const [s,w,x]=a,y=w=='conflict'?'krockar med '+nm(x):WHY[w]||'';
- return s=='on'?['✓ Inlagd'+(w=='pro'?' automatiskt (PS5 Pro)':''),'ok']:s=='wait'?[w=='search'?'Letar efter vattnet i spelet, det tar en stund':w=='tables'?'Väntar på spelets väder':'Väntar på spelet','']:s=='skip'?['✕ Hoppades över'+(y?': '+y:''),'bad']:
-  s=='restart'?['Starta om spelet för att lägga in den','bad']:s=='stays'?['Fortfarande inlagd, starta om spelet för att ta bort den','bad']:['Av','']}
+ return s=='on'?['✓ Inlagd'+(w=='pro'?' automatiskt (PS5 Pro)':''),'ok']:s=='wait'?[w=='search'?'Letar efter vattnet i spelet, det tar en stund':w=='tables'?'Väntar på spelets väder':w=='undo'?'Din egen nivå läggs tillbaka, vänta ungefär en minut':'Väntar på spelet','']:s=='skip'?['✕ Hoppades över'+(y?': '+y:''),'bad']:
+  s=='restart'?['Starta om spelet för att lägga in den','bad']:s=='stays'?['Fortfarande inlagd, starta om spelet för att ta bort den','bad']:[w=='undone'?'Av: din egen nivå är tillbaka, spara i spelet':'Av','']}
 async function pst(){try{const p=(await (await api('/api/patches')).json()).p;
  document.querySelectorAll('[data-s]').forEach(e=>{const a=p[e.dataset.s];if(!a)return;const [t,c]=stText(a);e.textContent=t;e.className='st '+c})}catch(e){}}
 async function loadCfg(){cfg=parseCfg(await (await api('/api/config')).text());render();pst()}

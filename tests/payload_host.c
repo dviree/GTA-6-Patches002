@@ -21,6 +21,7 @@
 #define XP_RADIO_CTL_PORT 18112
 #define XP_RADIO_LOCK_PORT 18118
 #define XP_WEB_PORT 18095
+#define XP_FOCUS_BK "/tmp/xp_host_focus_bk.txt"
 #define XP_PARAM_ROOT "/tmp/xp_host_root"
 #define XP_FG_DIR "/tmp/xp_host_fgdir"
 #define XP_FG_XML_DIR "/tmp/xp_host_fgng"
@@ -36,7 +37,11 @@ static uint8_t *MEM; static uint64_t MBASE=0, MSIZE=0x10000000;
 /* plus a high region (heap above 4 GiB, as the game's snow tables) */
 static uint8_t HI[0x10000];
 #define HIB 0x100000000ull
-static uint8_t *xp_at(uint64_t a, uint32_t n){ if(a>=MBASE&&a+n<=MBASE+MSIZE) return MEM+(a-MBASE); if(a>=HIB&&a+n<=HIB+sizeof HI) return HI+(a-HIB); return NULL; }
+/* the game's heap and script heap (max_focus_save) */
+static uint8_t SH[0x40000], SG[0x200000];
+#define SHB 0x1000000000ull
+#define SGB 0xf000300000ull
+static uint8_t *xp_at(uint64_t a, uint32_t n){ if(a>=MBASE&&a+n<=MBASE+MSIZE) return MEM+(a-MBASE); if(a>=HIB&&a+n<=HIB+sizeof HI) return HI+(a-HIB); if(a>=SHB&&a+n<=SHB+sizeof SH) return SH+(a-SHB); if(a>=SGB&&a+n<=SGB+sizeof SG) return SG+(a-SGB); return NULL; }
 int proc_read(uint32_t pid, uint64_t a, uint8_t *o, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(o,m,n); return 0;}
 int proc_write(uint32_t pid, uint64_t a, const uint8_t *d, uint32_t n){(void)pid; uint8_t *m=xp_at(a,n); if(!m) return -1; memcpy(m,d,n); return 0;}
 int proc_write_rw(uint32_t p, uint64_t a, const void *d, uint32_t n){return proc_write(p,a,d,n);}
@@ -360,6 +365,38 @@ int main(void){
     rain_tick(4,0,0,T+=5000); CHECK(CL(2)==cc+0x2e0 && CL(3)==0x1234 && sn.vs[0].p40==cc+0x2e0 && !rf.on, "rain: off puts back, also what snow saved");
     memset(MEM+tt,0,0x6000); U32(RF_BLK)=U32(RF_BLK+4)=0; U64(RF_TYPES)=U64(RF_RECS)=0; *(int32_t*)(MEM+SN_WCUR0)=*(int32_t*)(MEM+SN_WCUR1)=0; memset(&sn,0,sizeof sn); memset(&rf,0,sizeof rf);
     rain_tick(4,0,1,T+=5000); rain_tick(4,0,1,T+=5000); CHECK(!rf.on, "rain: no tables: waits"); memset(&rf,0,sizeof rf); }
+  /* max_focus_save: Focus in the story script's records, both builds */
+  for(int fb=2;fb<=3;fb++){ int kb=g_build; g_build=fb; unsigned long t=1000; uint64_t q; uint32_t u; int on=1; static uint8_t keep[0x200000]; remove(XP_FOCUS_BK); remove(XP_FOCUS_BK ".old"); memset(&fs_bk,0,sizeof fs_bk);
+    #define P64(m,o,v) do{ q=(v); memcpy((m)+(o),&q,8);}while(0)
+    #define P32(m,o,v) do{ u=(v); memcpy((m)+(o),&u,4);}while(0)
+    #define REC(o,ch,a,b,c) do{ P64(SG,o,0x080012345678ull); P32(SG,(o)+8,ch); P32(SG,(o)+0x1c,a); P32(SG,(o)+0x20,55); P32(SG,(o)+0x28,b); P32(SG,(o)+0x2c,56); P32(SG,(o)+0x34,c); P32(SG,(o)+0x38,57); P32(SG,(o)+0x3c,2); \
+      for(int k=0;k<6;k++) P64(SG,(o)+0x48+k*8,SGB+0x5000+k*0x18); }while(0)
+    #define LV(o) (*(uint32_t*)(SG+(o)+0x34))
+    #define RUN(ms) do{ unsigned long e=t+(ms); for(;t<e;t+=200) focus_tick(9,0,on,t);}while(0)
+    #define NEWGAME() memset(&fs,0,sizeof fs)
+    #define LU 0xfff0
+    #define JA 0x106ab0
+    memset(SH,0,sizeof SH); memset(SG,0,sizeof SG); NEWGAME(); RUN(70000); CHECK(fs.said==1, "focus save: story not loaded -> waits");
+    P32(MEM,FS_CAP_RVA,8); P64(MEM,FS_CAP_RVA+8,SHB+0x100); P32(SH,0x100+3*16,77); P64(SH,0x100+3*16+8,SHB+0x1000);
+    P32(SH,0x1000+0x2b8,FS_STORY); P64(SH,0x1000+0x2c0,SHB+0x2000); P64(SH,0x2000+0x40,SGB+0x5000); P64(SH,0x2000+50160,SGB+0x100000+0x88);
+    REC(LU,0x072b3ff4u,0,1,0); REC(JA,0xd058819fu,2,0,1); P32(SG,0x20008,0x072b3ff4u); /* the hash alone is no record */
+    memcpy(keep,SG,sizeof SG); on=0; RUN(60000); CHECK(!memcmp(keep,SG,sizeof SG), "focus save: off: nothing written");
+    on=1; RUN(20000); int d=0; for(unsigned i=0;i<sizeof SG;i++) if(SG[i]!=keep[i]&&!((i>=LU+0x34&&i<LU+0x40)||(i>=JA+0x34&&i<JA+0x40))) d++;
+    CHECK(LV(LU)==3 && LV(JA)==3 && !d && fs.top[0] && fs.top[1], "focus save: both 4/4 (a record across a chunk edge too), Strength, Cardio and the rest untouched");
+    on=0; RUN(20000); CHECK(!memcmp(keep,SG,sizeof SG), "focus save: off while playing -> every byte as before");
+    on=1; RUN(20000); on=0; RUN(20000); CHECK(!memcmp(keep,SG,sizeof SG), "focus save: on and off a second time -> as before again");
+    on=1; RUN(20000); P32(SG,LU+0x34,1); RUN(20000); CHECK(LV(LU)==3 && fs_bk.lv[0][0]==1, "focus save: another save loaded -> raised, the higher own level kept");
+    P32(SG,LU+0x34,0); RUN(20000); CHECK(LV(LU)==3 && fs_bk.lv[0][0]==1, "focus save: a lower one does not replace it");
+    on=0; NEWGAME(); memset(&fs_bk,0,sizeof fs_bk); RUN(80000); CHECK(LV(LU)==1 && LV(JA)==1 && *(uint32_t*)(SG+JA+0x38)==57 && *(uint32_t*)(SG+JA+0x3c)==2, "focus save: off at a later game start -> own levels from the file");
+    P32(SG,JA+0x34,3); RUN(40000); CHECK(LV(JA)==3, "focus save: a level earned after the undo is left alone");
+    NEWGAME(); RUN(80000); CHECK(LV(JA)==1, "focus save: closed without saving -> undone again at the next start");
+    NEWGAME(); RUN(400000); { FILE *bf=fopen(XP_FOCUS_BK,"r"); CHECK(!bf && !fs_bk.have[0] && !fs_bk.have[1], "focus save: save has own levels -> undo finished"); if(bf) fclose(bf); }
+    P32(SG,JA+0x34,3); NEWGAME(); RUN(80000); CHECK(LV(JA)==3, "focus save: 4/4 earned by playing later is never lowered");
+    memcpy(SG,keep,sizeof SG); mkdir(XP_FOCUS_BK ".tmp",0755); on=1; NEWGAME(); RUN(80000); CHECK(!memcmp(keep,SG,sizeof SG) && fs.stop, "focus save: own level cannot be kept -> nothing changed"); rmdir(XP_FOCUS_BK ".tmp");
+    memset(&fs_bk,0,sizeof fs_bk); REC(0x30000,0x072b3ff4u,0,0,0); NEWGAME(); RUN(80000); CHECK(LV(LU)==0 && LV(0x30000)==0 && LV(JA)==3, "focus save: two records for one character -> that one is not written");
+    REC(LU,0x072b3ff4u,9,0,0); REC(JA,0xd058819fu,0,0,0); P32(SG,0x30000+8,1); memcpy(keep,SG,sizeof SG); NEWGAME(); RUN(80000); CHECK(!memcmp(keep,SG,0x30000), "focus save: a record that does not fit is not written");
+    P32(MEM,FS_CAP_RVA,0); P64(MEM,FS_CAP_RVA+8,0); remove(XP_FOCUS_BK); remove(XP_FOCUS_BK ".old"); memset(&fs_bk,0,sizeof fs_bk); NEWGAME(); g_build=kb; }
+  g_focus=1; config_save(); g_focus=0; CHECK(config_load()==0 && g_focus==1, "config: max_focus_save saved and read"); config_defaults(); CHECK(!g_focus, "config: max_focus_save off by default"); config_save();
   /* Leonida's weather fix, both builds; the tables at odd addresses, as the game packs some of its own */
   for (int b=2;b<=3;b++) { g_build=b; memset(&wf,0,sizeof wf); unsigned long T=1000; char SV[]=XP_SAVE_HOME "/1/savedata_prospero/PPSA38500/sdimg_SAVEDATASARC0";
     static uint8_t keepw[0x800]; memcpy(keepw,MEM+WX_TCNT_RVA,0x800); uint8_t keepf[16]; memcpy(keepf,MEM+WF_FLAGS,16); uint8_t keepc[32]; memcpy(keepc,MEM+WF_CLOCK,32);
