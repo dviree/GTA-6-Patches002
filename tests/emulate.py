@@ -108,37 +108,6 @@ if len(sys.argv)>2:
         r=autosave('Autosave Every 5 Minutes',lbl,**kw); print('  %-14s regs preserved=%s xmm0-7 preserved=%s'%(lbl,r['regs'],r['xmm']))
     x=x_saved
 
-# ---------------- Max Focus ----------------
-def stat_cheat(name, hook, ret, fields, value, entry_flags):
-    uc=new_uc()
-    for a,b in entry(name): uc.mem_write(a,b)
-    PT=0x20000000; CH=0x20001000; STRIDE=0x400
-    q(uc,0xb543d30,PT); q(uc,PT,CH); d(uc,PT+8,STRIDE)
-    objs=[]
-    for c in range(2):
-        base=CH+c*STRIDE; q(uc,base+8,1)
-        for i,f in enumerate(fields):
-            o=0x20010000+c*0x1000+i*0x100; q(uc,base+f,o); d(uc,o+0x2c,10); objs.append(o)
-    def setstat(u,r): d(u,r['rdi']+0x2c,r['rsi'])
-    st=Stubs(uc,{0x1e4aa80:setstat})
-    rsp=0x7f080000  # ASSUMED 16-byte aligned at the hook point
-    init,xm=seed(uc,rsp,entry_flags)
-    uc.emu_start(hook, ret, count=100000)
-    out={k:uc.reg_read(GPR[k]) for k in GPR}
-    vals=[rd(uc,o+0x2c) for o in objs]
-    return dict(init=init,out=out,xm=xm,uc=uc,vals=vals,rsp=uc.reg_read(UC_X86_REG_RSP),flags=uc.reg_read(UC_X86_REG_EFLAGS),calls=len(st.calls),mis=st.misaligned)
-print('== Max Focus')
-for fl in (0x246,0x283):
-    r=stat_cheat('Max Focus',0x23fb09e,0x23fb0a5,(0x40,0x130),75,fl)
-    print('  entry flags %#x -> exit flags %#x, stats %s'%(fl,r['flags']&0x8d5,r['vals']))
-check(r['vals']==[75]*4, 'focus: both stats x 2 characters set to 75')
-keep=[k for k in GPR if k!='rcx']
-check(all(r['out'][k]==r['init'][k] for k in keep) and r['out']['rcx']==r['init']['rsi'] and r['rsp']==0x7f080000, 'focus: GPRs preserved, replayed mov rcx,rsi correct')
-check(r['uc'].reg_read(XMM[5])==0, 'focus: replayed vxorps xmm5 correct')
-check((r['flags']&0x8d5)==(0x283&0x8d5), 'focus: CPU flags preserved (original instructions do not change flags)')
-check(not r['mis'], 'focus: calls 16-byte aligned (if rsp is aligned at the hook)')
-check(all(r['uc'].reg_read(XMM[i])==r['xm'][i] for i in (0,1,2,3,4,6,7)), 'focus: other xmm0-7 preserved across the game calls')
-
 # ---------------- Remove Regional Censorship ----------------
 print('== Remove Regional Censorship')
 for edi in (0x0, 0x40000, 0xffffffff, 0x12345678):

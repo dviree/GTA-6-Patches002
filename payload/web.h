@@ -262,7 +262,7 @@ static void web_patches(int fd) {
                           !stuck ? "off" : nob || own ? "skip" : run && wf.on ? "on" : "wait",
                           !stuck ? "" : nob ? "build" : own ? "conflict" : run && !wf.on ? "tables" : "",
                           stuck && !nob && own ? g_markov ? "weather_markov" : "weather_lock" : "");
-    int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && (fs.stop || (fs.said & 2 && !(fs.at[0] && fs.at[1])));
+    int same = run && fs.pid == (uint32_t)g_st_pid, undo = same && !foc && (fs_bk.have[0] || fs_bk.have[1]), bad = same && (fs.stop || fs_hold || (fs.said & 2 && !(fs.at[0] && fs.at[1])));
     k += (size_t)snprintf(js + k, sizeof(js) - k, "\"max_focus_save\":[\"%s\",\"%s\",\"\"],",
                           foc ? nob || bad ? "skip" : same && fs.top[0] && fs.top[1] ? "on" : "wait" : undo ? bad ? "skip" : fs.did[0] || fs.did[1] ? "off" : "wait" : "off",
                           foc ? nob ? "build" : bad ? "stats" : "" : undo ? bad ? "stats" : fs.did[0] || fs.did[1] ? "undone" : "undo" : "");

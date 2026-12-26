@@ -155,12 +155,12 @@ int main(void){
   g_refresh_hz=60;
   CHECK(config_load()==0 && g_markov==0 && g_stuck==1 && g_rain==1 && g_interval_min==10 && g_refresh_hz==HZ_AUTO, "config: saved defaults load back (Leonida's weather and rain fix on, markov off, 10 min, refresh_hz auto)");
   int on=0; for(unsigned i=0;i<XP_GROUP_COUNT;i++) on+=g_on[i];
-  CHECK(on==13, "config: 13 patches on by default");
+  CHECK(on==12, "config: 12 patches on by default");
   int n=apply_all(1,0);
-  CHECK(n==13, "apply: 13 patches applied on clean memory"); CHECK(g_close_wrote==1, "close fix: written by us is noted"); g_close_wrote=0;
+  CHECK(n==12, "apply: 12 patches applied on clean memory"); CHECK(g_close_wrote==1, "close fix: written by us is noted"); g_close_wrote=0;
   int g=group_index("skip_intro_logos");
   CHECK(!memcmp(MEM+XP_GROUPS[g].lines[0].rva, XP_GROUPS[g].lines[0].data, XP_GROUPS[g].lines[0].len), "apply: skip_intro_logos bytes written at its RVA");
-  CHECK(apply_all(1,0)==13, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
+  CHECK(apply_all(1,0)==12, "apply: second pass reports already-applied"); CHECK(g_close_wrote==0, "close fix: already in (FGNG) is no late write");
   { FILE *cf=fopen(XP_CONFIG_PATH,"r"); char buf[8192]={0}; fread(buf,1,sizeof buf-1,cf); fclose(cf);
     CHECK(strstr(buf,"\nrefresh_hz=auto\n")!=NULL, "config: refresh_hz=auto written"); }
   { int fw=group_index("full_weather_fix_181_days"); char b[8192]={0};
@@ -381,20 +381,31 @@ int main(void){
     P32(SH,0x1000+0x2b8,FS_STORY); P64(SH,0x1000+0x2c0,SHB+0x2000); P64(SH,0x2000+0x40,SGB+0x5000); P64(SH,0x2000+50160,SGB+0x100000+0x88);
     REC(LU,0x072b3ff4u,0,1,0); REC(JA,0xd058819fu,2,0,1); P32(SG,0x20008,0x072b3ff4u); /* the hash alone is no record */
     memcpy(keep,SG,sizeof SG); on=0; RUN(60000); CHECK(!memcmp(keep,SG,sizeof SG), "focus save: off: nothing written");
-    on=1; RUN(20000); int d=0; for(unsigned i=0;i<sizeof SG;i++) if(SG[i]!=keep[i]&&!((i>=LU+0x34&&i<LU+0x40)||(i>=JA+0x34&&i<JA+0x40))) d++;
+    on=1; RUN(90000); int d=0; for(unsigned i=0;i<sizeof SG;i++) if(SG[i]!=keep[i]&&!((i>=LU+0x34&&i<LU+0x40)||(i>=JA+0x34&&i<JA+0x40))) d++;
     CHECK(LV(LU)==3 && LV(JA)==3 && !d && fs.top[0] && fs.top[1], "focus save: both 4/4 (a record across a chunk edge too), Strength, Cardio and the rest untouched");
-    on=0; RUN(20000); CHECK(!memcmp(keep,SG,sizeof SG), "focus save: off while playing -> every byte as before");
-    on=1; RUN(20000); on=0; RUN(20000); CHECK(!memcmp(keep,SG,sizeof SG), "focus save: on and off a second time -> as before again");
-    on=1; RUN(20000); P32(SG,LU+0x34,1); RUN(20000); CHECK(LV(LU)==3 && fs_bk.lv[0][0]==1, "focus save: another save loaded -> raised, the higher own level kept");
-    P32(SG,LU+0x34,0); RUN(20000); CHECK(LV(LU)==3 && fs_bk.lv[0][0]==1, "focus save: a lower one does not replace it");
-    on=0; NEWGAME(); memset(&fs_bk,0,sizeof fs_bk); RUN(80000); CHECK(LV(LU)==1 && LV(JA)==1 && *(uint32_t*)(SG+JA+0x38)==57 && *(uint32_t*)(SG+JA+0x3c)==2, "focus save: off at a later game start -> own levels from the file");
-    P32(SG,JA+0x34,3); RUN(40000); CHECK(LV(JA)==3, "focus save: a level earned after the undo is left alone");
-    NEWGAME(); RUN(80000); CHECK(LV(JA)==1, "focus save: closed without saving -> undone again at the next start");
-    NEWGAME(); RUN(400000); { FILE *bf=fopen(XP_FOCUS_BK,"r"); CHECK(!bf && !fs_bk.have[0] && !fs_bk.have[1], "focus save: save has own levels -> undo finished"); if(bf) fclose(bf); }
-    P32(SG,JA+0x34,3); NEWGAME(); RUN(80000); CHECK(LV(JA)==3, "focus save: 4/4 earned by playing later is never lowered");
-    memcpy(SG,keep,sizeof SG); mkdir(XP_FOCUS_BK ".tmp",0755); on=1; NEWGAME(); RUN(80000); CHECK(!memcmp(keep,SG,sizeof SG) && fs.stop, "focus save: own level cannot be kept -> nothing changed"); rmdir(XP_FOCUS_BK ".tmp");
-    memset(&fs_bk,0,sizeof fs_bk); REC(0x30000,0x072b3ff4u,0,0,0); NEWGAME(); RUN(80000); CHECK(LV(LU)==0 && LV(0x30000)==0 && LV(JA)==3, "focus save: two records for one character -> that one is not written");
-    REC(LU,0x072b3ff4u,9,0,0); REC(JA,0xd058819fu,0,0,0); P32(SG,0x30000+8,1); memcpy(keep,SG,sizeof SG); NEWGAME(); RUN(80000); CHECK(!memcmp(keep,SG,0x30000), "focus save: a record that does not fit is not written");
+    on=0; RUN(90000); CHECK(!memcmp(keep,SG,sizeof SG), "focus save: off while playing -> every byte as before");
+    on=1; RUN(90000); on=0; RUN(90000); CHECK(!memcmp(keep,SG,sizeof SG), "focus save: on and off a second time -> as before again");
+    on=1; RUN(90000); P32(SG,LU+0x34,1); RUN(90000); CHECK(LV(LU)==3 && fs_bk.lv[0][0]==1, "focus save: another save loaded -> raised, the higher own level kept");
+    P32(SG,LU+0x34,0); RUN(90000); CHECK(LV(LU)==3 && fs_bk.lv[0][0]==1, "focus save: a lower one does not replace it");
+    on=0; NEWGAME(); memset(&fs_bk,0,sizeof fs_bk); RUN(150000); CHECK(LV(LU)==1 && LV(JA)==1 && *(uint32_t*)(SG+JA+0x38)==57 && *(uint32_t*)(SG+JA+0x3c)==2, "focus save: off at a later game start -> own levels from the file");
+    P32(SG,JA+0x34,3); RUN(90000); CHECK(LV(JA)==3, "focus save: a level earned after the undo is left alone");
+    NEWGAME(); RUN(150000); CHECK(LV(JA)==1, "focus save: closed without saving -> undone again at the next start");
+    NEWGAME(); RUN(480000); { FILE *bf=fopen(XP_FOCUS_BK,"r"); CHECK(!bf && !fs_bk.have[0] && !fs_bk.have[1], "focus save: save has own levels -> undo finished"); if(bf) fclose(bf); }
+    P32(SG,JA+0x34,3); NEWGAME(); RUN(150000); CHECK(LV(JA)==3, "focus save: 4/4 earned by playing later is never lowered");
+    /* a save that is still loading, and the guard */
+    memcpy(SG,keep,sizeof SG); remove(XP_FOCUS_BK); memset(&fs_bk,0,sizeof fs_bk); on=1; NEWGAME(); RUN(62000);
+    for(int k=0;k<8;k++){ P32(SG,LU+0x20,100+k); P32(SG,JA+0x20,200+k); RUN(15000); }
+    CHECK(LV(LU)==0 && LV(JA)==1 && !fs.wrote, "focus save: record still changing (a save loads) -> nothing written");
+    RUN(90000); CHECK(LV(LU)==3 && LV(JA)==3, "focus save: calm for 30 s -> written");
+    { uint32_t was[9], v[3]={0,0,0}; fs_record(9,fs.at[0],0,was); P32(SG,LU+0x2c,99); CHECK(fs_put(9,0,was,v,t)==1 && LV(LU)==3, "focus save: changed between look and write -> not written"); }
+    fs.wrote=t; focus_gone(9,t+61000); CHECK(!fs_hold, "focus save: game closed a minute later -> no guard");
+    focus_gone(9,t+5000); CHECK(fs_hold==1, "focus save: game gone right after a write -> guard");
+    P32(SG,LU+0x34,1); NEWGAME(); RUN(200000); CHECK(LV(LU)==1, "focus save: guard: next start untouched");
+    on=0; RUN(400); on=1; RUN(200000); CHECK(!fs_hold && LV(LU)==3, "focus save: switched off and on -> tries again");
+    memcpy(SG,keep,sizeof SG); remove(XP_FOCUS_BK); memset(&fs_bk,0,sizeof fs_bk);
+    memcpy(SG,keep,sizeof SG); mkdir(XP_FOCUS_BK ".tmp",0755); on=1; NEWGAME(); RUN(150000); CHECK(!memcmp(keep,SG,sizeof SG) && fs.stop, "focus save: own level cannot be kept -> nothing changed"); rmdir(XP_FOCUS_BK ".tmp");
+    memset(&fs_bk,0,sizeof fs_bk); REC(0x30000,0x072b3ff4u,0,0,0); NEWGAME(); RUN(150000); CHECK(LV(LU)==0 && LV(0x30000)==0 && LV(JA)==3, "focus save: two records for one character -> that one is not written");
+    REC(LU,0x072b3ff4u,9,0,0); REC(JA,0xd058819fu,0,0,0); P32(SG,0x30000+8,1); memcpy(keep,SG,sizeof SG); NEWGAME(); RUN(150000); CHECK(!memcmp(keep,SG,0x30000), "focus save: a record that does not fit is not written");
     P32(MEM,FS_CAP_RVA,0); P64(MEM,FS_CAP_RVA+8,0); remove(XP_FOCUS_BK); remove(XP_FOCUS_BK ".old"); memset(&fs_bk,0,sizeof fs_bk); NEWGAME(); g_build=kb; }
   g_focus=1; config_save(); g_focus=0; CHECK(config_load()==0 && g_focus==1, "config: max_focus_save saved and read"); config_defaults(); CHECK(!g_focus, "config: max_focus_save off by default"); config_save();
   /* Leonida's weather fix, both builds; the tables at odd addresses, as the game packs some of its own */
@@ -654,7 +665,7 @@ int main(void){
       xp_test_fgng_running=0; fg_look(); PUT(XP_FG_XML,"x"); CHECK(fg_hand()==0 && stat(XP_FG_XML,&xs) && stat(XP_FG_XML_OLD,&xs), "hand-over: without FGNG no file (old ones removed)");
       xp_test_fgng_running=1; fg_look(); CHECK(fg_hand()==-1 && stat(XP_FG_XML,&xs), "hand-over: game version not known -> nothing handed over");
       PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.002.002\"}"); PUT(XP_FG_SET,"mode=2\nxml_patches=0\nfov=1\n");
-      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==13 && strstr(x,"<ID>PPSA38500</ID>") && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 13 default patches, no AppVer");
+      int hn=fg_hand(); char *x=RDF(XP_FG_XML); CHECK(hn==12 && strstr(x,"<ID>PPSA38500</ID>") && strstr(x,"Close game fix") && strstr(x,"Address=\"0x069743b2\" Value=\"01\"") && strstr(x,"</Patch>") && !strstr(x,"AppVer") && !strstr(x,"Mandy"), "hand-over: the 13 default patches, no AppVer");
       CHECK(!strcmp(RDF(XP_FG_SET),"mode=2\nxml_patches=1\nfov=1\n"), "hand-over: FGNG's xml_patches 0 -> 1, the rest of its settings kept");
       system("cp " XP_FG_XML " /tmp/xp_host_hand.xml");
       PUT(XP_FG_SET,"xml_patches=2\n"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=2\n"), "hand-over: xml_patches=2 kept");

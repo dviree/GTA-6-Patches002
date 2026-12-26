@@ -137,7 +137,7 @@ static char g_game_ver[16];
 /* Default on: the user's own PS Patch System settings (screenshots 2026-12-19). */
 static const char *const DEFAULT_ON[] = {
     "remove_regional_censorship", "autosave_every_5_minutes",
-    "max_focus", "close_game_fix", "remote_play_vibration_fix", "skip_intro_logos",
+    "close_game_fix", "remote_play_vibration_fix", "skip_intro_logos",
     "no_dark_edges", "no_motion_blur", "no_depth_of_field", "no_vignette",
     "max_relationship", "max_criminal_profile", "smooth_steering", NULL
 };
@@ -215,7 +215,7 @@ static int config_save(void) {
                "refresh_hz=%s\n\n",
             g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
     fprintf(f, "# max_focus_save: 1 = Focus 4/4 for Jason and Lucia in the stats menu; the game saves it. 0 = your own level (kept\n"
-               "# in max_focus_backup.txt) is put back, while playing or about a minute after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
+               "# in max_focus_backup.txt) is put back, while playing or about two minutes after the next game start; then save\nmax_focus_save=%u\n\n", g_focus);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++)
         fprintf(f, "# %s\n%s=%u\n", XP_GROUPS[i].name, XP_GROUPS[i].key, g_on[i]);
     fclose(f);
@@ -1296,7 +1296,7 @@ int main(void) {
                 if (!stat(XP_CONFIG_PATH, &cst)) cfg_mtime = cst.st_mtime;
             }
             if (p != pid) {
-                if (pid) logmsg("INFO", "GTA VI pid %u exited", pid);
+                if (pid) { logmsg("INFO", "GTA VI pid %u exited", pid); focus_gone(pid, now); }
                 pid = 0; base = 0; hz.pending = 0;
                 g_st_pid = 0; g_st_patches = 0;
                 if (p) {
