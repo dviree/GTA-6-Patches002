@@ -130,7 +130,7 @@ static const char XP_WEB_HTML[] =
     "const $=id=>document.getElementById(id);\n"
     "const WX={leonida_weather_fix:'V\303\244derfix (Leonida): sl\303\244pper v\303\244der som fastnat, \303\245rstid efter storyn',weather_markov:'Markov-v\303\244der (byter v\303\244der sj\303\244lv)',weather_lock:'L\303\245s v\303\244dret',weather_hold_hours:'Timmar i spelet per v\303\244der',\n"
     " weather_interval_min:'Minuter per v\303\244der (om timmar = 0)',weather_seed:'Seed (0 = slump)',rain_fix:'Regnfix (Leonida: regndagar regnar p\303\245 riktigt)',weather_snow:'Sn\303\266',snow_intensity:'Sn\303\266m\303\244ngd'};\n"
-    "const LBL={max_focus_save:'Max Focus 4/4 i sparfilen (st\303\244ng av = din egen niv\303\245 tillbaka)',max_focus:'Max Focus 75 (den gamla patchen)',water_sun_fix:'Water Sun Fix (solen p\303\245 vattnet d\303\244mpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',\n"
+    "const LBL={max_focus_save:'Max Focus 4/4 i sparfilen (st\303\244ng av = din egen niv\303\245 tillbaka)',water_sun_fix:'Water Sun Fix (solen p\303\245 vattnet d\303\244mpas av moln)',pro_auto:'PS5 Pro: PSSR-himmelfix automatiskt',auto_update:'Auto-uppdatering via Payload Manager',web_ui:'Webbsidan (port 8095)',\n"
     " refresh_hz:'120 Hz (auto, 120 eller 60 = av)'};\n"
     "const LOCKS=['off','sunny','clouds','overcast','dark_overcast','misty','fog','drizzle','shower','rain','thunder','thunderstorm','hurricane','sandstorm'];\n"
     "const HIDE=['custom_radio','radio_volume','radio_mode','radio_station'];\n"

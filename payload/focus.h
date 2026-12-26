@@ -1,7 +1,8 @@
 /* max_focus_save: Focus at 4/4 for Jason and Lucia where the game's story script keeps it (the level in the stats menu,
  * stored in the save), and the way back: the player's own levels go to a file before anything is raised, and turning the
  * option off puts them back. Strength and Cardio are never written. Only data is read and written; no game code is
- * called or changed. (The patch max_focus is another thing: 75 in the running characters.)
+ * called or changed. Nothing is written until a record has stayed the same for 30 s: while a save loads, the game may
+ * still move or fill it.
  * Where the levels lie: found by GronedWaffel (Caminos GTA VI Story Trainer). Own code.
  *
  * script thread table -> story thread -> its globals -> the 1 MiB script heaps they point into -> one record per
@@ -23,6 +24,8 @@ static struct {
     uint64_t arena[16];
     uint64_t at[2];                 /* the records in use, 0 = none */
     uint64_t hit[2]; int hits[2];   /* found by the running search */
+    uint32_t last[2][9]; int calm[2]; /* looks in a row with the same record */
+    unsigned long wrote;            /* time of the last write, 0 = none */
     uint64_t undone[2]; int did[2]; unsigned long low[2]; /* fs_undo */
     int top[2];                     /* seen at 4/4 */
 } fs;
@@ -101,8 +104,24 @@ static void fs_scan(uint32_t pid, uint64_t arena) {
 #ifndef XP_FOCUS_BK
 #define XP_FOCUS_BK XP_DATA_DIR "/max_focus_backup.txt"
 #endif
+#define FS_CALM  2              /* looks 15 s apart */
+#define FS_GUARD_MS 60000ul
+static int fs_hold;             /* the game ended right after a write: hands off until switched off and on, or a new start */
+
+/* 12 bytes, only if the record is still what was read; never through the kernel's own map (proc_write's fallback).
+ * 1 = the game changed it meanwhile: later */
+static int fs_put(uint32_t pid, int w, const uint32_t was[9], const uint32_t v[3], unsigned long now) {
+    uint32_t lv[9], want[9];
+    memcpy(want, was, sizeof(want));
+    memcpy(want + 6, v, 12);
+    if (!fs_record(pid, fs.at[w], w, lv) || memcmp(lv, was, sizeof(lv))) { fs.calm[w] = 0; return 1; }
+    if (proc_write_rw(pid, fs.at[w] + 0x34u, v, 12) || !fs_record(pid, fs.at[w], w, lv) || memcmp(lv, want, 12 * 3)) return -1;
+    memcpy(fs.last[w], want, sizeof(want));
+    fs.wrote = now ? now : 1;
+    return 0;
+}
+
 #define FS_FOCUS 6              /* lv[6..8], 12 bytes at +0x34 */
-#define FS_AT    (0x1cu + FS_FOCUS * 4u)
 static struct { int have[2]; uint32_t lv[2][3]; } fs_bk;
 
 static int fs_bk_read(int have[2], uint32_t lv[2][3]) {
@@ -137,9 +156,9 @@ static int fs_bk_write(void) {
 }
 
 /* Below 4/4: to 4/4; the old level goes to the file first. -1 = failed */
-static int fs_raise(uint32_t pid, int w) {
+static int fs_raise(uint32_t pid, int w, unsigned long now) {
     static const uint32_t top[3] = { 3, 0, 0 };
-    uint32_t lv[9], back[9], *own = fs_bk.lv[w];
+    uint32_t lv[9], *own = fs_bk.lv[w];
     fs.undone[w] = 0; fs.did[w] = 0; fs.low[w] = 0; /* turned on again: the next off is an undo of its own */
     if (!fs_record(pid, fs.at[w], w, lv)) { fs.at[w] = 0; return 0; }
     if (lv[FS_FOCUS] == 3) { fs.top[w] = 1; return 0; }
@@ -147,7 +166,8 @@ static int fs_raise(uint32_t pid, int w) {
     fs_bk.have[w] = 1;
     if (fs_bk_write()) { logmsg("WARN", "max_focus_save: cannot keep your own level in %s: nothing changed", XP_FOCUS_BK); return -1; }
     logmsg("INFO", "max_focus_save: %s has Focus %u/4 (kept for undo)", FS_WHO[w].name, lv[FS_FOCUS] + 1);
-    if (wr(pid, fs.at[w] + FS_AT, top, 12) || !fs_record(pid, fs.at[w], w, back) || back[FS_FOCUS] != 3) return -1;
+    int r = fs_put(pid, w, lv, top, now);
+    if (r) return r < 0 ? -1 : 0;
     fs.top[w] = 1;
     logmsg("OK", "max_focus_save: %s set to Focus 4/4", FS_WHO[w].name);
     notify_raw("VIREE VI | Max Focus 4/4: %s", FS_WHO[w].name);
@@ -157,12 +177,13 @@ static int fs_raise(uint32_t pid, int w) {
 /* Turned off with a level in the file: put it back where the save still has our 4/4. The file stays until a later look
  * finds the save without it for 5 minutes; then it is renamed, so that a level earned by playing is never lowered. */
 static int fs_undo(uint32_t pid, int w, unsigned long now) {
-    uint32_t lv[9], back[9], *own = fs_bk.lv[w];
+    uint32_t lv[9], *own = fs_bk.lv[w];
     fs.top[w] = 0;
     if (!fs_record(pid, fs.at[w], w, lv)) { fs.at[w] = 0; return 0; }
     if (fs.undone[w] == fs.at[w]) return 0;
     if (lv[FS_FOCUS] == 3) {
-        if (wr(pid, fs.at[w] + FS_AT, own, 12) || !fs_record(pid, fs.at[w], w, back) || memcmp(back + FS_FOCUS, own, 12)) return -1;
+        int r = fs_put(pid, w, lv, own, now);
+        if (r) return r < 0 ? -1 : 0;
         fs.undone[w] = fs.at[w];
         fs.did[w] = 1;
         logmsg("OK", "max_focus_save: off: %s back to Focus %u/4 (save the game to keep it)", FS_WHO[w].name, own[0] + 1);
@@ -188,11 +209,17 @@ static void focus_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
         fs.next = now + 60000ul;    /* the save must be loaded first */
         return;
     }
-    if (fs.stop || (!on && !fs_bk.have[0] && !fs_bk.have[1])) return;
+    static int was_on;
+    if (on != was_on) { was_on = on; fs_hold = 0; }
+    if (fs.stop || fs_hold || (!on && !fs_bk.have[0] && !fs_bk.have[1])) return;
     if (fs.idx < fs.n) {            /* searching */
         fs_scan(pid, fs.arena[fs.idx++]);
         if (fs.idx < fs.n) return;
-        for (int w = 0; w < 2; w++) fs.at[w] = fs.hits[w] == 1 ? fs.hit[w] : 0;
+        for (int w = 0; w < 2; w++) {
+            uint64_t a = fs.hits[w] == 1 ? fs.hit[w] : 0;
+            if (a != fs.at[w]) fs.calm[w] = 0;
+            fs.at[w] = a;
+        }
         if (!fs.at[0] || !fs.at[1]) {
             if (!(fs.said & 2)) logmsg("WARN", "max_focus_save: %d record(s) for Lucia, %d for Jason in %d script heaps (1 each needed)", fs.hits[0], fs.hits[1], fs.n);
             fs.said |= 2;
@@ -201,7 +228,12 @@ static void focus_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
         if ((long)(now - fs.next) < 0) return;
         fs.next = now + 15000ul;
         uint32_t lv[9];
-        for (int w = 0; w < 2; w++) if (fs.at[w] && !fs_record(pid, fs.at[w], w, lv)) fs.at[w] = 0;
+        for (int w = 0; w < 2; w++) {
+            if (fs.at[w] && !fs_record(pid, fs.at[w], w, lv)) fs.at[w] = 0;
+            if (!fs.at[w]) fs.calm[w] = 0;
+            else if (fs.calm[w] && !memcmp(lv, fs.last[w], sizeof(lv))) fs.calm[w]++;
+            else { fs.calm[w] = 1; memcpy(fs.last[w], lv, sizeof(lv)); }
+        }
         if (!fs.at[0] || !fs.at[1]) {   /* first time, or another save was loaded */
             fs.idx = 0;
             memset(fs.hits, 0, sizeof(fs.hits));
@@ -211,9 +243,17 @@ static void focus_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
         }
     }
     for (int w = 0; w < 2; w++)
-        if (fs.at[w] && (on ? fs_raise(pid, w) : fs_bk.have[w] ? fs_undo(pid, w, now) : 0)) {
+        if (fs.at[w] && fs.calm[w] > FS_CALM && (on ? fs_raise(pid, w, now) : fs_bk.have[w] ? fs_undo(pid, w, now) : 0)) {
             fs.stop = 1;
             logmsg("WARN", "max_focus_save: failed for %s: off until the next game start", FS_WHO[w].name);
             return;
         }
+}
+
+/* The game is gone: right after a write of ours, the next start stays untouched */
+static void focus_gone(uint32_t pid, unsigned long now) {
+    if (fs.pid != pid || !fs.wrote || now - fs.wrote >= FS_GUARD_MS) return;
+    fs_hold = 1;
+    logmsg("WARN", "max_focus_save: the game ended %lu s after the write: rests now (switch it off and on to try again)", (now - fs.wrote) / 1000ul);
+    notify_raw("VIREE VI | Max Focus rests: the game closed right after it");
 }
