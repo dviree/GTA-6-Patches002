@@ -211,7 +211,7 @@ static int config_save(void) {
                "pro_auto=%u\n\n", g_pro_auto);
     fprintf(f, "# --- 120 Hz output from ViceTuner v1.32 ---\n"
                "# refresh_hz: auto = HDMI 120 Hz if the TV supports it, else 60 Hz (start this ELF before the game);\n"
-               "# 120 = the same; 60 = off. While FGNG runs: its Frame Rates 30 to 60 becomes 40 to 120 (auto: PS5 Pro only)\n"
+               "# 120 = the same; 60 = off. Beside FGNG too (newer game update, FGNG at 30 to 60)\n"
                "refresh_hz=%s\n\n",
             g_refresh_hz == HZ_AUTO ? "auto" : g_refresh_hz == 120 ? "120" : "60");
     fprintf(f, "# max_focus_save: 1 = Focus 4/4 for Jason and Lucia in the stats menu; the game saves it. 0 = your own level (kept\n"
@@ -617,12 +617,15 @@ static void hz_build_cave(uint8_t out[sizeof(HZ_CAVE)], uint32_t rva) {
     put32(out + 0x5d, (uint32_t)((int32_t)HZ_STATUS_RVA - (int32_t)(rva + 0x65u)));
 }
 
+#ifdef HOST_TEST
+static int xp_test_gone;
+#endif
 static int xp_kill(uint32_t pid, int sig) {
 #ifndef HOST_TEST
     return kill((pid_t)pid, sig);
 #else
     (void)pid; (void)sig;
-    return 0;
+    return xp_test_gone;
 #endif
 }
 
@@ -658,6 +661,14 @@ static int clean_or_match(const uint8_t *cur, const uint8_t *want, uint32_t n) {
     return (all_byte(cur, n, 0) || all_byte(cur, n, 0xcc)) ? 0 : -1;
 }
 
+static int g_hz_beside; /* 1 = FGNG is in this game: only the place it never plans for */
+#define HZ_CAVE3_FG 0x08ecb200u
+#ifdef HOST_TEST
+static const int g_hz_need_base = 0;
+#else
+static const int g_hz_need_base = 1;
+#endif
+
 /* Does [rva, rva+n) overlap a line of an XML patch? */
 static int hz_hits_xml(uint32_t rva, uint32_t n) {
     if (B3) {
@@ -680,6 +691,12 @@ static int hz_hits_xml(uint32_t rva, uint32_t n) {
 static int hz_find_cave(uint32_t pid, uint64_t base, uint32_t *rva, uint8_t want[sizeof(HZ_CAVE)], int *st) {
     uint8_t cur[sizeof(HZ_CAVE)];
     uint32_t r = HZ_CAVE_RVA;
+    if (g_hz_beside) {
+        if (!B3 || proc_read(pid, base + HZ_CAVE3_FG, cur, sizeof(cur))) return -1;
+        hz_build_cave(want, HZ_CAVE3_FG);
+        *rva = HZ_CAVE3_FG;
+        return (*st = clean_or_match(cur, want, sizeof(cur))) >= 0 ? 0 : -1;
+    }
     for (int first = 1; r + sizeof(cur) <= HZ_CAVE_END; r = first ? HZ_CAVE_START : r + 16u, first = 0) {
         if (!first && (r == HZ_CAVE_RVA || hz_hits_xml(r, sizeof(cur)))) continue;
         if (proc_read(pid, base + r, cur, sizeof(cur))) continue;
@@ -1254,6 +1271,9 @@ int main(void) {
 
     while (g_running) {
         unsigned long now = elapsed_ms();
+        /* FGNG starts the game: its "launch: resumed" must be seen at once */
+        if (g_fg_on && fg_wait_pid && now - fg_wait_since < 5000ul) fg_bb_tick();
+        fg_hz_tick(now);
         /* auto update only while no game is attached: at start, then every 6 hours */
         if (!pid && g_auto_update && (!update_checked || now - last_update >= XP_UPDATE_EVERY_MS)) {
             update_checked = 1;
@@ -1281,6 +1301,7 @@ int main(void) {
             if (fg_in && p && p != pid) {
                 if (p != fg_wait_pid) {
                     fg_wait_pid = p; fg_wait_since = now;
+                    if (fhz.pid != p) g_hz_why = g_refresh_hz == 60 ? "off" : "wait";
                     logmsg("INFO", "FGNG runs: GTA VI pid %u seen; waiting %lu s for FGNG's start before attaching",
                            p, XP_FG_WAIT_MS / 1000ul);
                 }
@@ -1324,7 +1345,9 @@ int main(void) {
                             close_late = g_close_wrote && (seen_running || elapsed_ms() - seen_at >= XP_SAVE_MOUNT_MS);
                         }
                         if (!g_build) ;
-                        else if (fg_in) { g_hz_why = "fg"; logmsg("INFO", "FGNG runs: the 120 Hz output is its own (Frame Rates 40 to 120)"); }
+                        else if (fg_in) { /* 120 Hz went in at the launch or not at all (fg_hz_go) */
+                            if (!strcmp(g_hz_why, "wait") && fhz.pid != pid) g_hz_why = "late";
+                        }
                         else hz_boot(pid, base, &frozen);
                         logmsg("INFO", "patch pass complete: %d patch(es) active", n);
                         g_st_pid = pid; g_st_patches = n;

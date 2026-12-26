@@ -161,7 +161,11 @@ static int fs_raise(uint32_t pid, int w, unsigned long now) {
     uint32_t lv[9], *own = fs_bk.lv[w];
     fs.undone[w] = 0; fs.did[w] = 0; fs.low[w] = 0; /* turned on again: the next off is an undo of its own */
     if (!fs_record(pid, fs.at[w], w, lv)) { fs.at[w] = 0; return 0; }
-    if (lv[FS_FOCUS] == 3) { fs.top[w] = 1; return 0; }
+    if (lv[FS_FOCUS] == 3) {
+        if (!fs.top[w]) logmsg("OK", "max_focus_save: %s already has Focus 4/4 in the story data (xp %u, stage %u): nothing to write", FS_WHO[w].name, lv[7], lv[8]);
+        fs.top[w] = 1;
+        return 0;
+    }
     if (!fs_bk.have[w] || lv[FS_FOCUS] >= own[0]) memcpy(own, lv + FS_FOCUS, 12); /* lower: an older save, the higher is kept */
     fs_bk.have[w] = 1;
     if (fs_bk_write()) { logmsg("WARN", "max_focus_save: cannot keep your own level in %s: nothing changed", XP_FOCUS_BK); return -1; }
@@ -239,6 +243,7 @@ static void focus_tick(uint32_t pid, uint64_t base, int on, unsigned long now) {
             memset(fs.hits, 0, sizeof(fs.hits));
             fs.n = fs_arenas(pid, base);
             if (!fs.n && !(fs.said & 1)) { fs.said |= 1; logmsg("INFO", "max_focus_save: waiting for the story to load"); }
+            if (fs.n && !(fs.said & 4)) { fs.said |= 4; logmsg("INFO", "max_focus_save: story loaded, looking through %d script heaps", fs.n); }
             if (fs.n) return;
         }
     }
