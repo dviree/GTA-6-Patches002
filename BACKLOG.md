@@ -99,3 +99,4 @@ Waiting on hardware results from the user. Do not change patch code before these
 - [ ] v2.0.9: console log with FGNG Community on the newer update: 15 of 15 patches in (four caves moved 2026-12-26)
 - [ ] Newer update: No clothing and Mandy replaces Lucia (off by default) share places with FGNG
 - [ ] max_focus_save: raise and undo on a console (log lines `max_focus_save: ... set to Focus 4/4` / `back to Focus`)
+- [ ] CRASH v2.0.9 at the game's start (2026-12-26, newer update, Pro): start 1 with FGNG mode 1 (40 to 120): game gone 7 s after the launch, 0 frames shown; start 2 FGNG left alone, 15/15 of ours in + our own 120 Hz active, log ends 2.5 s later without "exited". New against the working v2.0.8 run: 120 Hz, and the four moved patches (first_person, censorship, autosave, max_criminal_profile). Test sent: refresh_hz=60 + FGNG mode=0, four patches on. If fine: 120 Hz is the cause -> auto must not set FGNG's mode. If not: the four.
