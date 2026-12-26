@@ -182,6 +182,7 @@ static void stop_old_instance(const char *proc_name, int sig) {
                          !strncmp(ki->ki_comm, "GTAVI_XML", 9) ||
                          !strncmp(ki->ki_tdname, "GTAVI_XML", 9) ||
                          !strcmp(ki->ki_tdname, XP_PROC_NAME) ||
+                         !strcmp(ki->ki_tdname, "VIREE VI") ||          /* our name up to v2.0.10 */
                          !strcmp(ki->ki_tdname, "gta patch dviree"))) /* our names up to v2.0.1 */
                         kill(ki->ki_pid, sig);
                 }
