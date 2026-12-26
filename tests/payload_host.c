@@ -705,6 +705,7 @@ int main(void){
         g_build=kb; g_refresh_hz=kh; for(int k=0;k<ns;k++) memcpy(MEM+sv[k].a,sv[k].b,sv[k].n); memset(&fhz,0,sizeof fhz); }
       PUT(XP_FG_SET,"xml_patches=0\n"); PUT(XP_FG_XML_DIR "/mine.xml","<Patch/>"); fg_hand(); CHECK(!strcmp(RDF(XP_FG_SET),"xml_patches=0\n"), "hand-over: the player's own XML files are not switched on"); remove(XP_FG_XML_DIR "/mine.xml");
       PUT(XP_PARAM_ROOT "/user/appmeta/" XP_TITLE "/param.json","{\"contentVersion\": \"01.003.001\"}"); fg_hand(); x=RDF(XP_FG_XML);
+      CHECK(strstr(x,"Smooth") && !strstr(x,"0x068892d0") && !strstr(x,"0x04e84d03") && !strstr(x,"0x087f26a4") && !strstr(x,"0x06fc8b1a"), "hand-over: the four late patches are not given to FGNG");
       CHECK(strstr(x,"Address=\"0x068885d2\" Value=\"01\"") && !strstr(x,"0x069743b2"), "hand-over: the newer build's own addresses");
       system("rm -rf " XP_PARAM_ROOT "/user/appmeta"); xp_test_fgng_running=0; fg_look(); fg_hand(); config_defaults(); config_save(); }
     { FILE *l=fopen("/tmp/xp_host_rot.log","w"); fprintf(l,"a\nb\nlast line before the crash\n"); fclose(l);
@@ -764,6 +765,14 @@ int main(void){
         for (uint32_t j=0;j<k->count;j++) memcpy(MEM+k->lines[j].rva,k->lines[j].orig,k->lines[j].len); }
       int na=apply_all(1,0), ok=1;
       for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) ok&=!memcmp(MEM+k->lines[j].rva,k->lines[j].patch,k->lines[j].len); }
+      { /* the four that wait 45 s */
+        for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) memcpy(MEM+k->lines[j].rva,k->lines[j].orig,k->lines[j].len); }
+        g_late_hold=1; int n1=apply_all(1,0), c1=1, c2=1; g_late_hold=0;
+        for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) c1&=!memcmp(MEM+k->lines[j].rva,xp3_late(ks[q])?k->lines[j].orig:k->lines[j].patch,k->lines[j].len); }
+        CHECK(n1==3 && g_late_n==3 && c1 && g_ps[group_index("autosave_every_5_minutes")].st==PS_SKIP, "late patches: untouched at the start, the others in");
+        int n2=apply_late(1,0);
+        for (int q=0;q<6;q++) { const struct xp3_group *k=xp3_find(ks[q]); for (uint32_t j=0;j<k->count;j++) c2&=!memcmp(MEM+k->lines[j].rva,k->lines[j].patch,k->lines[j].len); }
+        CHECK(n2==3 && !g_late_n && c2 && g_ps[group_index("autosave_every_5_minutes")].st==PS_ON && apply_late(1,0)==0, "late patches: in 45 s later, once"); }
       CHECK(na==6 && ok, "newer build: censorship, full weather fix, No clothing 2.2, Mandy 1.1, criminal profile and autosave written together"); }
     for (uint32_t i=0;i<XP3_GROUP_COUNT;i++) for (uint32_t j=0;j<XP3_GROUPS[i].count;j++) { const struct xp3_line *l=&XP3_GROUPS[i].lines[j];
       if (l->rva<HZ_CAVE_RVA+0x70u && HZ_CAVE_RVA<l->rva+l->len) CHECK(0, "newer build: a cave overlaps the 120 Hz cave"); }

@@ -434,6 +434,19 @@ static const struct xp3_group *xp3_find(const char *key) {
     return NULL;
 }
 
+/* Newer build: these go in 45 s after the game's start, not at it. Up to v2.0.8 FGNG had their places and they were
+ * left out: no start of 4 died. In from the start: 3 of 7 with FGNG died about 5 s in (user's logs 2026-12-26), with
+ * 120 Hz off too. Which of them, if any, is not known; none does anything before a story is loaded. */
+#define XP_LATE_MS 45000ul
+static int xp_kill(uint32_t pid, int sig);
+static int g_late_hold; /* 1 = apply_all leaves them for later */
+static int g_late_n;    /* how many wait */
+static int xp3_late(const char *key) {
+    static const char *const k[] = { "remove_regional_censorship", "autosave_every_5_minutes", "first_person", "max_criminal_profile" };
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) if (!strcmp(k[i], key)) return 1;
+    return 0;
+}
+
 /* newer build: every line must hold orig (a cave: all 00 or all CC) or patch, else nothing is written.
  * 1 applied, 2 already, 0 skipped */
 static int apply_group3(uint32_t pid, uint64_t base, const struct xp3_group *g) {
@@ -480,6 +493,7 @@ static int apply_all(uint32_t pid, uint64_t base) {
     struct patch_state ps[XP_GROUP_COUNT];
     effective_on(on, 1, ps);
     int want = 0;
+    g_late_n = 0;
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) want += on[i];
     logmsg("INFO", "patches: writing %d into the game (pid %u); each line below once it is in", want, pid);
     for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
@@ -491,6 +505,11 @@ static int apply_all(uint32_t pid, uint64_t base) {
             if (!g3) {
                 logmsg("WARN", "patch=%s not mapped on this game update yet: SKIPPED", XP_GROUPS[i].key);
                 ps[i].st = PS_SKIP; ps[i].why = "unmapped";
+                continue;
+            }
+            if (g_late_hold && xp3_late(g3->key)) {
+                g_late_n++;
+                ps[i].st = PS_SKIP; ps[i].why = "later";
                 continue;
             }
             r = apply_group3(pid, base, g3);
@@ -511,6 +530,24 @@ static int apply_all(uint32_t pid, uint64_t base) {
         if (r == 1 && !strcmp(XP_GROUPS[i].key, "close_game_fix")) g_close_wrote = 1;
     }
     memcpy(g_ps, ps, sizeof(g_ps)); /* read by the web thread only once g_st_pid is set */
+    return n;
+}
+
+/* The ones that waited, with the game stopped for a few ms. Returns how many went in. */
+static int apply_late(uint32_t pid, uint64_t base) {
+    int n = 0, stop = !xp_kill(pid, SIGSTOP);
+    for (uint32_t i = 0; i < XP_GROUP_COUNT; i++) {
+        const struct xp3_group *g3 = xp3_find(XP_GROUPS[i].key);
+        if (!g3 || g_ps[i].st != PS_SKIP || !g_ps[i].why || strcmp(g_ps[i].why, "later")) continue;
+        g_why = "";
+        int r = apply_group3(pid, base, g3);
+        g_ps[i].why = r ? NULL : g_why;
+        g_ps[i].st = r ? PS_ON : PS_SKIP;
+        logmsg(r ? "OK" : "WARN", "patch=%s %s", g3->key, r ? "APPLIED (45 s after the start)" : "SKIPPED");
+        n += !!r;
+    }
+    if (stop) xp_kill(pid, SIGCONT);
+    g_late_n = 0;
     return n;
 }
 
@@ -1317,7 +1354,12 @@ int main(void) {
                 if (!stat(XP_CONFIG_PATH, &cst)) cfg_mtime = cst.st_mtime;
             }
             if (p != pid) {
-                if (pid) { logmsg("INFO", "GTA VI pid %u exited", pid); focus_gone(pid, now); }
+                if (pid) {
+                    logmsg("INFO", "GTA VI pid %u exited %lu s after its start%s", pid, (now - seen_at) / 1000ul,
+                           g_late_n ? ", before the patches that wait 45 s" : "");
+                    focus_gone(pid, now);
+                }
+                g_late_n = 0;
                 pid = 0; base = 0; hz.pending = 0;
                 g_st_pid = 0; g_st_patches = 0;
                 if (p) {
@@ -1341,7 +1383,9 @@ int main(void) {
                         if (!g_build) notify_raw("VIREE VI | unknown game update: patches off");
                         else {
                             g_close_wrote = 0;
+                            g_late_hold = B3;
                             n = apply_all(pid, base);
+                            if (g_late_n) logmsg("INFO", "patches: %d more go in 45 s after the game's start", g_late_n);
                             close_late = g_close_wrote && (seen_running || elapsed_ms() - seen_at >= XP_SAVE_MOUNT_MS);
                         }
                         if (!g_build) ;
@@ -1360,6 +1404,10 @@ int main(void) {
                     if (frozen) xp_kill(p, SIGCONT);
                 }
             }
+        }
+        if (pid && g_late_n && now - seen_at >= XP_LATE_MS) {
+            g_st_patches += apply_late(pid, base);
+            notify_raw("VIREE VI | %d patch(es) active", g_st_patches);
         }
         if (pid && g_build) {
             hz_tick(pid, base, now);

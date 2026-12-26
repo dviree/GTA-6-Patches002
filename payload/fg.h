@@ -193,7 +193,7 @@ static int fg_hand(void) {
                "  <TitleID>\n    <ID>" XP_TITLE "</ID>\n  </TitleID>\n");
     for (uint32_t g = 0; g < XP_GROUP_COUNT; g++) {
         const struct xp3_group *g3 = b3 ? xp3_find(XP_GROUPS[g].key) : NULL;
-        if (!on[g] || (b3 && !g3)) continue;
+        if (!on[g] || (b3 && (!g3 || xp3_late(g3->key)))) continue; /* the late ones: this ELF writes them after 45 s */
         fprintf(f, "  <Metadata Title=\"VIREE VI\" Name=\"VIREE VI: %s\" Author=\"VIREE VI\" AppElf=\"eboot.bin\">\n    <PatchList>\n", XP_GROUPS[g].name);
         if (b3) for (uint32_t i = 0; i < g3->count; i++) fg_xml_line(f, g3->lines[i].rva, g3->lines[i].patch, g3->lines[i].len);
         else for (uint32_t i = 0; i < XP_GROUPS[g].count; i++) fg_xml_line(f, XP_GROUPS[g].lines[i].rva, XP_GROUPS[g].lines[i].data, XP_GROUPS[g].lines[i].len);
